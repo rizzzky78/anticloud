@@ -3,7 +3,7 @@ import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { twoFactor, username } from "better-auth/plugins";
 import { db } from "./db";
-import { env } from "./env";
+import { env, appOrigins } from "./env";
 import { redis, redisKey, NS } from "./redis";
 
 export const auth = betterAuth({
@@ -97,10 +97,23 @@ export const auth = betterAuth({
     }
   },
   secret: env.BETTER_AUTH_SECRET,
-  baseURL: env.BETTER_AUTH_URL,
-  // APP_URL plus any additional addresses the app answers on (e.g. a second IP).
-  trustedOrigins: [
-    env.APP_URL,
-    ...(env.TRUSTED_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean) ?? []),
-  ],
+  // Multi-host: the app answers on APP_URL and every TRUSTED_ORIGINS entry
+  // (e.g. an intranet IP over HTTP and a Cloudflare tunnel over HTTPS). The
+  // base URL is derived per request from the Host header, validated against
+  // this allowlist; unknown hosts fall back to BETTER_AUTH_URL.
+  baseURL: {
+    allowedHosts: appOrigins.map((o) => new URL(o).host),
+    fallback: env.BETTER_AUTH_URL,
+    protocol: "auto",
+  },
+  trustedOrigins: appOrigins,
+  advanced: {
+    // The tunnel terminates TLS and forwards x-forwarded-host/-proto.
+    trustedProxyHeaders: true,
+    // One cookie name for both plain-HTTP (intranet) and HTTPS (tunnel)
+    // origins: `__Secure-` cookies are rejected by browsers over HTTP.
+    // ponytail: no Secure flag on the tunnel; per-origin cookie config if a
+    // deployment ever goes HTTPS-only.
+    useSecureCookies: false,
+  },
 });

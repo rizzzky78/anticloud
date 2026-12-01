@@ -103,15 +103,11 @@ export async function moveFile(payload: unknown) {
 const visibilitySchema = z.object({
   fileId: z.string().min(1),
   visibility: z.nativeEnum(Visibility),
-  /**
-   * Allow unauthenticated (guest) access when the file is PUBLIC.
-   * Ignored for PRIVATE files.
-   */
-  guestAccess: z.boolean().optional(),
 });
 
 /**
- * Change a file's visibility (PUBLIC / PRIVATE) and optional guest-access flag.
+ * Change a file's visibility. PUBLIC files are readable by every signed-in
+ * user and by anonymous visitors; PRIVATE only by the owner and grantees.
  * Changing visibility invalidates the permission cache for the file so that
  * all cached decisions derived from the old visibility are evicted.
  */
@@ -119,16 +115,14 @@ export async function setVisibility(payload: unknown) {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
-  const { fileId, visibility, guestAccess } = visibilitySchema.parse(payload);
+  const { fileId, visibility } = visibilitySchema.parse(payload);
   await assertWriteAccess(session.user as SessionUser, fileId);
   // setVisibility is not blocked by isReadOnly — visibility is an access control
   // setting, not file content. Only content mutations check isReadOnly.
 
-  const newGuestAccess = visibility === "PRIVATE" ? false : (guestAccess ?? false);
-
   await db.file.update({
     where: { id: fileId },
-    data: { visibility, guestAccess: newGuestAccess },
+    data: { visibility },
   });
 
   await bustFileMeta(fileId);
@@ -139,7 +133,7 @@ export async function setVisibility(payload: unknown) {
     action: "file.visibility",
     targetType: "file",
     targetId: fileId,
-    metadata: { visibility, guestAccess: newGuestAccess },
+    metadata: { visibility },
   });
   return { fileId };
 }

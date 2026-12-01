@@ -5,6 +5,8 @@ import { getCachedAccess, hasMinimumLevel } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { listUserFolderPaths } from "@/lib/file-list";
 import { FileDetailClient } from "@/components/file-detail-client";
+import { LockedFileCard } from "@/components/locked-file-card";
+import { isFileLocked } from "@/lib/file-password";
 
 interface PageProps {
   params: Promise<{
@@ -14,11 +16,12 @@ interface PageProps {
 
 export default async function FileDetailPage({ params }: PageProps) {
   const session = await getCurrentUser();
+  const { id } = await params;
+  // Visitors without a session get the public viewer (PUBLIC files only).
   if (!session) {
-    redirect("/sign-in");
+    redirect(`/public/${encodeURIComponent(id)}`);
   }
 
-  const { id } = await params;
   const user = {
     id: session.user.id,
     role: session.user.role as any,
@@ -49,6 +52,7 @@ export default async function FileDetailPage({ params }: PageProps) {
         guestAccess: rawFile.guestAccess,
         isReadOnly: rawFile.isReadOnly,
         isMentionRestricted: rawFile.isMentionRestricted,
+        hasPassword: !!rawFile.accessPasswordHash,
         permanentUrlToken: rawFile.permanentUrlToken,
         expiresAt: rawFile.expiresAt?.toISOString() ?? null,
         deletedAt: rawFile.deletedAt?.toISOString() ?? null,
@@ -66,6 +70,16 @@ export default async function FileDetailPage({ params }: PageProps) {
   const level = await getCachedAccess(user, id);
   if (!level) {
     notFound(); // Prevent existence leaks
+  }
+
+  // Password-protected: everyone below manage level unlocks first. Read from
+  // the DB, not the metadata cache, so a just-set password applies at once.
+  const lock = await db.file.findUnique({
+    where: { id },
+    select: { id: true, accessPasswordHash: true },
+  });
+  if (lock && (await isFileLocked(lock, level))) {
+    return <LockedFileCard file={file} />;
   }
 
   // Never ship storage internals to the browser; the permanent-URL token is a

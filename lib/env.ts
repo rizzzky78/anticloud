@@ -55,7 +55,15 @@ const envSchema = z.object({
   // Extra origins allowed to make auth requests, comma-separated. Needed when
   // the app is reachable at more than one address (e.g. two intranet IPs).
   // APP_URL is always trusted; list the OTHER origins here. Optional.
-  TRUSTED_ORIGINS: z.string().optional(),
+  // Example: APP_URL=http://192.168.8.9:3070 and
+  // TRUSTED_ORIGINS=https://cloud.oilmovement70.com (a Cloudflare tunnel).
+  TRUSTED_ORIGINS: z
+    .string()
+    .optional()
+    .refine(
+      (v) => !v || v.split(",").map((o) => o.trim()).filter(Boolean).every((o) => URL.canParse(o)),
+      { message: "must be a comma-separated list of URLs" },
+    ),
   CRON_SECRET: z.string().min(16, "must be at least 16 characters"),
 
   // Previous versions kept per file when content is replaced. Oldest beyond
@@ -92,3 +100,16 @@ function parseEnv(): Env {
 
 /** Validated, typed environment. Import this — never read `process.env` elsewhere. */
 export const env: Env = parseEnv();
+
+/**
+ * Every origin the app answers on: APP_URL first, then TRUSTED_ORIGINS.
+ * Normalised to `scheme://host[:port]` with no trailing slash.
+ */
+export const appOrigins: string[] = [
+  ...new Set(
+    [env.APP_URL, ...(env.TRUSTED_ORIGINS?.split(",") ?? [])]
+      .map((o) => o.trim())
+      .filter(Boolean)
+      .map((o) => new URL(o).origin),
+  ),
+];

@@ -110,7 +110,6 @@ interface FileSharingPanelProps {
     | "id"
     | "displayName"
     | "visibility"
-    | "guestAccess"
     | "isMentionRestricted"
     | "ownerId"
     | "isReadOnly"
@@ -299,23 +298,13 @@ export function FileSharingPanel({
           </h4>
           <p className="text-xs text-muted-foreground leading-normal">
             {file.visibility === "PUBLIC"
-              ? file.guestAccess
-                ? "Anyone on the internet with the link can view and download this file."
-                : "Any signed-in user with the link can view this file."
+              ? "Anyone with the link can view this file, including visitors who are not signed in."
               : "Only the owner and people with explicit permission grants can access this file."}
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="outline" className="text-xs">
               {file.visibility === "PUBLIC" ? "Public" : "Private"}
             </Badge>
-            {file.visibility === "PUBLIC" && file.guestAccess && (
-              <Badge
-                variant="secondary"
-                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none text-[10px]"
-              >
-                Guest Allowed
-              </Badge>
-            )}
             {file.isMentionRestricted && (
               <Badge
                 variant="secondary"

@@ -62,8 +62,13 @@ Edit `.env` and set real values. At minimum:
 - `CRON_SECRET` — `openssl rand -hex 32`
 - `DATABASE_URL` — Postgres user/password/db
 - `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `MINIO_BUCKET`
-- `APP_URL` and `BETTER_AUTH_URL` — must match the URL the browser uses,
-  including scheme + port (`http://10.54.204.59:3070`).
+- `APP_URL` and `BETTER_AUTH_URL` — the primary URL the browser uses,
+  including scheme + port (`http://192.168.8.9:3070`).
+- `TRUSTED_ORIGINS` — any other address the app is reached on, comma-separated
+  (e.g. a Cloudflare tunnel `https://cloud.oilmovement70.com`). Requests on
+  hosts not listed fall back to `BETTER_AUTH_URL`. Keep the tunnel's default
+  Host header (no `httpHostHeader` override) so server actions pass Next's
+  origin check.
 - `APP_PORT` — host port the app publishes (default `3070`).
 
 The full contract and inline notes live in [`.env.example`](.env.example).

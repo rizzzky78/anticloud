@@ -23,6 +23,8 @@ export interface FileListEntry {
   guestAccess: boolean;
   isReadOnly: boolean;
   isMentionRestricted: boolean;
+  /** An access password is set (lib/file-password.ts). */
+  hasPassword: boolean;
   /** Starred by the requesting user (plan/phase-17). */
   starred?: boolean;
   createdAt: string;
@@ -65,6 +67,7 @@ interface RawFileRow {
   guest_access: boolean;
   is_read_only: boolean;
   is_mention_restricted: boolean;
+  has_password: boolean;
   is_starred: boolean;
   created_at: Date;
   updated_at: Date;
@@ -124,6 +127,7 @@ function selectCols(userId: string | null): Prisma.Sql {
   f."guestAccess"         AS guest_access,
   f."isReadOnly"          AS is_read_only,
   f."isMentionRestricted" AS is_mention_restricted,
+  (f."accessPasswordHash" IS NOT NULL) AS has_password,
   ${starredExpr} AS is_starred,
   f."createdAt"           AS created_at,
   f."updatedAt"           AS updated_at,
@@ -143,6 +147,7 @@ function toEntry(r: RawFileRow): FileListEntry {
     guestAccess: r.guest_access,
     isReadOnly: r.is_read_only,
     isMentionRestricted: r.is_mention_restricted,
+    hasPassword: r.has_password,
     starred: r.is_starred,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
@@ -175,7 +180,7 @@ function groupRows(rows: RawFileRow[]): FileBucket[] {
  * Return files grouped by date bucket, scoped strictly to what `user` may see.
  *
  * Visibility rules applied in SQL:
- *  - Unauthenticated  → PUBLIC + guestAccess only.
+ *  - Unauthenticated  → PUBLIC (not mention-restricted) only.
  *  - SUPERADMIN       → all non-deleted files.
  *  - ADMIN            → own + PUBLIC + explicit grants + unowned-private.
  *  - Regular user     → own + PUBLIC + explicit grants.

@@ -378,7 +378,7 @@ readable error.
 | `FILE_VERSION_LIMIT`                    |    –     | Previous versions kept per file (default `20`, `0` disables history).    |
 | `DEFAULT_STORAGE_QUOTA_MB`              |    –     | Default per-user quota in MiB (default `0` = unlimited).                 |
 | `ALLOW_SIGNUP`                          |    –     | `false` lets only admins create accounts (default `true`).               |
-| `TRUSTED_ORIGINS`                       |    –     | Extra comma-separated origins allowed to call auth endpoints.            |
+| `TRUSTED_ORIGINS`                       |    –     | Other origins the app answers on (e.g. LAN IP + Cloudflare tunnel).      |
 | `SUPERADMIN_*`                          |    –     | Optional non-interactive bootstrap for the first admin.                  |
 
 ### Switching a service between local and cloud

@@ -165,6 +165,7 @@ export async function searchFiles(
     guestAccess: file.guestAccess,
     isReadOnly: file.isReadOnly,
     isMentionRestricted: file.isMentionRestricted,
+    hasPassword: !!file.accessPasswordHash,
     expiresAt: file.expiresAt ? file.expiresAt.toISOString() : null,
     deletedAt: file.deletedAt ? file.deletedAt.toISOString() : null,
     createdAt: file.createdAt.toISOString(),

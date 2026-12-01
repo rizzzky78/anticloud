@@ -31,7 +31,8 @@ enum Role {
 }
 
 /// File visibility. `PRIVATE` → owner + explicit grants only; `PUBLIC` →
-/// any authenticated user (+ guests when `guestAccess` is true).
+/// any authenticated user and anonymous visitors. (`File.guestAccess` is a
+/// legacy column and no longer affects access.)
 enum Visibility {
   PUBLIC
   PRIVATE
@@ -230,6 +231,11 @@ model File {
   // file's current permission/visibility state on each access — a token, not a
   // capability.
   permanentUrlToken String? @unique
+
+  // Optional access password set by the uploader (4-8 characters, scrypt
+  // hash). Everyone below manage level must unlock it before viewing or
+  // downloading the content. Share links are not gated by it.
+  accessPasswordHash String?
 
   // Lifecycle (plan/phase-05). Soft-delete first (`deletedAt`), hard-delete
   // after the grace window via the expiry job (plan/phase-09 §9.2).

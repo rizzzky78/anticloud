@@ -26,7 +26,7 @@ function maxLevel(a: AccessLevel | null, b: AccessLevel | null): AccessLevel | n
 
 type FileForAccess = Pick<
   File,
-  "ownerId" | "visibility" | "guestAccess" | "isMentionRestricted"
+  "ownerId" | "visibility" | "isMentionRestricted"
 >;
 type UserWithRole = Pick<User, "id" | "role">;
 
@@ -46,7 +46,9 @@ type UserWithRole = Pick<User, "id" | "role">;
  *      GUESTs stay read-only and no grant confers SUPERADMIN.
  *   5. Mention-restriction gate (applies only to visibility-derived access).
  *   6. PUBLIC visibility: global ADMIN → ADMIN (moderation), user → VIEWER,
- *      anonymous → GUEST when guest access is enabled.
+ *      anonymous → GUEST.
+ * A file's access password (lib/file-password.ts) is a separate gate on
+ * content, checked after this resolver.
  * The highest level from steps 4 and 6 wins.
  */
 export function resolveAccess(
@@ -72,7 +74,7 @@ export function resolveAccess(
   if (file.visibility === "PUBLIC" && passesMentionGate) {
     if (user) {
       visibilityLevel = user.role === "ADMIN" ? "ADMIN" : "VIEWER";
-    } else if (file.guestAccess) {
+    } else {
       visibilityLevel = "GUEST";
     }
   }
@@ -104,7 +106,6 @@ export async function getCachedAccess(
       ownerId: true,
       folderPath: true,
       visibility: true,
-      guestAccess: true,
       isMentionRestricted: true,
     },
   });
@@ -226,7 +227,7 @@ export function accessibleFilesSql(user: ListUser): Prisma.Sql {
   const live = Prisma.sql`f."deletedAt" IS NULL AND (f."expiresAt" IS NULL OR f."expiresAt" > NOW())`;
 
   if (!user) {
-    return Prisma.sql`${live} AND f.visibility = 'PUBLIC' AND f."guestAccess" = true AND f."isMentionRestricted" = false`;
+    return Prisma.sql`${live} AND f.visibility = 'PUBLIC' AND f."isMentionRestricted" = false`;
   }
   if (user.role === "SUPERADMIN") return live;
 

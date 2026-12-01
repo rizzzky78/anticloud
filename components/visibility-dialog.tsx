@@ -9,7 +9,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Select,
@@ -26,7 +25,6 @@ interface VisibilityDialogProps {
   onOpenChange: (open: boolean) => void;
   fileId: string;
   currentVisibility: "PUBLIC" | "PRIVATE";
-  currentGuestAccess: boolean;
   onSuccess: () => void;
 }
 
@@ -35,30 +33,23 @@ export function VisibilityDialog({
   onOpenChange,
   fileId,
   currentVisibility,
-  currentGuestAccess,
   onSuccess,
 }: VisibilityDialogProps) {
   const [visibility, setVisibilityState] = useState<"PUBLIC" | "PRIVATE">(currentVisibility);
-  const [guestAccess, setGuestAccess] = useState(currentGuestAccess);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     if (isOpen) {
       setVisibilityState(currentVisibility);
-      setGuestAccess(currentGuestAccess);
     }
-  }, [isOpen, currentVisibility, currentGuestAccess]);
+  }, [isOpen, currentVisibility]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     startTransition(async () => {
       try {
-        await setVisibility({
-          fileId,
-          visibility,
-          guestAccess: visibility === "PUBLIC" ? guestAccess : false,
-        });
+        await setVisibility({ fileId, visibility });
         toast.success("File visibility updated");
         onOpenChange(false);
         onSuccess();
@@ -87,29 +78,10 @@ export function VisibilityDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="PRIVATE">Private (Only owner & explicit grants)</SelectItem>
-                <SelectItem value="PUBLIC">Public (Any authenticated user)</SelectItem>
+                <SelectItem value="PUBLIC">Public (Anyone, including visitors not signed in)</SelectItem>
               </SelectContent>
             </Select>
           </Field>
-
-          {visibility === "PUBLIC" && (
-            <div className="flex items-center justify-between rounded-lg border p-4">
-              <div className="space-y-0.5">
-                <label className="text-sm font-medium leading-none" htmlFor="guest-access-switch">
-                  Guest Access
-                </label>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Allow unauthenticated visitors to view and download this file
-                </p>
-              </div>
-              <Switch
-                id="guest-access-switch"
-                checked={guestAccess}
-                onCheckedChange={setGuestAccess}
-                disabled={isPending}
-              />
-            </div>
-          )}
 
           <DialogFooter className="flex gap-2 sm:justify-end">
             <Button

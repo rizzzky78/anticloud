@@ -16,7 +16,7 @@ const querySchema = z.object({
  * GET /api/files
  *
  * Returns files grouped by date bucket for the authenticated user.
- * Unauthenticated callers receive only PUBLIC + guestAccess files.
+ * Unauthenticated callers receive only PUBLIC files.
  *
  * Query params:
  *   folderPath — restrict to a virtual folder (optional)

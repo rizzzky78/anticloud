@@ -11,7 +11,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import {
   Select,
@@ -73,7 +72,7 @@ export function UploadDialog({
 }: UploadDialogProps) {
   const [folderPath, setFolderPath] = useState(currentFolderPath);
   const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PRIVATE");
-  const [guestAccess, setGuestAccess] = useState(false);
+  const [password, setPassword] = useState("");
   const [ttlPreset, setTtlPreset] = useState<TtlPreset>("never");
   const [customExpiry, setCustomExpiry] = useState<Date | undefined>(undefined);
   const [queue, setQueue] = useState<UploadQueueItem[]>([]);
@@ -87,7 +86,7 @@ export function UploadDialog({
     if (isOpen) {
       setFolderPath(currentFolderPath);
       setVisibility("PRIVATE");
-      setGuestAccess(false);
+      setPassword("");
       setTtlPreset("never");
       setCustomExpiry(undefined);
       setQueue([]);
@@ -171,6 +170,11 @@ export function UploadDialog({
       toast.error("Pick a future expiration date, or choose “Never expires”.");
       return;
     }
+    const pwLen = Array.from(password).length;
+    if (pwLen > 0 && (pwLen < 4 || pwLen > 8)) {
+      toast.error("Password must be 4-8 characters, or leave it empty.");
+      return;
+    }
     setIsUploading(true);
     uploadSequentially(0);
   };
@@ -216,10 +220,9 @@ export function UploadDialog({
     cleanFolder = cleanFolder.replace(/\/+/g, "/");
     xhr.setRequestHeader("X-Folder-Path", encodeURIComponent(cleanFolder));
     xhr.setRequestHeader("X-Visibility", visibility);
-    xhr.setRequestHeader(
-      "X-Guest-Access",
-      visibility === "PUBLIC" && guestAccess ? "true" : "false",
-    );
+    if (password) {
+      xhr.setRequestHeader("X-File-Password", encodeURIComponent(password));
+    }
 
     const expiresAt = resolveExpiresAt();
     if (expiresAt) {
@@ -370,27 +373,25 @@ export function UploadDialog({
             </Field>
           </div>
 
-          {visibility === "PUBLIC" && (
-            <div className="flex items-center justify-between rounded-lg border p-4 bg-muted/20">
-              <div className="space-y-0.5">
-                <label
-                  className="text-sm font-medium leading-none"
-                  htmlFor="upload-guest-switch"
-                >
-                  Guest Access
-                </label>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Allow guests to view/download these files without logging in
-                </p>
-              </div>
-              <Switch
-                id="upload-guest-switch"
-                checked={guestAccess}
-                onCheckedChange={setGuestAccess}
-                disabled={isUploading}
-              />
-            </div>
-          )}
+          <Field>
+            <FieldLabel htmlFor="upload-password">Access Password (optional)</FieldLabel>
+            <Input
+              id="upload-password"
+              type="password"
+              autoComplete="new-password"
+              maxLength={16}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="4-8 characters"
+              disabled={isUploading}
+            />
+            <FieldDescription>
+              {visibility === "PUBLIC"
+                ? "Public files are visible to anyone, including visitors who are not signed in. "
+                : ""}
+              With a password, viewers must enter it before viewing or downloading.
+            </FieldDescription>
+          </Field>
 
           <Field>
             <FieldLabel htmlFor="upload-ttl">Auto Expiration (TTL)</FieldLabel>

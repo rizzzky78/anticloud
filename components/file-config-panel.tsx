@@ -24,7 +24,9 @@ import {
   setMentionRestricted,
   generatePermanentToken,
   revokePermanentToken,
+  setFilePassword,
 } from "@/actions/file-config";
+import { Input } from "@/components/ui/input";
 import {
   CalendarIcon,
   Link2,
@@ -33,6 +35,7 @@ import {
   RotateCw,
   XCircle,
   AlertCircle,
+  KeyRound,
 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -47,6 +50,7 @@ interface FileConfigPanelProps {
     | "isMentionRestricted"
     | "permanentUrlToken"
     | "expiresAt"
+    | "hasPassword"
   >;
   userRole: string;
   isOpen: boolean;
@@ -73,6 +77,8 @@ export function FileConfigPanel({
     file.expiresAt ? new Date(file.expiresAt) : undefined,
   );
 
+  const [hasPassword, setHasPassword] = useState(file.hasPassword);
+  const [newPassword, setNewPassword] = useState("");
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -86,6 +92,8 @@ export function FileConfigPanel({
       setPermanentToken(file.permanentUrlToken);
       setExpiryDate(file.expiresAt ? new Date(file.expiresAt) : undefined);
       setCopied(false);
+      setHasPassword(file.hasPassword);
+      setNewPassword("");
 
       if (file.permanentUrlToken) {
         // Approximate URL derivation (it will also resolve properly from generator)
@@ -149,6 +157,23 @@ export function FileConfigPanel({
       } catch (err: any) {
         toast.error(err?.message || "Failed to toggle mention restriction");
         setIsMentionRestrictedState(file.isMentionRestricted); // Revert
+      }
+    });
+  };
+
+  const newPasswordLength = Array.from(newPassword).length;
+  const isNewPasswordValid = newPasswordLength >= 4 && newPasswordLength <= 8;
+
+  const handlePasswordChange = (password: string | null) => {
+    startTransition(async () => {
+      try {
+        await setFilePassword({ fileId: file.id, password });
+        setHasPassword(!!password);
+        setNewPassword("");
+        toast.success(password ? "Access password saved" : "Access password removed");
+        onSuccess();
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to update password");
       }
     });
   };
@@ -321,6 +346,70 @@ export function FileConfigPanel({
               onCheckedChange={handleMentionRestrictedToggle}
               disabled={isPending}
             />
+          </div>
+
+          {/* Access password */}
+          <div className="rounded-lg border p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                className="text-sm font-semibold flex items-center gap-1.5"
+                htmlFor="file-password-input"
+              >
+                <KeyRound className="size-4 text-muted-foreground" /> Access
+                Password
+              </label>
+              <Badge variant={hasPassword ? "secondary" : "outline"}>
+                {hasPassword ? "On" : "Off"}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground leading-normal">
+              Viewers, editors and visitors must enter this password before
+              viewing or downloading. Owners and managers are not asked. Share
+              links keep their own password setting.
+            </p>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (isNewPasswordValid) handlePasswordChange(newPassword);
+              }}
+            >
+              <Input
+                id="file-password-input"
+                type="password"
+                autoComplete="new-password"
+                maxLength={16}
+                placeholder={hasPassword ? "New password (4-8 characters)" : "4-8 characters"}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                disabled={isPending}
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                className="shrink-0 h-9"
+                disabled={isPending || !isNewPasswordValid}
+              >
+                {hasPassword ? "Change" : "Set"}
+              </Button>
+            </form>
+            {newPassword.length > 0 && !isNewPasswordValid && (
+              <p className="text-xs text-destructive">
+                Password must be 4-8 characters.
+              </p>
+            )}
+            {hasPassword && (
+              <Button
+                variant="destructive"
+                size="sm"
+                className="w-full text-xs"
+                onClick={() => handlePasswordChange(null)}
+                disabled={isPending}
+              >
+                Remove Password
+              </Button>
+            )}
           </div>
 
           {/* Permanent Link generation */}

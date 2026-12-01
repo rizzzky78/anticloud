@@ -26,6 +26,8 @@ export interface FileMetaRecord {
   guestAccess: boolean;
   isReadOnly: boolean;
   isMentionRestricted: boolean;
+  /** Whether an access password is set (the hash itself never leaves the server). */
+  hasPassword: boolean;
   permanentUrlToken: string | null;
   expiresAt: string | null;
   deletedAt: string | null;
@@ -66,6 +68,7 @@ export async function getFileMeta(fileId: string): Promise<FileMetaRecord | null
     guestAccess: file.guestAccess,
     isReadOnly: file.isReadOnly,
     isMentionRestricted: file.isMentionRestricted,
+    hasPassword: !!file.accessPasswordHash,
     permanentUrlToken: file.permanentUrlToken,
     expiresAt: file.expiresAt?.toISOString() ?? null,
     deletedAt: file.deletedAt?.toISOString() ?? null,

@@ -3,7 +3,9 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth-context";
 import { AppError } from "@/lib/result";
 import { db } from "@/lib/db";
-import { filterAccessibleFileIds } from "@/lib/permissions";
+import { filterAccessibleFileIds, getCachedAccess } from "@/lib/permissions";
+import { isFileLocked } from "@/lib/file-password";
+import type { Role } from "@prisma/client";
 import { getObjectStream } from "@/lib/storage";
 import { Readable } from "node:stream";
 import { ZipArchive } from "archiver";
@@ -27,10 +29,27 @@ export async function POST(req: Request) {
     if (!session) throw AppError.unauthorized();
 
     const body = await req.json();
-    const { fileIds } = bulkDownloadSchema.parse(body);
+    const requested = bulkDownloadSchema.parse(body).fileIds;
+
+    // Leave out password-protected files this browser has not unlocked. Done
+    // here because the async worker has no browser cookies to check.
+    const caller = { id: session.user.id, role: session.user.role as Role };
+    const protectedFiles = await db.file.findMany({
+      where: { id: { in: requested }, accessPasswordHash: { not: null } },
+      select: { id: true, accessPasswordHash: true },
+    });
+    const lockedIds = new Set<string>();
+    for (const f of protectedFiles) {
+      const level = await getCachedAccess(caller, f.id).catch(() => null);
+      if (level && (await isFileLocked(f, level))) lockedIds.add(f.id);
+    }
+    const fileIds = requested.filter((id) => !lockedIds.has(id));
 
     if (fileIds.length === 0) {
-      return NextResponse.json({ error: "No files selected" }, { status: 400 });
+      return NextResponse.json(
+        { error: requested.length ? "Selected files are password protected" : "No files selected" },
+        { status: 400 },
+      );
     }
 
     const { recordAudit } = await import("@/lib/audit");

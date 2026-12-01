@@ -11,6 +11,7 @@ import { assertCanUpload } from "@/lib/folders";
 import { assertWithinQuota } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
 import { findDuplicates } from "@/lib/duplicates";
+import { filePasswordSchema, hashFilePassword } from "@/lib/file-password";
 import type { Role } from "@prisma/client";
 
 export const runtime = "nodejs";
@@ -27,7 +28,8 @@ const metaSchema = z.object({
   mimeType: mimeTypeSchema,
   folderPath: folderPathSchema,
   visibility: z.enum(["PUBLIC", "PRIVATE"]).default("PRIVATE"),
-  guestAccess: z.boolean().default(false),
+  // Optional access password (4-8 characters); absent/empty = none.
+  password: filePasswordSchema.nullable().default(null),
   // Optional TTL: an ISO-8601 datetime in the future, or null for no expiry.
   expiresAt: z.iso
     .datetime()
@@ -65,6 +67,7 @@ function decodeHeader(value: string | null): string | null {
  *   Content-Type     — MIME type (defaults to application/octet-stream)
  *   X-Folder-Path    — virtual folder path (defaults to /)
  *   X-Visibility     — PUBLIC | PRIVATE (defaults to PRIVATE)
+ *   X-File-Password  — URI-encoded access password, 4-8 characters (optional)
  */
 export async function POST(request: NextRequest) {
   try {
@@ -108,7 +111,7 @@ export async function POST(request: NextRequest) {
       mimeType: request.headers.get("content-type") ?? "application/octet-stream",
       folderPath: decodeHeader(request.headers.get("x-folder-path")) ?? "/",
       visibility: request.headers.get("x-visibility") ?? "PRIVATE",
-      guestAccess: request.headers.get("x-guest-access") === "true",
+      password: decodeHeader(request.headers.get("x-file-password")) || null,
       expiresAt: request.headers.get("x-expires-at") || null,
     });
     if (!parsed.success) {
@@ -135,8 +138,9 @@ export async function POST(request: NextRequest) {
       { id: session.user.id, role: session.user.role as Role },
       folderPath,
     );
-    // Guest access only applies to PUBLIC files.
-    const guestAccess = visibility === "PUBLIC" && parsed.data.guestAccess;
+    const accessPasswordHash = parsed.data.password
+      ? await hashFilePassword(parsed.data.password)
+      : null;
 
     // Convert Web ReadableStream → Node.js Readable so MinIO can consume it.
     // The stream is never written to disk; it flows directly to object storage.
@@ -172,7 +176,7 @@ export async function POST(request: NextRequest) {
             sha256,
             folderPath,
             visibility,
-            guestAccess,
+            accessPasswordHash,
             expiresAt: expiresAt ? new Date(expiresAt) : null,
           },
         });
@@ -203,7 +207,7 @@ export async function POST(request: NextRequest) {
             size: size.toString(),
             folderPath,
             visibility,
-            guestAccess,
+            passwordProtected: !!accessPasswordHash,
             expiresAt,
           },
         });

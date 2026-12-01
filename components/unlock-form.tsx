@@ -7,9 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { unlockShareLink } from "@/actions/share-links";
+import { unlockFile } from "@/actions/file-config";
 
-/** Password prompt for a protected share link. */
-export function ShareUnlockForm({ token }: { token: string }) {
+type UnlockTarget = { kind: "share"; token: string } | { kind: "file"; fileId: string };
+
+/** Password prompt for a protected share link or a password-protected file. */
+export function UnlockForm(target: UnlockTarget) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -20,14 +23,17 @@ export function ShareUnlockForm({ token }: { token: string }) {
     setError(null);
     startTransition(async () => {
       try {
-        const res = await unlockShareLink({ token, password });
+        const res =
+          target.kind === "share"
+            ? await unlockShareLink({ token: target.token, password })
+            : await unlockFile({ fileId: target.fileId, password });
         if (res.ok) {
           router.refresh();
         } else {
-          setError(res.message ?? "Unable to unlock this link.");
+          setError(res.message ?? "Unable to unlock.");
         }
       } catch {
-        setError("Unable to unlock this link.");
+        setError("Unable to unlock.");
       }
     });
   };
@@ -35,11 +41,11 @@ export function ShareUnlockForm({ token }: { token: string }) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="space-y-1.5">
-        <Label htmlFor="share-password" className="flex items-center gap-1.5">
+        <Label htmlFor="unlock-password" className="flex items-center gap-1.5">
           <Lock className="size-3.5" /> This file is password protected
         </Label>
         <Input
-          id="share-password"
+          id="unlock-password"
           type="password"
           autoComplete="off"
           value={password}

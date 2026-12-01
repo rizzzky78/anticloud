@@ -41,6 +41,7 @@ import {
   Globe,
   Settings,
   Share2,
+  KeyRound,
 } from "lucide-react";
 import { FileListEntry } from "@/lib/file-list";
 import { formatBytes } from "@/lib/format";
@@ -335,12 +336,9 @@ export function FileRow({
               <Lock className="size-3 mr-1" /> Private
             </Badge>
           )}
-          {file.visibility === "PUBLIC" && file.guestAccess && (
-            <Badge
-              variant="secondary"
-              className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
-            >
-              Guest
+          {file.hasPassword && (
+            <Badge variant="outline" className="text-muted-foreground" title="Password protected">
+              <KeyRound className="size-3" />
             </Badge>
           )}
           {file.isReadOnly && (
@@ -410,7 +408,6 @@ export function FileRow({
             onOpenChange={setIsVisibilityOpen}
             fileId={file.id}
             currentVisibility={file.visibility as "PUBLIC" | "PRIVATE"}
-            currentGuestAccess={file.guestAccess}
             onSuccess={onSuccess}
           />
           <ReplaceFileDialog

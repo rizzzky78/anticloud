@@ -141,6 +141,10 @@ export default function SignInPage() {
               "Sign in"
             )}
           </Button>
+          <Button asChild variant="outline" className="w-full">
+            {/* Anonymous browsing: PUBLIC files only, no account needed. */}
+            <Link href="/public">Continue as guest</Link>
+          </Button>
           <p className="text-sm text-center text-muted-foreground">
             Don&apos;t have an account?{" "}
             <Link href="/sign-up" className="underline hover:text-primary">

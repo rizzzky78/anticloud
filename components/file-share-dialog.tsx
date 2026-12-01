@@ -19,7 +19,6 @@ interface FileShareDialogProps {
     | "id"
     | "displayName"
     | "visibility"
-    | "guestAccess"
     | "isMentionRestricted"
     | "ownerId"
     | "isReadOnly"

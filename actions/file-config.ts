@@ -7,8 +7,19 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { AppError } from "@/lib/result";
 import { assertWriteAccess, assertNotReadOnly } from "@/lib/file-access";
 import { bustFileMeta } from "@/lib/file-meta";
-import { invalidatePermCache } from "@/lib/permissions";
-import { env } from "@/lib/env";
+import { cookies, headers } from "next/headers";
+import type { Role } from "@prisma/client";
+import { getCachedAccess, invalidatePermCache } from "@/lib/permissions";
+import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  FILE_UNLOCK_MAX_AGE,
+  filePasswordSchema,
+  fileUnlockCookieName,
+  fileUnlockCookieValue,
+  hashFilePassword,
+  verifyFilePassword,
+} from "@/lib/file-password";
+import { getRequestOrigin } from "@/lib/request-origin";
 import { recordAudit } from "@/lib/audit";
 import { TRASH_RETENTION_MS, hardDeleteFile } from "@/lib/maintenance";
 import { invalidateUserSearchCache } from "@/lib/search";
@@ -230,7 +241,7 @@ export async function restoreFile(payload: unknown) {
 
 /**
  * Generate (or rotate) a permanent URL token for a file.
- * The token is stored on the file row; the URL is `APP_URL/api/files/p/<token>`.
+ * The token is stored on the file row; the URL is `<request origin>/api/files/p/<token>`.
  * The URL only serves content while the file is PUBLIC — changing visibility to
  * PRIVATE makes the URL return 404 even though the token is unchanged.
  */
@@ -255,7 +266,7 @@ export async function generatePermanentToken(payload: unknown) {
     targetId: fileId,
   });
 
-  const url = `${env.APP_URL}/api/files/p/${token}`;
+  const url = `${await getRequestOrigin()}/api/files/p/${token}`;
   return { fileId, token, url };
 }
 
@@ -388,4 +399,89 @@ export async function deleteFilePermanently(payload: unknown) {
     metadata: { displayName: file.displayName },
   });
   return { fileId };
+}
+
+// ─── Access password ─────────────────────────────────────────────────────────
+
+const setPasswordSchema = z.object({
+  fileId: z.string().min(1),
+  // null clears the password.
+  password: filePasswordSchema.nullable(),
+});
+
+/**
+ * Set, change, or clear a file's access password (managers only). Changing
+ * the hash invalidates every outstanding unlock cookie. Not blocked by
+ * isReadOnly (it is access config, not content).
+ */
+export async function setFilePassword(payload: unknown) {
+  const session = await getCurrentUser();
+  if (!session) throw AppError.unauthorized();
+
+  const { fileId, password } = setPasswordSchema.parse(payload);
+  await assertWriteAccess(session.user as SessionUser, fileId);
+
+  await db.file.update({
+    where: { id: fileId },
+    data: { accessPasswordHash: password ? await hashFilePassword(password) : null },
+  });
+
+  await bustFileMeta(fileId);
+  await recordAudit({
+    actorId: session.user.id,
+    action: password ? "file.password_set" : "file.password_clear",
+    targetType: "file",
+    targetId: fileId,
+  });
+  return { fileId, hasPassword: !!password };
+}
+
+/**
+ * Unlock a password-protected file for this browser. Works without a session
+ * (anonymous visitors of PUBLIC files); the caller must already be able to
+ * read the file. Rate-limited per file and client IP against guessing.
+ */
+export async function unlockFile(payload: unknown): Promise<{ ok: boolean; message?: string }> {
+  const { fileId, password } = z
+    .object({ fileId: z.string().min(1).max(64), password: z.string().min(1).max(64) })
+    .parse(payload);
+
+  const reqHeaders = await headers();
+  const ip =
+    reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    reqHeaders.get("x-real-ip") ||
+    "unknown";
+  const limit = await checkRateLimit(`file-unlock:${fileId}:${ip}`, 10, 300);
+  if (!limit.allowed) {
+    return { ok: false, message: "Too many attempts. Try again in a few minutes." };
+  }
+
+  const session = await getCurrentUser().catch(() => null);
+  const user = session ? { id: session.user.id, role: session.user.role as Role } : null;
+
+  const file = await db.file.findFirst({
+    where: {
+      id: fileId,
+      deletedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    },
+    select: { id: true, accessPasswordHash: true },
+  });
+  const level = file ? await getCachedAccess(user, fileId).catch(() => null) : null;
+  if (!file || !level || !file.accessPasswordHash) {
+    return { ok: false, message: "This file is not available." };
+  }
+
+  if (!(await verifyFilePassword(password, file.accessPasswordHash))) {
+    return { ok: false, message: "Incorrect password." };
+  }
+
+  (await cookies()).set(fileUnlockCookieName(file.id), fileUnlockCookieValue(file), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: (await getRequestOrigin()).startsWith("https://"),
+    path: "/",
+    maxAge: FILE_UNLOCK_MAX_AGE,
+  });
+  return { ok: true };
 }

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { getFileIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate } from "@/lib/format";
 import { isUnlocked, resolveShareLink, unlockCookieName } from "@/lib/share-links";
-import { ShareUnlockForm } from "./share-unlock-form";
+import { UnlockForm } from "@/components/unlock-form";
 
 export const metadata: Metadata = {
   title: "Shared file · Anticloud",
@@ -80,7 +80,7 @@ async function SharedFileCard({ token, link }: { token: string; link: ResolvedLi
       </CardHeader>
       <CardContent className="space-y-4">
         {!unlocked ? (
-          <ShareUnlockForm token={token} />
+          <UnlockForm kind="share" token={token} />
         ) : (
           <>
             {isPreviewableImage(link.file.mimeType) && (

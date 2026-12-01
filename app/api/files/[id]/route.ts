@@ -6,6 +6,7 @@ import { getObjectStream, getPartialObjectStream } from "@/lib/storage";
 import { toApiError, statusFor } from "@/lib/result";
 import { getCachedAccess } from "@/lib/permissions";
 import { safeContentHeaders } from "@/lib/content-headers";
+import { isFileLocked } from "@/lib/file-password";
 import type { Role } from "@prisma/client";
 
 export const runtime = "nodejs";
@@ -32,7 +33,10 @@ async function resolveReadAccess(
   if (!file) return { file: null, allowed: false };
 
   const level = await getCachedAccess(user, fileId);
-  return { file, allowed: level !== null };
+  // A password-protected file serves nothing (not even its thumbnail) until
+  // this browser has unlocked it.
+  const allowed = level !== null && !(await isFileLocked(file, level));
+  return { file, allowed };
 }
 
 /**

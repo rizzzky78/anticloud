@@ -85,6 +85,8 @@ export async function compressFile(jobId: string, fileId: string): Promise<{ der
           size: BigInt(stat.size),
           visibility: originalFile.visibility,
           guestAccess: originalFile.guestAccess,
+          // The derivative carries the same content, so the same lock.
+          accessPasswordHash: originalFile.accessPasswordHash,
           isReadOnly: true, // Derived files shouldn't be edited directly
           derivedFromId: originalFile.id,
         }

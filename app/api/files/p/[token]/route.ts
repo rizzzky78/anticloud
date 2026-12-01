@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getObjectStream } from "@/lib/storage";
 import { toApiError, statusFor } from "@/lib/result";
 import { safeContentHeaders } from "@/lib/content-headers";
+import { isFileLocked } from "@/lib/file-password";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,7 @@ export const runtime = "nodejs";
  *   • File has expired (`expiresAt` is in the past).
  *   • File visibility is PRIVATE (changing visibility invalidates the URL).
  *   • File is mention-restricted (only mentioned users may access it).
+ *   • File has an access password this browser has not unlocked.
  */
 export async function GET(
   request: NextRequest,
@@ -43,6 +45,11 @@ export async function GET(
     if (file.visibility !== "PUBLIC" || file.isMentionRestricted) {
       return new Response(null, { status: 404 });
     }
+    // Password-protected files serve only to browsers that unlocked them
+    // (on /public/<id>); the URL alone is not enough.
+    if (await isFileLocked(file, "GUEST")) {
+      return new Response(null, { status: 404 });
+    }
 
     const { recordAudit } = await import("@/lib/audit");
     await recordAudit({
@@ -64,7 +71,9 @@ export async function GET(
         }),
         "Content-Length": file.size.toString(),
         // Safe to cache briefly — CDN/proxy revalidation is fine for public content.
-        "Cache-Control": "public, max-age=300, stale-while-revalidate=60",
+        "Cache-Control": file.accessPasswordHash
+          ? "private, no-cache"
+          : "public, max-age=300, stale-while-revalidate=60",
       },
     });
   } catch (err) {

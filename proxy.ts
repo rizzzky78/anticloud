@@ -22,8 +22,9 @@ export async function proxy(request: NextRequest) {
   const isMetrics = pathname === '/api/metrics';
   const isApiAuth = pathname.startsWith('/api/auth');
   const isAuthPage = pathname === '/sign-in' || pathname === '/sign-up' || pathname === '/two-factor';
-  // Public share-link landing pages need no session.
-  const isPublicPage = pathname.startsWith('/s/');
+  // Share-link landing pages and the anonymous browser need no session.
+  const isPublicPage =
+    pathname.startsWith('/s/') || pathname === '/public' || pathname.startsWith('/public/');
   const isApi = pathname.startsWith('/api/');
 
   if (!isNextAsset && !isMetrics && !isApiAuth) {
@@ -31,7 +32,11 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!isApi && !isAuthPage && !isPublicPage && !isNextAsset && !getSessionCookie(request)) {
-    return NextResponse.redirect(new URL('/sign-in', request.url));
+    // A file link opened without a session goes to the public viewer, which
+    // serves it if the file is PUBLIC.
+    const fileMatch = /^\/files\/([^/]+)$/.exec(pathname);
+    const target = fileMatch ? `/public/${fileMatch[1]}` : '/sign-in';
+    return NextResponse.redirect(new URL(target, request.url));
   }
 
   return NextResponse.next();

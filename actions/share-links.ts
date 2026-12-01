@@ -4,7 +4,7 @@ import { z } from "zod";
 import { cookies, headers } from "next/headers";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
+import { getRequestOrigin } from "@/lib/request-origin";
 import { getCurrentUser } from "@/lib/auth-context";
 import { AppError } from "@/lib/result";
 import { requireAccess } from "@/lib/permissions";
@@ -37,8 +37,8 @@ export interface ShareLinkItem {
   createdBy: string | null;
 }
 
-function shareUrl(token: string): string {
-  return `${env.APP_URL.replace(/\/$/, "")}/s/${token}`;
+function shareUrl(origin: string, token: string): string {
+  return `${origin}/s/${token}`;
 }
 
 /** Share links of a file (managers only), newest first. */
@@ -54,9 +54,10 @@ export async function listShareLinks(payload: unknown): Promise<ShareLinkItem[]>
     orderBy: { createdAt: "desc" },
     include: { createdBy: { select: { name: true } } },
   });
+  const origin = await getRequestOrigin();
   return links.map((l) => ({
     id: l.id,
-    url: shareUrl(l.token),
+    url: shareUrl(origin, l.token),
     label: l.label,
     expiresAt: l.expiresAt?.toISOString() ?? null,
     hasPassword: !!l.passwordHash,
@@ -139,7 +140,7 @@ export async function createShareLink(payload: unknown): Promise<ShareLinkItem> 
 
   return {
     id: link.id,
-    url: shareUrl(link.token),
+    url: shareUrl(await getRequestOrigin(), link.token),
     label: link.label,
     expiresAt: link.expiresAt?.toISOString() ?? null,
     hasPassword: !!link.passwordHash,
@@ -213,7 +214,7 @@ export async function unlockShareLink(payload: unknown): Promise<{ ok: boolean; 
   cookieStore.set(unlockCookieName(state.link.id), unlockCookieValue(state.link), {
     httpOnly: true,
     sameSite: "lax",
-    secure: env.APP_URL.startsWith("https://"),
+    secure: (await getRequestOrigin()).startsWith("https://"),
     path: "/",
     maxAge: UNLOCK_COOKIE_MAX_AGE,
   });

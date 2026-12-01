@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { db } from "@/lib/db";
 import { getObjectStream } from "@/lib/storage";
 import { getCachedAccess } from "@/lib/permissions";
+import { isFileLocked } from "@/lib/file-password";
 import { safeContentHeaders } from "@/lib/content-headers";
 import { toApiError, statusFor } from "@/lib/result";
 
@@ -27,7 +28,7 @@ export async function GET(
     const { id, versionId } = await params;
     const version = await db.fileVersion.findFirst({
       where: { id: versionId, fileId: id, file: { deletedAt: null } },
-      include: { file: { select: { displayName: true } } },
+      include: { file: { select: { id: true, displayName: true, accessPasswordHash: true } } },
     });
     if (!version) return new Response(null, { status: 404 });
 
@@ -35,7 +36,9 @@ export async function GET(
       { id: session.user.id, role: session.user.role as Role },
       id,
     );
-    if (!level) return new Response(null, { status: 404 });
+    if (!level || (await isFileLocked(version.file, level))) {
+      return new Response(null, { status: 404 });
+    }
 
     const { recordAudit } = await import("@/lib/audit");
     await recordAudit({

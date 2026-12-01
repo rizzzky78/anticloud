@@ -56,6 +56,7 @@ import {
   AlertTriangle,
   FileUp,
   History,
+  KeyRound,
 } from "lucide-react";
 import { RenameDialog } from "@/components/rename-dialog";
 import { MoveDialog } from "@/components/move-dialog";
@@ -351,12 +352,12 @@ export function FileDetailClient({
                 <Lock className="size-3 mr-1" /> Private
               </Badge>
             )}
-            {file.visibility === "PUBLIC" && file.guestAccess && (
+            {file.hasPassword && (
               <Badge
                 variant="secondary"
                 className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
               >
-                Guest Access
+                <KeyRound className="size-3 mr-1" /> Password
               </Badge>
             )}
             {file.isReadOnly && (
@@ -894,7 +895,6 @@ export function FileDetailClient({
             onOpenChange={setIsVisibilityOpen}
             fileId={file.id}
             currentVisibility={file.visibility as "PUBLIC" | "PRIVATE"}
-            currentGuestAccess={file.guestAccess}
             onSuccess={handleRefresh}
           />
           <FileConfigPanel
