@@ -4,6 +4,7 @@ import { listFilesGrouped } from "@/lib/file-list";
 import { formatBytes, formatDate } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import {
   Table,
   TableBody,
@@ -44,11 +45,12 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
   const hasNextPage = files.length === PAGE_SIZE;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <Globe className="size-5 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">Public files</h1>
-      </div>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 sm:gap-6">
+      <PageHeader
+        icon={<Globe />}
+        title="Public files"
+        description="Files anyone can open without signing in."
+      />
 
       {files.length === 0 ? (
         <EmptyState
@@ -56,14 +58,14 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
           description="Nothing has been shared publicly yet."
         />
       ) : (
-        <div className="rounded-lg border bg-background">
-          <Table>
+        <div className="overflow-hidden rounded-xl border bg-background">
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead className="hidden sm:table-cell">Folder</TableHead>
-                <TableHead className="text-right">Size</TableHead>
-                <TableHead className="hidden md:table-cell text-right">Uploaded</TableHead>
+                <TableHead className="hidden w-48 sm:table-cell">Folder</TableHead>
+                <TableHead className="w-24 text-right">Size</TableHead>
+                <TableHead className="hidden w-32 text-right md:table-cell">Uploaded</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -71,10 +73,10 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
                 const Icon = getFileIcon(file.mimeType);
                 return (
                   <TableRow key={file.id}>
-                    <TableCell className="max-w-0 w-full">
+                    <TableCell>
                       <Link
                         href={`/public/${file.id}`}
-                        className="flex min-w-0 items-center gap-2 font-medium hover:underline"
+                        className="-my-2 flex min-h-11 min-w-0 items-center gap-2 rounded-sm py-2 font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         <Icon className="size-4 shrink-0 text-muted-foreground" />
                         <span className="truncate">{file.displayName}</span>
@@ -86,10 +88,10 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
                         )}
                       </Link>
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell text-muted-foreground">
+                    <TableCell className="hidden truncate font-mono text-xs text-muted-foreground sm:table-cell" title={file.folderPath}>
                       {file.folderPath}
                     </TableCell>
-                    <TableCell className="text-right text-muted-foreground whitespace-nowrap">
+                    <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">
                       {formatBytes(file.size)}
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-right text-muted-foreground whitespace-nowrap">

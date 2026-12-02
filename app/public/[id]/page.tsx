@@ -50,12 +50,14 @@ export default async function PublicFilePage({ params }: PageProps) {
   };
 
   const backLink = (
-    <Link
-      href="/public"
-      className="mx-auto mb-4 flex w-full max-w-4xl items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    >
-      <ArrowLeft className="size-4" /> Public files
-    </Link>
+    <div className="mx-auto mb-2 w-full max-w-4xl">
+      <Link
+        href="/public"
+        className="-ml-1 inline-flex min-h-10 items-center gap-1 rounded-md px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <ArrowLeft className="size-4" /> Public files
+      </Link>
+    </div>
   );
 
   if (await isFileLocked(file, level)) {
@@ -79,14 +81,14 @@ export default async function PublicFilePage({ params }: PageProps) {
       <Card className="mx-auto w-full max-w-4xl">
         <CardHeader className="space-y-3">
           <div className="flex items-start gap-3">
-            <div className="rounded-lg border bg-muted/60 p-3">
+            <div className="hidden shrink-0 rounded-lg border bg-muted/60 p-3 sm:block">
               <Icon className="size-6 text-muted-foreground" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <CardTitle className="break-words text-base leading-snug">
+              <CardTitle className="text-base leading-snug break-words sm:text-lg" role="heading" aria-level={1}>
                 {file.displayName}
               </CardTitle>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs break-all text-muted-foreground">
                 {formatBytes(meta.size)} · {mime} · {formatDate(file.createdAt.toISOString())}
               </p>
             </div>
@@ -105,27 +107,27 @@ export default async function PublicFilePage({ params }: PageProps) {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex justify-center">
+          <div className="flex min-w-0 justify-center">
             {mime.startsWith("image/") && <ImageViewer src={src} alt={file.displayName} />}
             {mime.startsWith("video/") && <VideoPlayer src={src} alt={file.displayName} />}
             {mime.startsWith("audio/") && <AudioPlayer src={src} alt={file.displayName} />}
             {mime === "application/pdf" && (
               <iframe
                 src={`${src}#toolbar=0`}
-                className="h-[70vh] w-full rounded-lg border"
+                className="h-[70dvh] min-h-80 w-full rounded-lg border"
                 title={file.displayName}
               />
             )}
             {isText && <TextFilePreview fileId={file.id} />}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button asChild className="flex-1">
+            <Button asChild className="h-11 flex-1 sm:h-10">
               <a href={`${src}?download=1`}>
                 <Download className="mr-2 size-4" /> Download
               </a>
             </Button>
             {session && (
-              <Button asChild variant="outline" className="flex-1">
+              <Button asChild variant="outline" className="h-11 flex-1 sm:h-10">
                 <Link href={`/files/${file.id}`}>
                   <ExternalLink className="mr-2 size-4" /> Open in app
                 </Link>
