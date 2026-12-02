@@ -74,6 +74,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done. Tick steps as you finish 
 ## P23 — Checksums & duplicates
 - [x] 23.1 schema · 23.2 streaming hash · 23.3 duplicate detection · 23.4 docs
 
+## P24 — Google Drive integration (optional)
+- [x] 24.1 config/schema/consent · 24.2 client + worker · 24.3 cascades · 24.4 actions + UI · 24.5 docs
+
 ---
 
 # UI Progress

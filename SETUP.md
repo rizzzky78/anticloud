@@ -126,6 +126,28 @@ detection) for files stored before checksums existed:
 docker compose run --rm anticloud-worker bun run scripts/backfill-checksums.ts
 ```
 
+### Optional: Google Drive integration
+
+Lets users mirror their files to their own Google Drive (Settings → Google
+Drive, then "Link to Google Drive" on a file). Leave the variables unset to
+keep it off.
+
+1. Google Cloud Console → create/select a project → enable the **Google Drive API**.
+2. **OAuth consent screen**: add the scope
+   `https://www.googleapis.com/auth/drive.file` (non-sensitive: the app only
+   sees files it created). While the app is in *Testing*, add users as test users.
+3. **Credentials → OAuth client ID → Web application**. Add one authorized
+   redirect URI per origin the app answers on (`APP_URL` and each
+   `TRUSTED_ORIGINS` entry):
+   `http://192.168.8.9:3070/api/auth/callback/google`,
+   `https://cloud.example.com/api/auth/callback/google`. Google only accepts
+   plain-HTTP redirect URIs for `localhost`; use an HTTPS origin otherwise.
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, apply the
+   database migration (`drive_link` table), and restart both app and worker.
+
+Sync runs in the worker (`DRIVE_SYNC` jobs, visible in Admin → Jobs). Google is
+link-only: it never signs anyone in. OAuth tokens are stored encrypted.
+
 ---
 
 ## 6. Verify

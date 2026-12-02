@@ -116,6 +116,11 @@ A few design rules fall out of this:
   later) with people or groups; the folder owner manages its contents.
 - **Public share links** — anyone-with-the-link downloads with optional expiry,
   password and download limit, each revocable and counted.
+- **Google Drive (optional)** — when the maintainer configures a Google OAuth
+  client, users link their Google account in Settings and mirror their own files
+  to their Drive (an `Anticloud` folder, `drive.file` scope only), shared
+  privately or by public link. Renames, moves, new versions, trash, restore and
+  deletes cascade to the Drive copy through a retried background job.
 - **One permission resolver** — system roles (`SUPERADMIN`, `ADMIN`, `VIEWER`,
   `GUEST`), direct/group/folder grants, visibility and mention restrictions are
   resolved in one place and enforced identically by listings, search, downloads
@@ -379,6 +384,7 @@ readable error.
 | `DEFAULT_STORAGE_QUOTA_MB`              |    –     | Default per-user quota in MiB (default `0` = unlimited).                 |
 | `ALLOW_SIGNUP`                          |    –     | `false` lets only admins create accounts (default `true`).               |
 | `TRUSTED_ORIGINS`                       |    –     | Other origins the app answers on (e.g. LAN IP + Cloudflare tunnel).      |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | –    | Enable the Google Drive integration (set both; see SETUP §5).           |
 | `SUPERADMIN_*`                          |    –     | Optional non-interactive bootstrap for the first admin.                  |
 
 ### Switching a service between local and cloud

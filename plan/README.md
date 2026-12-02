@@ -35,6 +35,7 @@ This plan is split into **phases**. Each phase is a self-contained file with ord
 | 21 | Notifications v2 | [phase-21-notifications.md](phase-21-notifications.md) | 14 | — |
 | 22 | Admin User Lifecycle | [phase-22-admin-users.md](phase-22-admin-users.md) | 19 | — |
 | 23 | Checksums & Duplicates | [phase-23-checksums.md](phase-23-checksums.md) | 13 | — |
+| 24 | Google Drive Integration (optional) | [phase-24-google-drive.md](phase-24-google-drive.md) | 9, 13, 16, 19 | — |
 
 ## UI Plan
 
