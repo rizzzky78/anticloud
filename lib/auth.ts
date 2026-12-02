@@ -1,9 +1,10 @@
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { twoFactor, username } from "better-auth/plugins";
 import { db } from "./db";
-import { env, appOrigins } from "./env";
+import { env, appOrigins, googleDriveEnabled } from "./env";
+import { DRIVE_SCOPE } from "./google-drive-scope";
 import { redis, redisKey, NS } from "./redis";
 
 export const auth = betterAuth({
@@ -18,6 +19,46 @@ export const auth = betterAuth({
     minPasswordLength: 8,
   },
   appName: "Anticloud",
+  // Optional Google Drive integration (plan/phase-24). Google is a LINKED
+  // account only: it carries the Drive token, never signs anyone in or up.
+  ...(googleDriveEnabled
+    ? {
+        socialProviders: {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID!,
+            clientSecret: env.GOOGLE_CLIENT_SECRET!,
+            // `drive.file`: access only to files this app creates.
+            scope: [DRIVE_SCOPE],
+            // Refresh token so the worker can sync while the user is away.
+            accessType: "offline",
+            prompt: "consent",
+            disableSignUp: true,
+            disableImplicitSignUp: true,
+          },
+        },
+      }
+    : {}),
+  account: {
+    // OAuth tokens are encrypted at rest with BETTER_AUTH_SECRET.
+    encryptOAuthTokens: true,
+    accountLinking: {
+      enabled: true,
+      // Local accounts use usernames; the Google address rarely matches.
+      allowDifferentEmails: true,
+      updateUserInfoOnLink: false,
+    },
+  },
+  hooks: {
+    // Social sign-in would bypass two-factor and the admin-managed account
+    // lifecycle; Google is reachable only through `linkSocial`.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-in/social") {
+        throw new APIError("FORBIDDEN", {
+          message: "Sign in with your username and password.",
+        });
+      }
+    }),
+  },
   plugins: [
     username(),
     // TOTP two-factor authentication with backup codes (plan/phase-19).

@@ -44,6 +44,22 @@ enum JobType {
   BULK_ARCHIVE
   COMPRESSION
   THUMBNAIL
+  DRIVE_SYNC
+}
+
+/// Who can open a file's Google Drive copy (plan/phase-24). `PRIVATE` → only
+/// the linking user's Google account; `PUBLIC` → anyone with the link.
+enum DriveSharing {
+  PRIVATE
+  PUBLIC
+}
+
+/// Mirror state of a Google Drive link. `ERROR` keeps the last failure in
+/// `DriveLink.lastError` until a later sync succeeds.
+enum DriveSyncStatus {
+  PENDING
+  SYNCED
+  ERROR
 }
 
 /// Background job lifecycle. `DEAD_LETTER` = retries exhausted, awaiting
@@ -115,6 +131,7 @@ model User {
   folderGrants     FolderPermission[] @relation("FolderPermissionUser")
   folderGrantsGiven FolderPermission[] @relation("FolderPermissionGrantedBy")
   starredFiles     FileStar[]
+  driveLinks       DriveLink[]
 
   @@index([role])
   @@map("user")
@@ -265,6 +282,7 @@ model File {
   shareLinks    ShareLink[]
   groupPermissions FileGroupPermission[]
   stars         FileStar[]
+  driveLink     DriveLink?
 
   @@index([ownerId])
   @@index([createdAt])
@@ -475,6 +493,36 @@ model ShareLink {
 
   @@index([fileId])
   @@map("share_link")
+}
+
+/// A file mirrored to its owner's Google Drive (plan/phase-24). The worker's
+/// DRIVE_SYNC job reconciles the Drive copy with this file (name, folder,
+/// content, trash state, sharing). Deleting the file queues removal of the
+/// copy before this row cascades away.
+model DriveLink {
+  id     String @id @default(cuid())
+  fileId String @unique
+  file   File   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  // The Google account (via Better-Auth `account`) whose Drive holds the copy.
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  driveFileId String?
+  webViewLink String?
+  sharing     DriveSharing    @default(PRIVATE)
+  status      DriveSyncStatus @default(PENDING)
+  lastError   String?
+
+  // Storage key of the content last uploaded; differs from `File.objectKey`
+  // whenever content changed (replace, version restore, promote).
+  syncedObjectKey String?
+  syncedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("drive_link")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

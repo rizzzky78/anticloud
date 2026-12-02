@@ -76,6 +76,17 @@ const envSchema = z.object({
 
   // Public self-registration. Set false to let only admins create accounts.
   ALLOW_SIGNUP: z.stringbool().default(true),
+
+  // Google Drive integration (optional, plan/phase-24). Set BOTH to an OAuth
+  // client from Google Cloud Console (Web application, Drive API enabled) to
+  // let users link their Google account and mirror files to their Drive.
+  // Authorized redirect URI: <each app origin>/api/auth/callback/google
+  // Empty values (`GOOGLE_CLIENT_ID=` in an env file) count as unset.
+  GOOGLE_CLIENT_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
+  GOOGLE_CLIENT_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
+}).refine((e) => !!e.GOOGLE_CLIENT_ID === !!e.GOOGLE_CLIENT_SECRET, {
+  message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together",
+  path: ["GOOGLE_CLIENT_ID"],
 });
 
 /** Inferred, fully-typed shape of the validated environment. */
@@ -100,6 +111,9 @@ function parseEnv(): Env {
 
 /** Validated, typed environment. Import this — never read `process.env` elsewhere. */
 export const env: Env = parseEnv();
+
+/** True when the maintainer configured the optional Google Drive integration. */
+export const googleDriveEnabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
 /**
  * Every origin the app answers on: APP_URL first, then TRUSTED_ORIGINS.
