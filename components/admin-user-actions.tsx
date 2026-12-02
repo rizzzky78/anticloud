@@ -74,7 +74,14 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="size-8" title="Account actions" disabled={isPending}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 md:size-8"
+            title="Account actions"
+            aria-label={`Account actions for ${user.name}`}
+            disabled={isPending}
+          >
             {isPending ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
           </Button>
         </DropdownMenuTrigger>

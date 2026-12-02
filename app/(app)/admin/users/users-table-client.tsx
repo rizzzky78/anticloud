@@ -265,10 +265,11 @@ export function UsersTableClient({
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center relative w-full max-w-sm">
+        <div className="relative flex w-full items-center sm:max-w-sm">
           <Search className="absolute left-3 size-4 text-muted-foreground" />
           <Input
-            placeholder="Search users by name, email or username..."
+            placeholder="Search name, email or username…"
+            aria-label="Search users"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-9 border-0"
@@ -277,17 +278,19 @@ export function UsersTableClient({
         <AdminCreateUserDialog canCreateSuperadmin={currentUserRole === "SUPERADMIN"} />
       </div>
 
-      <Card className="border border-border/80 shadow-md">
+      <Card className="overflow-hidden border border-border/80 py-0 shadow-xs">
         <CardContent className="p-0">
-          <Table>
-            <TableHeader className="">
+          <Table className="table-fixed">
+            <TableHeader>
               <TableRow>
-                <TableHead className="w-[250px]">User</TableHead>
-                <TableHead>Username</TableHead>
-                <TableHead>Current Role</TableHead>
-                <TableHead>Storage</TableHead>
-                <TableHead>Registered</TableHead>
-                <TableHead className="text-right w-[220px]">Actions</TableHead>
+                <TableHead>User</TableHead>
+                <TableHead className="hidden w-36 xl:table-cell">Username</TableHead>
+                <TableHead className="hidden w-32 md:table-cell">Role</TableHead>
+                <TableHead className="hidden w-48 sm:table-cell">Storage</TableHead>
+                <TableHead className="hidden w-32 xl:table-cell">Registered</TableHead>
+                <TableHead className="w-40 text-right sm:w-60">
+                  <span className="sr-only sm:not-sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -311,8 +314,8 @@ export function UsersTableClient({
                       className={isCurrent ? "bg-muted/10" : ""}
                     >
                       <TableCell className="font-medium">
-                        <div className="flex items-center gap-3">
-                          <Avatar className="size-9 border border-border">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Avatar className="hidden size-9 shrink-0 border border-border sm:flex">
                             <AvatarImage
                               src={user.image ?? undefined}
                               alt={user.name}
@@ -322,33 +325,54 @@ export function UsersTableClient({
                             </AvatarFallback>
                           </Avatar>
                           <div className="flex flex-col min-w-0">
-                            <span className="truncate flex items-center gap-1.5">
-                              {user.name}
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate">{user.name}</span>
                               {isCurrent && (
                                 <Badge
                                   variant="secondary"
-                                  className="px-1 py-0 text-[9px] font-medium leading-none"
+                                  className="shrink-0 px-1 py-0 text-[11px] leading-none font-medium"
                                 >
                                   You
                                 </Badge>
                               )}
                             </span>
-                            <span className="text-xs text-muted-foreground truncate">
+                            <span className="truncate text-xs font-normal text-muted-foreground">
                               {user.email}
+                            </span>
+                            <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground md:hidden">
+                              <span className="truncate">
+                                {user.role.charAt(0) + user.role.slice(1).toLowerCase()}
+                                <span className="sm:hidden">
+                                  {" · "}
+                                  {formatBytes(user.storageUsed)}
+                                </span>
+                              </span>
+                              {(currentUserRole === "SUPERADMIN" || user.role !== "SUPERADMIN") && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="-my-2 size-9 shrink-0 sm:hidden"
+                                  title="Set storage quota"
+                                  aria-label={`Set storage quota for ${user.name}`}
+                                  onClick={() => openQuota(user)}
+                                >
+                                  <HardDrive className="size-3.5" />
+                                </Button>
+                              )}
                             </span>
                             {(user.disabledAt || user.twoFactorEnabled) && (
                               <span className="flex flex-wrap gap-1 pt-0.5">
                                 {user.disabledAt && (
                                   <Badge
                                     variant="destructive"
-                                    className="px-1 py-0 text-[9px]"
+                                    className="px-1 py-0 text-[11px]"
                                     title={user.disabledReason ?? undefined}
                                   >
                                     Disabled
                                   </Badge>
                                 )}
                                 {user.twoFactorEnabled && (
-                                  <Badge variant="outline" className="px-1 py-0 text-[9px]">
+                                  <Badge variant="outline" className="px-1 py-0 text-[11px]">
                                     2FA
                                   </Badge>
                                 )}
@@ -357,11 +381,11 @@ export function UsersTableClient({
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="text-sm font-mono text-muted-foreground">
+                      <TableCell className="hidden truncate font-mono text-sm text-muted-foreground xl:table-cell">
                         {user.username ? `@${user.username}` : "—"}
                       </TableCell>
-                      <TableCell>{getRoleBadge(user.role)}</TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="hidden md:table-cell">{getRoleBadge(user.role)}</TableCell>
+                      <TableCell className="hidden text-sm sm:table-cell">
                         <div className="flex items-center gap-1.5">
                           <span className="whitespace-nowrap">
                             {formatBytes(user.storageUsed)}
@@ -376,8 +400,9 @@ export function UsersTableClient({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="size-7"
+                              className="size-9 md:size-7"
                               title="Set storage quota"
+                              aria-label={`Set storage quota for ${user.name}`}
                               onClick={() => openQuota(user)}
                             >
                               <HardDrive className="size-3.5" />
@@ -385,10 +410,11 @@ export function UsersTableClient({
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
                         {formatDate(user.createdAt.toString())}
                       </TableCell>
                       <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
                         {editable ? (
                           <Select
                             defaultValue={user.role}
@@ -397,7 +423,10 @@ export function UsersTableClient({
                             }
                             disabled={isPending}
                           >
-                            <SelectTrigger className="w-[140px] h-8 text-xs inline-flex cursor-pointer">
+                            <SelectTrigger
+                              className="w-24 cursor-pointer text-xs sm:w-36"
+                              aria-label={`Role for ${user.name}`}
+                            >
                               <SelectValue placeholder="Select role" />
                             </SelectTrigger>
                             <SelectContent>
@@ -428,14 +457,12 @@ export function UsersTableClient({
                             </SelectContent>
                           </Select>
                         ) : (
-                          <span className="text-xs text-muted-foreground italic pr-4">
-                            {isCurrent
-                              ? "Cannot change self"
-                              : "Insufficient access"}
+                          <span className="pr-2 text-xs text-muted-foreground">
+                            {isCurrent ? "You" : "Locked"}
                           </span>
                         )}
                         {editable && (
-                          <span className="inline-flex align-middle ml-1">
+                          <span className="inline-flex shrink-0">
                             <AdminUserActions
                               user={user}
                               transferCandidates={users
@@ -444,6 +471,7 @@ export function UsersTableClient({
                             />
                           </span>
                         )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
