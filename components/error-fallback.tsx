@@ -49,7 +49,7 @@ export function ErrorFallback({
   const isDev = process.env.NODE_ENV === "development";
 
   return (
-    <Empty className={cn("min-h-[60vh] border-0", className)}>
+    <Empty className={cn("min-h-[60dvh] border-0", className)}>
       <EmptyHeader>
         <EmptyMedia
           variant="icon"

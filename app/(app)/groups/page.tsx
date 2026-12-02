@@ -3,6 +3,7 @@ import { UsersRoundIcon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
 import { listGroups } from "@/actions/groups";
 import { GroupsClient } from "./groups-client";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -14,15 +15,12 @@ export default async function GroupsPage() {
   const role = session.user.role as string;
 
   return (
-    <div className="flex-1 space-y-6 w-full mx-auto">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <UsersRoundIcon className="size-6 text-primary" /> Groups
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Teams and departments. Share a file with a group to give every member access at once.
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<UsersRoundIcon />}
+        title="Groups"
+        description="Teams and departments. Share a file with a group to give every member access at once."
+      />
 
       <GroupsClient
         initialGroups={groups}

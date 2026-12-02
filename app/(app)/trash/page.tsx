@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { listDeletedFilesForUser } from "@/lib/file-list";
 import { TrashClient } from "./trash-client";
 import { Trash2Icon } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -16,16 +17,12 @@ export default async function TrashPage() {
   });
 
   return (
-    <div className="flex-1 space-y-6 w-full mx-auto">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <Trash2Icon className="size-6 text-primary" /> Recycle Bin
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Files you deleted are kept here for 30 days. Restore them before they
-          are permanently removed.
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<Trash2Icon />}
+        title="Recycle Bin"
+        description="Files you deleted are kept here for 30 days. Restore them before they are permanently removed."
+      />
 
       <TrashClient initialFiles={files} />
     </div>

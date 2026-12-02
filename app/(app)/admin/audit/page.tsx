@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { getAuditLogs } from "@/actions/audit";
 import { AuditClient } from "./audit-client";
 import { FileText } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -22,16 +23,12 @@ export default async function AdminAuditPage() {
   });
 
   return (
-    <div className="flex-1 space-y-6 w-full mx-auto">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <FileText className="size-6 text-primary" /> Security Audit Logs
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          SUPERADMIN Console: Monitor access patterns, privilege changes, and
-          file system mutations.
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<FileText />}
+        title="Security Audit Logs"
+        description="Monitor access patterns, privilege changes, and file system mutations."
+      />
 
       <AuditClient
         initialLogs={result.logs as any}

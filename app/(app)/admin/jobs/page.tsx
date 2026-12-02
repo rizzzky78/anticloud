@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { JobsClient } from "./jobs-client";
 import { BriefcaseIcon } from "lucide-react";
 import { redis, redisKey, NS } from "@/lib/redis";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -55,17 +56,12 @@ export default async function AdminJobsPage() {
   }));
 
   return (
-    <div className="flex-1 space-y-6 w-full mx-auto">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <BriefcaseIcon className="size-6 text-primary" /> Background Jobs
-          Console
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          SUPERADMIN Console: Monitor system tasks, retries, and check Dead
-          Letter Queues (DLQ).
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<BriefcaseIcon />}
+        title="Background Jobs Console"
+        description="Monitor system tasks, retries, and check Dead Letter Queues (DLQ)."
+      />
 
       <JobsClient
         initialJobs={serializedJobs}

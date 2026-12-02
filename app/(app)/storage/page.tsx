@@ -9,6 +9,7 @@ import { formatBytes } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -94,15 +95,12 @@ export default async function StoragePage() {
   const quota = status.quota;
 
   return (
-    <div className="flex-1 space-y-6 w-full mx-auto">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <HardDriveIcon className="size-6 text-primary" /> Storage
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          How much space your files use, and what is taking it up.
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<HardDriveIcon />}
+        title="Storage"
+        description="How much space your files use, and what is taking it up."
+      />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

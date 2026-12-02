@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { getUsers } from "@/actions/users";
 import { UsersTableClient } from "./users-table-client";
 import { UsersIcon } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -11,23 +12,18 @@ export default async function AdminUsersPage() {
   const users = await getUsers();
 
   return (
-    <div className="">
-      <div className="flex-1 space-y-6 w-full mx-auto">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <UsersIcon className="size-6 text-primary" /> Users &amp; Accounts
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Create accounts, manage roles and storage, and disable or remove users.
-          </p>
-        </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<UsersIcon />}
+        title="Users & Accounts"
+        description="Create accounts, manage roles and storage, and disable or remove users."
+      />
 
-        <UsersTableClient
-          initialUsers={users}
-          currentUserRole={currentUser?.role as string}
-          currentUserId={currentUser?.id as string}
-        />
-      </div>
+      <UsersTableClient
+        initialUsers={users}
+        currentUserRole={currentUser?.role as string}
+        currentUserId={currentUser?.id as string}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { listStarredFiles, listUserFolderPaths } from "@/lib/file-list";
 import { FileList } from "@/components/file-list";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +20,11 @@ export default async function StarredPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <StarIcon className="size-6 text-primary" /> Starred
-        </h1>
-        <p className="text-muted-foreground text-sm">Files you marked with a star for quick access.</p>
-      </div>
+      <PageHeader
+        icon={<StarIcon />}
+        title="Starred"
+        description="Files you marked with a star for quick access."
+      />
 
       {buckets.length === 0 ? (
         <EmptyState

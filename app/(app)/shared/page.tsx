@@ -3,6 +3,7 @@ import { Share2Icon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
 import { listFoldersSharedWithMe, listSharedByMe, listSharedWithMe } from "@/lib/shares";
 import { SharedClient } from "./shared-client";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -17,15 +18,12 @@ export default async function SharedPage() {
   ]);
 
   return (
-    <div className="flex-1 space-y-6 w-full mx-auto">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <Share2Icon className="size-6 text-primary" /> Shared
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Files colleagues shared with you, and files you are sharing with others.
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<Share2Icon />}
+        title="Shared"
+        description="Files colleagues shared with you, and files you are sharing with others."
+      />
 
       <SharedClient withMe={withMe} byMe={byMe} folders={folders} />
     </div>

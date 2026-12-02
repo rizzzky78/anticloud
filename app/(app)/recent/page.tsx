@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { listRecentFiles, listUserFolderPaths } from "@/lib/file-list";
 import { FileList } from "@/components/file-list";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -19,14 +20,11 @@ export default async function RecentPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <ClockIcon className="size-6 text-primary" /> Recent
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Files you uploaded, opened or edited in the last 30 days.
-        </p>
-      </div>
+      <PageHeader
+        icon={<ClockIcon />}
+        title="Recent"
+        description="Files you uploaded, opened or edited in the last 30 days."
+      />
 
       {buckets.length === 0 ? (
         <EmptyState

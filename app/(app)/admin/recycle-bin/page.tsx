@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { db } from "@/lib/db";
 import { RecycleBinClient } from "./recycle-bin-client";
 import { Trash2Icon } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -49,20 +50,14 @@ export default async function AdminRecycleBinPage() {
   }));
 
   return (
-    <div className="">
-      <div className="flex-1 space-y-6 w-full mx-auto xl:col-span-2">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Trash2Icon className="size-6 text-primary" /> Recycle Bin
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            SUPERADMIN Console: Recover soft-deleted files within their 30-day
-            grace window.
-          </p>
-        </div>
+    <div className="flex flex-1 flex-col gap-6">
+      <PageHeader
+        icon={<Trash2Icon />}
+        title="Recycle Bin"
+        description="Recover soft-deleted files within their 30-day grace window."
+      />
 
-        <RecycleBinClient initialFiles={serializedFiles} />
-      </div>
+      <RecycleBinClient initialFiles={serializedFiles} />
     </div>
   );
 }
