@@ -1,6 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { accessibleFilesSql } from "@/lib/permissions";
+import { getJSON, setJSON } from "@/lib/cache";
+import { NS, redisKey } from "@/lib/redis";
+import { currentSearchEpoch } from "@/lib/search";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -383,7 +386,29 @@ export function getImmediateSubfolders(currentPath: string, allPaths: string[]):
   return Array.from(subfolders);
 }
 
+/** Visible folder paths change only on writes that also bump the search epoch. */
+const FOLDER_PATHS_TTL_SECONDS = 120;
+
+/**
+ * Every folder path the user can see (from visible files and folder rows).
+ * Scans all accessible files, so it is cached per user under the search
+ * epoch, which every upload/move/delete/share bumps.
+ */
 export async function listUserFolderPaths(
+  user: { id: string; role: string } | null,
+): Promise<string[]> {
+  const epoch = await currentSearchEpoch().catch(() => null);
+  const cacheKey = epoch ? redisKey(NS.folders, user ? `${user.id}:${user.role}` : "guest", epoch) : null;
+  if (cacheKey) {
+    const cached = await getJSON<string[]>(cacheKey).catch(() => null);
+    if (cached) return cached;
+  }
+  const paths = await queryUserFolderPaths(user);
+  if (cacheKey) await setJSON(cacheKey, paths, FOLDER_PATHS_TTL_SECONDS).catch(() => {});
+  return paths;
+}
+
+async function queryUserFolderPaths(
   user: { id: string; role: string } | null,
 ): Promise<string[]> {
   const rows = await db.$queryRaw<{ folder_path: string }[]>`

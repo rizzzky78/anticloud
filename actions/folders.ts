@@ -114,6 +114,8 @@ export async function createFolder(payload: unknown) {
   if (existing) throw AppError.conflict("A folder with this name already exists here");
 
   await db.folder.create({ data: { path, name, ownerId: session.user.id } });
+  // Folder lists are cached under the search epoch.
+  await invalidateUserSearchCache();
   await recordAudit({
     actorId: session.user.id,
     action: "folder.create",

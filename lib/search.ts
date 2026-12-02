@@ -60,6 +60,15 @@ export async function updateSearchVector(fileId: string): Promise<void> {
 }
 
 /**
+ * Current invalidation epoch. Bumped by every write that can change what a
+ * user may see (uploads, moves, deletes, shares…), so other per-user caches of
+ * visibility-derived data (e.g. folder lists) key on it too.
+ */
+export async function currentSearchEpoch(): Promise<string> {
+  return (await redis.get(SEARCH_EPOCH_KEY)) ?? '0';
+}
+
+/**
  * Invalidate cached search results for everyone.
  *
  * Search results depend on other users' files and permissions, so per-user
@@ -80,7 +89,7 @@ export async function searchFiles(
   query: string,
   filters: SearchFilters = {},
 ): Promise<SearchResult[]> {
-  const epoch = (await redis.get(SEARCH_EPOCH_KEY)) ?? '0';
+  const epoch = await currentSearchEpoch();
   const queryHash = crypto
     .createHash('sha256')
     .update(JSON.stringify({ query, filters, role: user.role }))
