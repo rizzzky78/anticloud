@@ -24,6 +24,13 @@ export function AuthBackgroundCarousel() {
       const slides = gsap.utils.toArray<HTMLElement>(".carousel-slide");
       if (slides.length === 0) return;
 
+      // Respect reduced motion: show a single still frame, no drift or fades.
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        gsap.set(slides, { autoAlpha: 0 });
+        gsap.set(slides[0], { autoAlpha: 1 });
+        return;
+      }
+
       // Start: first slide visible, rest hidden.
       gsap.set(slides, { autoAlpha: 0, scale: 1, filter: "blur(14px)" });
       gsap.set(slides[0], { autoAlpha: 1, scale: 1.06, filter: "blur(0px)" });

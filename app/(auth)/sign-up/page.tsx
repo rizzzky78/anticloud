@@ -108,8 +108,8 @@ export default function SignUpPage() {
   return (
     <Card className="w-full max-w-lg border-white/10 bg-white/5 ring-white/10 shadow-2xl backdrop-blur-xl supports-[backdrop-filter]:bg-white/5">
       <form onSubmit={handleSubmit}>
-        <CardHeader className="mb-8">
-          <CardTitle className="text-2xl">Create account</CardTitle>
+        <CardHeader className="mb-6 sm:mb-8">
+          <CardTitle className="text-xl sm:text-2xl" role="heading" aria-level={1}>Create account</CardTitle>
           <CardDescription>
             Fill in the details below to get started.
           </CardDescription>
@@ -127,7 +127,7 @@ export default function SignUpPage() {
             </Alert>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2">
             <Field data-invalid={!!errors.name}>
               <FieldLabel htmlFor="name">Full Name</FieldLabel>
               <Input
@@ -166,7 +166,7 @@ export default function SignUpPage() {
             <FieldError>{errors.email}</FieldError>
           </Field>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2">
             <Field data-invalid={!!errors.password}>
               <FieldLabel htmlFor="password">Password</FieldLabel>
               <Input
@@ -197,7 +197,7 @@ export default function SignUpPage() {
           </div>
         </CardContent>
 
-        <CardFooter className="flex-col gap-4 mt-12">
+        <CardFooter className="mt-8 flex-col gap-4 sm:mt-12">
           <Button className="w-full" type="submit" disabled={loading}>
             {loading ? (
               <>

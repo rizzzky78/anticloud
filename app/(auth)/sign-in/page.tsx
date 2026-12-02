@@ -84,8 +84,8 @@ export default function SignInPage() {
   return (
     <Card className="w-full max-w-sm border-white/10 bg-white/5 ring-white/10 shadow-2xl backdrop-blur-xl supports-[backdrop-filter]:bg-white/5">
       <form onSubmit={handleSubmit}>
-        <CardHeader className="mb-8">
-          <CardTitle className="text-2xl">Sign in</CardTitle>
+        <CardHeader className="mb-6 sm:mb-8">
+          <CardTitle className="text-xl sm:text-2xl" role="heading" aria-level={1}>Sign in</CardTitle>
           <CardDescription>
             Enter your email or username to access your account.
           </CardDescription>
@@ -130,7 +130,7 @@ export default function SignInPage() {
           </Field>
         </CardContent>
 
-        <CardFooter className="flex-col gap-4 mt-12">
+        <CardFooter className="mt-8 flex-col gap-4 sm:mt-12">
           <Button className="w-full" type="submit" disabled={loading}>
             {loading ? (
               <>
