@@ -36,15 +36,36 @@ interface SharedClientProps {
   folders: SharedFolderEntry[];
 }
 
-function FileCell({ id, name, mimeType }: { id: string; name: string; mimeType: string }) {
+function FileCell({
+  id,
+  name,
+  mimeType,
+  meta,
+}: {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Secondary line shown only on phones, where the detail columns are hidden. */
+  meta?: string;
+}) {
   const Icon = getFileIcon(mimeType);
   return (
-    <Link href={`/files/${id}`} className="flex items-center gap-3 min-w-0 hover:underline">
-      <div className="p-2 bg-muted/60 rounded border border-border/40 shrink-0">
+    <Link
+      href={`/files/${id}`}
+      className="group/file flex min-w-0 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      <div className="shrink-0 rounded border border-border/40 bg-muted/60 p-2">
         <Icon className="size-4 text-muted-foreground" />
       </div>
-      <span className="truncate font-medium" title={name}>
-        {name}
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate font-medium group-hover/file:underline" title={name}>
+          {name}
+        </span>
+        {meta && (
+          <span className="truncate text-xs text-muted-foreground sm:hidden">
+            {meta}
+          </span>
+        )}
       </span>
     </Link>
   );
@@ -87,17 +108,22 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
 
   return (
     <Tabs defaultValue="with-me" className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <TabsList>
-          <TabsTrigger value="with-me">Shared with me ({incoming.length})</TabsTrigger>
-          <TabsTrigger value="by-me">Shared by me ({byMe.length})</TabsTrigger>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <TabsList className="w-full sm:w-auto">
+          <TabsTrigger value="with-me">
+            With me <span className="text-muted-foreground tabular-nums">{incoming.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="by-me">
+            By me <span className="text-muted-foreground tabular-nums">{byMe.length}</span>
+          </TabsTrigger>
         </TabsList>
         <div className="relative w-full sm:max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by name..."
+            placeholder="Filter by name…"
+            aria-label="Filter shared files by name"
             className="pl-9"
           />
         </div>
@@ -105,21 +131,21 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
 
       <TabsContent value="with-me" className="space-y-4">
         {folders.filter((f) => f.name.toLowerCase().includes(q)).length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
             {folders
               .filter((f) => f.name.toLowerCase().includes(q))
               .map((f) => (
                 <Link
                   key={f.path}
                   href={`/files?folderPath=${encodeURIComponent(f.path)}`}
-                  className="flex items-center gap-3 rounded-xl border bg-card p-3 shadow-sm hover:bg-muted/40"
+                  className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3 shadow-xs outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
-                  <div className="rounded bg-muted p-2">
+                  <div className="shrink-0 rounded bg-muted p-2">
                     <FolderIcon className="size-4 text-muted-foreground" />
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{f.name}</p>
-                    <p className="truncate text-[10px] text-muted-foreground">
+                    <p className="truncate text-xs text-muted-foreground">
                       {ROLE_LABEL[f.role] ?? f.role}
                       {f.viaGroup ? ` · via ${f.viaGroup}` : ""}
                       {f.owner ? ` · ${f.owner}` : ""}
@@ -132,15 +158,17 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
         )}
         <Card className="py-0">
           <CardContent className="p-0">
-            <Table>
+            <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead>File</TableHead>
-                  <TableHead>Access</TableHead>
-                  <TableHead className="hidden md:table-cell">Shared by</TableHead>
-                  <TableHead className="hidden lg:table-cell">Size</TableHead>
-                  <TableHead className="hidden sm:table-cell">Shared</TableHead>
-                  <TableHead className="text-right w-[80px]" />
+                  <TableHead className="hidden w-44 sm:table-cell">Access</TableHead>
+                  <TableHead className="hidden w-40 md:table-cell">Shared by</TableHead>
+                  <TableHead className="hidden w-24 lg:table-cell">Size</TableHead>
+                  <TableHead className="hidden w-28 sm:table-cell">Shared</TableHead>
+                  <TableHead className="w-12 text-right sm:w-14">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -149,21 +177,32 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 ) : (
                   filteredIncoming.map((f) => (
                     <TableRow key={f.fileId}>
-                      <TableCell className="max-w-[280px]">
-                        <FileCell id={f.fileId} name={f.displayName} mimeType={f.mimeType} />
-                      </TableCell>
                       <TableCell>
+                        <FileCell
+                          id={f.fileId}
+                          name={f.displayName}
+                          mimeType={f.mimeType}
+                          meta={[
+                            ROLE_LABEL[f.role] ?? f.role,
+                            f.viaGroup && `via ${f.viaGroup}`,
+                            f.sharedBy ?? f.owner,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        />
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
                         <div className="flex flex-wrap gap-1">
-                          <Badge variant="secondary" className="text-[10px]">
+                          <Badge variant="secondary" className="text-xs">
                             {ROLE_LABEL[f.role] ?? f.role}
                           </Badge>
                           {f.viaGroup && (
-                            <Badge variant="outline" className="gap-1 text-[10px]">
+                            <Badge variant="outline" className="gap-1 text-xs">
                               <Users className="size-3" /> {f.viaGroup}
                             </Badge>
                           )}
                           {f.expiresAt && (
-                            <Badge variant="outline" className="text-[10px]">
+                            <Badge variant="outline" className="text-xs">
                               until {formatDate(f.expiresAt)}
                             </Badge>
                           )}
@@ -183,8 +222,9 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="size-8 text-muted-foreground hover:text-destructive"
+                          className="size-10 text-muted-foreground hover:text-destructive md:size-8"
                           title="Remove from my shared files"
+                          aria-label={`Remove ${f.displayName} from my shared files`}
                           disabled={isPending}
                           onClick={() => handleLeave(f)}
                         >
@@ -204,13 +244,13 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
       <TabsContent value="by-me">
         <Card className="py-0">
           <CardContent className="p-0">
-            <Table>
+            <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead>File</TableHead>
-                  <TableHead>Shared with</TableHead>
-                  <TableHead className="hidden lg:table-cell">Size</TableHead>
-                  <TableHead className="hidden sm:table-cell">Updated</TableHead>
+                  <TableHead className="hidden w-64 sm:table-cell">Shared with</TableHead>
+                  <TableHead className="hidden w-24 lg:table-cell">Size</TableHead>
+                  <TableHead className="hidden w-28 md:table-cell">Updated</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -219,23 +259,34 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 ) : (
                   filteredOutgoing.map((f) => (
                     <TableRow key={f.fileId}>
-                      <TableCell className="max-w-[320px]">
-                        <FileCell id={f.fileId} name={f.displayName} mimeType={f.mimeType} />
-                      </TableCell>
                       <TableCell>
+                        <FileCell
+                          id={f.fileId}
+                          name={f.displayName}
+                          mimeType={f.mimeType}
+                          meta={[
+                            f.people > 0 && plural(f.people, "person", "people"),
+                            f.groups > 0 && plural(f.groups, "group", "groups"),
+                            f.activeLinks > 0 && plural(f.activeLinks, "link", "links"),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        />
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
                         <div className="flex flex-wrap gap-1">
                           {f.people > 0 && (
-                            <Badge variant="secondary" className="gap-1 text-[10px]">
+                            <Badge variant="secondary" className="gap-1 text-xs">
                               <Users className="size-3" /> {plural(f.people, "person", "people")}
                             </Badge>
                           )}
                           {f.groups > 0 && (
-                            <Badge variant="secondary" className="gap-1 text-[10px]">
+                            <Badge variant="secondary" className="gap-1 text-xs">
                               <UsersRound className="size-3" /> {plural(f.groups, "group", "groups")}
                             </Badge>
                           )}
                           {f.activeLinks > 0 && (
-                            <Badge variant="outline" className="gap-1 text-[10px]">
+                            <Badge variant="outline" className="gap-1 text-xs">
                               <Link2 className="size-3" /> {plural(f.activeLinks, "link", "links")}
                             </Badge>
                           )}
@@ -244,7 +295,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                       <TableCell className="hidden lg:table-cell text-sm">
                         {formatBytes(f.size)}
                       </TableCell>
-                      <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">
+                      <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                         {formatRelativeDate(f.updatedAt)}
                       </TableCell>
                     </TableRow>
