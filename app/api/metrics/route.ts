@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
 import { redis, redisKey, NS } from "@/lib/redis";
 import { env } from "@/lib/env";
+import { hasBearerSecret } from "@/lib/secure-compare";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +12,7 @@ export const dynamic = "force-dynamic";
  * Secured via Bearer token matching env.CRON_SECRET.
  */
 export async function GET(request: NextRequest) {
-  // Validate token
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+  if (!hasBearerSecret(request, env.CRON_SECRET)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

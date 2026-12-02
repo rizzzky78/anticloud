@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { runMaintenance } from "@/lib/maintenance";
+import { hasBearerSecret } from "@/lib/secure-compare";
 
 export const runtime = "nodejs";
 
@@ -12,8 +13,7 @@ export const runtime = "nodejs";
  * schedule; this route exists for deployments that prefer an external cron.
  */
 export async function GET(req: Request) {
-  const authHeader = req.headers.get("authorization");
-  if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+  if (!hasBearerSecret(req, env.CRON_SECRET)) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
