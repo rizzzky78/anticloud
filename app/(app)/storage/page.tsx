@@ -27,9 +27,9 @@ function CategoryList({ rows }: { rows: CategoryUsage[] }) {
     <ul className="space-y-3">
       {rows.map((r) => (
         <li key={r.category} className="space-y-1">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium">{r.category}</span>
-            <span className="text-muted-foreground">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="min-w-0 truncate font-medium">{r.category}</span>
+            <span className="shrink-0 text-muted-foreground tabular-nums">
               {formatBytes(r.bytes.toString())} · {r.files} file{r.files === 1 ? "" : "s"}
             </span>
           </div>
@@ -103,7 +103,7 @@ export default async function StoragePage() {
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="min-w-0 lg:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Your usage</CardTitle>
             <CardDescription>
@@ -115,23 +115,23 @@ export default async function StoragePage() {
             {quota !== null && (
               <Progress value={pct(used, quota)} className={pct(used, quota) > 90 ? "h-2.5 [&>div]:bg-destructive" : "h-2.5"} />
             )}
-            <div className="grid grid-cols-3 gap-3 text-sm">
+            <div className="grid grid-cols-1 gap-2 text-sm min-[400px]:grid-cols-3 sm:gap-3">
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Files</p>
-                <p className="font-semibold">{formatBytes(status.live.toString())}</p>
+                <p className="font-semibold tabular-nums">{formatBytes(status.live.toString())}</p>
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Recycle bin</p>
-                <p className="font-semibold">{formatBytes(status.trash.toString())}</p>
+                <p className="font-semibold tabular-nums">{formatBytes(status.trash.toString())}</p>
                 {status.trash > BigInt(0) && (
-                  <Link href="/trash" className="text-xs text-primary hover:underline">
+                  <Link href="/trash" className="-my-1 inline-block py-1 text-xs text-primary hover:underline">
                     Free up space
                   </Link>
                 )}
               </div>
               <div className="rounded-lg border p-3">
-                <p className="text-xs text-muted-foreground">Version history</p>
-                <p className="font-semibold">{formatBytes(status.versions.toString())}</p>
+                <p className="text-xs text-muted-foreground">Versions</p>
+                <p className="font-semibold tabular-nums">{formatBytes(status.versions.toString())}</p>
               </div>
             </div>
           </CardContent>
@@ -161,15 +161,22 @@ export default async function StoragePage() {
               {largest.map((f) => {
                 const Icon = getFileIcon(f.mimeType);
                 return (
-                  <li key={f.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <Link href={`/files/${f.id}`} className="flex items-center gap-3 min-w-0 hover:underline">
-                      <Icon className="size-4 text-muted-foreground shrink-0" />
-                      <span className="truncate text-sm font-medium">{f.displayName}</span>
-                      <span className="hidden sm:inline truncate text-xs text-muted-foreground font-mono">
-                        {f.folderPath}
+                  <li key={f.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
+                    <Link
+                      href={`/files/${f.id}`}
+                      className="group/file flex min-w-0 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      <Icon className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                        <span className="truncate text-sm font-medium group-hover/file:underline">
+                          {f.displayName}
+                        </span>
+                        <span className="truncate font-mono text-xs text-muted-foreground">
+                          {f.folderPath}
+                        </span>
                       </span>
                     </Link>
-                    <span className="text-sm text-muted-foreground shrink-0">
+                    <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
                       {formatBytes(f.size.toString())}
                     </span>
                   </li>
@@ -194,17 +201,17 @@ export default async function StoragePage() {
             <ul className="space-y-4">
               {duplicateGroups.map((g) => (
                 <li key={g.sha256} className="space-y-1.5">
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs break-all text-muted-foreground">
                     {g.files.length} copies · {formatBytes(g.size)} each ·{" "}
                     <span className="font-mono">{g.sha256.slice(0, 12)}…</span>
                   </p>
                   <ul className="divide-y rounded-lg border">
                     {g.files.map((f) => (
-                      <li key={f.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                        <Link href={`/files/${f.id}`} className="truncate text-sm font-medium hover:underline">
+                      <li key={f.id} className="flex min-h-11 flex-col justify-center gap-0.5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                        <Link href={`/files/${f.id}`} className="min-w-0 truncate text-sm font-medium hover:underline">
                           {f.displayName}
                         </Link>
-                        <span className="truncate text-xs text-muted-foreground font-mono">{f.folderPath}</span>
+                        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{f.folderPath}</span>
                       </li>
                     ))}
                   </ul>
@@ -218,23 +225,23 @@ export default async function StoragePage() {
       {admin && (
         <div className="space-y-4">
           <h2 className="text-lg font-semibold">System</h2>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-3 sm:gap-4">
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Total stored</CardDescription>
-                <CardTitle className="text-2xl">{formatBytes(admin.bytes.toString())}</CardTitle>
+                <CardTitle className="text-xl tabular-nums sm:text-2xl">{formatBytes(admin.bytes.toString())}</CardTitle>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Live files</CardDescription>
-                <CardTitle className="text-2xl">{admin.files.toLocaleString()}</CardTitle>
+                <CardTitle className="text-xl tabular-nums sm:text-2xl">{admin.files.toLocaleString()}</CardTitle>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Users</CardDescription>
-                <CardTitle className="text-2xl">{admin.users.toLocaleString()}</CardTitle>
+                <CardTitle className="text-xl tabular-nums sm:text-2xl">{admin.users.toLocaleString()}</CardTitle>
               </CardHeader>
             </Card>
           </div>
@@ -251,9 +258,9 @@ export default async function StoragePage() {
                   <ul className="space-y-3">
                     {admin.top.map((u) => (
                       <li key={u.id} className="space-y-1">
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="font-medium truncate">{u.name}</span>
-                          <span className="text-muted-foreground">{formatBytes(u.bytes.toString())}</span>
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span className="min-w-0 truncate font-medium">{u.name}</span>
+                          <span className="shrink-0 text-muted-foreground tabular-nums">{formatBytes(u.bytes.toString())}</span>
                         </div>
                         <Progress value={pct(u.bytes, admin.top[0].bytes)} className="h-1.5" />
                       </li>
