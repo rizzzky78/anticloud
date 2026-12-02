@@ -151,21 +151,22 @@ export function AuditClient({
   return (
     <div className="space-y-6">
       {/* Filtering Surface */}
-      <Card className="border border-border/80 shadow-sm bg-card">
+      <Card className="border border-border/80 bg-card shadow-xs">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Filter className="size-4 text-primary" /> Query Filter Engine
+            <Filter className="size-4 text-primary" /> Filters
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
             {/* Actor search */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Actor</label>
+              <label htmlFor="audit-actor" className="text-xs font-medium text-muted-foreground">Actor</label>
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
                 <Input
-                  placeholder="Name, email, username..."
+                  id="audit-actor"
+                  placeholder="Name, email, username…"
                   value={actorQuery}
                   onChange={(e) => setActorQuery(e.target.value)}
                   className="pl-8 h-9 text-sm"
@@ -175,9 +176,10 @@ export function AuditClient({
 
             {/* Target ID search */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Target ID</label>
+              <label htmlFor="audit-target" className="text-xs font-medium text-muted-foreground">Target ID</label>
               <Input
-                placeholder="UUID or object key..."
+                id="audit-target"
+                placeholder="UUID or object key…"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
                 className="h-9 text-sm"
@@ -186,9 +188,9 @@ export function AuditClient({
 
             {/* Action Selection */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Action Type</label>
+              <label htmlFor="audit-action" className="text-xs font-medium text-muted-foreground">Action type</label>
               <Select value={action} onValueChange={setAction}>
-                <SelectTrigger className="h-9 text-sm">
+                <SelectTrigger id="audit-action" className="h-9 w-full text-sm">
                   <SelectValue placeholder="All actions" />
                 </SelectTrigger>
                 <SelectContent>
@@ -204,10 +206,11 @@ export function AuditClient({
 
             {/* Start Date */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Start Date</label>
+              <label htmlFor="audit-start" className="text-xs font-medium text-muted-foreground">Start date</label>
               <div className="relative">
                 <Input
                   type="date"
+                  id="audit-start"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
                   className="h-9 text-sm text-muted-foreground font-medium pr-3"
@@ -217,10 +220,11 @@ export function AuditClient({
 
             {/* End Date */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">End Date</label>
+              <label htmlFor="audit-end" className="text-xs font-medium text-muted-foreground">End date</label>
               <div className="relative">
                 <Input
                   type="date"
+                  id="audit-end"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   className="h-9 text-sm text-muted-foreground font-medium pr-3"
@@ -229,42 +233,44 @@ export function AuditClient({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-border/40">
+          <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border/40 pt-3">
             <Button
               variant="outline"
               size="sm"
               onClick={handleClearFilters}
               disabled={isPending}
-              className="cursor-pointer h-8 text-xs gap-1"
+              className="h-10 cursor-pointer gap-1 text-xs sm:h-8"
             >
-              <X className="size-3.5" /> Clear Filters
+              <X className="size-3.5" /> Clear
             </Button>
             <Button
               variant="default"
               size="sm"
               onClick={() => handleSearch(1)}
               disabled={isPending}
-              className="cursor-pointer h-8 text-xs gap-1"
+              className="h-10 cursor-pointer gap-1 text-xs sm:h-8"
             >
-              <Search className="size-3.5" /> Query Logs
+              <Search className="size-3.5" /> Apply filters
             </Button>
           </div>
         </CardContent>
       </Card>
 
       {/* Results Table */}
-      <Card className="border border-border/80 shadow-md">
+      <Card className="overflow-hidden border border-border/80 py-0 shadow-xs">
         <CardContent className="p-0">
-          <div className="relative overflow-x-auto">
-            <Table>
+          <div className="relative">
+            <Table className="table-fixed">
               <TableHeader className="bg-muted/30">
                 <TableRow>
-                  <TableHead className="w-[180px]">Timestamp</TableHead>
+                  <TableHead className="hidden w-44 md:table-cell">Timestamp</TableHead>
                   <TableHead>Actor</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead className="max-w-[200px] truncate">Target ID</TableHead>
-                  <TableHead>IP Address</TableHead>
-                  <TableHead className="text-right w-[100px]">Inspect</TableHead>
+                  <TableHead className="hidden w-44 sm:table-cell">Action</TableHead>
+                  <TableHead className="hidden w-52 lg:table-cell">Target ID</TableHead>
+                  <TableHead className="hidden w-36 xl:table-cell">IP address</TableHead>
+                  <TableHead className="w-14 text-right">
+                    <span className="sr-only">Inspect</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -291,30 +297,34 @@ export function AuditClient({
                 ) : (
                   logs.map((log) => (
                     <TableRow key={log.id}>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                         {new Date(log.createdAt).toLocaleString()}
-                        <span className="block text-[10px] opacity-70">
+                        <span className="block text-xs opacity-70">
                           ({formatRelativeDate(log.createdAt)})
                         </span>
                       </TableCell>
                       <TableCell>
                         {log.actor ? (
-                          <div>
-                            <span className="text-sm font-semibold block text-foreground">
+                          <div className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-foreground">
                               {log.actor.name}
                             </span>
-                            <span className="text-xs text-muted-foreground font-mono">
+                            <span className="block truncate font-mono text-xs text-muted-foreground">
                               @{log.actor.username || log.actor.email.split("@")[0]}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground/60 italic font-mono">
+                          <span className="font-mono text-xs text-muted-foreground/60 italic">
                             Guest / System
                           </span>
                         )}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:hidden">
+                          <span className="sm:hidden">{getActionBadge(log.action)}</span>
+                          <span>{formatRelativeDate(log.createdAt)}</span>
+                        </div>
                       </TableCell>
-                      <TableCell>{getActionBadge(log.action)}</TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground truncate max-w-[200px]">
+                      <TableCell className="hidden sm:table-cell">{getActionBadge(log.action)}</TableCell>
+                      <TableCell className="hidden truncate font-mono text-xs text-muted-foreground lg:table-cell">
                         {log.targetId ? (
                           <span title={log.targetId}>
                             {log.targetType ? `${log.targetType}:` : ""}
@@ -325,7 +335,7 @@ export function AuditClient({
                           <span className="text-muted-foreground/40 italic font-sans">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
+                      <TableCell className="hidden truncate font-mono text-xs text-muted-foreground xl:table-cell">
                         {log.ip || <span className="text-muted-foreground/40 italic font-sans">—</span>}
                       </TableCell>
                       <TableCell className="text-right">
@@ -333,10 +343,10 @@ export function AuditClient({
                           variant="ghost"
                           size="icon"
                           onClick={() => setSelectedLog(log)}
-                          className="h-8 w-8 cursor-pointer hover:bg-muted text-muted-foreground hover:text-foreground"
+                          className="size-10 cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground md:size-8"
                         >
                           <Eye className="size-4" />
-                          <span className="sr-only">Inspect log</span>
+                          <span className="sr-only">Inspect log entry</span>
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -348,7 +358,7 @@ export function AuditClient({
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-4 border-t border-border/40">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/40 px-3 py-3 sm:px-4 sm:py-4">
               <span className="text-xs text-muted-foreground">
                 Showing logs {page * 25 - 24} - {Math.min(page * 25, total)} of {total}
               </span>
@@ -358,7 +368,8 @@ export function AuditClient({
                   size="icon"
                   disabled={page === 1 || isPending}
                   onClick={() => handleSearch(page - 1)}
-                  className="h-8 w-8 cursor-pointer"
+                  className="size-10 cursor-pointer md:size-8"
+                  aria-label="Previous page"
                 >
                   <ChevronLeft className="size-4" />
                 </Button>
@@ -370,7 +381,8 @@ export function AuditClient({
                   size="icon"
                   disabled={page === totalPages || isPending}
                   onClick={() => handleSearch(page + 1)}
-                  className="h-8 w-8 cursor-pointer"
+                  className="size-10 cursor-pointer md:size-8"
+                  aria-label="Next page"
                 >
                   <ChevronRight className="size-4" />
                 </Button>
@@ -385,10 +397,10 @@ export function AuditClient({
         {selectedLog && (
           <DialogContent className="sm:max-w-md">
             <DialogHeader className="pb-3 border-b border-border/80">
-              <DialogTitle className="text-sm font-bold flex items-center gap-2 uppercase tracking-wide">
+              <DialogTitle className="flex items-center gap-2 text-base font-semibold">
                 <Info className="size-4 text-primary" /> Inspect Metadata
               </DialogTitle>
-              <DialogDescription className="font-mono text-[10px]">
+              <DialogDescription className="font-mono text-xs break-all">
                 ID: {selectedLog.id}
               </DialogDescription>
             </DialogHeader>
@@ -405,11 +417,11 @@ export function AuditClient({
               </div>
 
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Payload Metadata
+                <span className="text-xs font-medium text-muted-foreground">
+                  Payload metadata
                 </span>
-                <div className="rounded bg-muted/60 border border-border/60 p-4 max-h-[200px] overflow-y-auto">
-                  <pre className="text-xs font-mono text-foreground leading-normal whitespace-pre-wrap">
+                <div className="max-h-[40dvh] overflow-auto rounded border border-border/60 bg-muted/60 p-3 sm:p-4">
+                  <pre className="font-mono text-xs leading-normal break-all whitespace-pre-wrap text-foreground">
                     {JSON.stringify(selectedLog.metadata, null, 2)}
                   </pre>
                 </div>
