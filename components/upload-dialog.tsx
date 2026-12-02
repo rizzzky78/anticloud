@@ -332,7 +332,7 @@ export function UploadDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg md:max-w-xl max-h-[90vh] flex flex-col p-6">
+      <DialogContent className="sm:max-w-lg md:max-w-xl max-h-[90dvh] flex flex-col p-6">
         <DialogHeader>
           <DialogTitle>Upload Files</DialogTitle>
         </DialogHeader>
