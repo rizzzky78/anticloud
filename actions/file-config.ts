@@ -430,6 +430,14 @@ export async function setFilePassword(payload: unknown) {
     where: { id: fileId },
     data: { accessPasswordHash: password ? await hashFilePassword(password) : null },
   });
+  // A public Google Drive copy would bypass the new password: make it private.
+  if (password) {
+    const { count } = await db.driveLink.updateMany({
+      where: { fileId, sharing: "PUBLIC" },
+      data: { sharing: "PRIVATE", status: "PENDING" },
+    });
+    if (count > 0) await queueDriveSyncFiles(fileId);
+  }
 
   await bustFileMeta(fileId);
   await recordAudit({
