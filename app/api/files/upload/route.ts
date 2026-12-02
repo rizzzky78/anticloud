@@ -152,6 +152,7 @@ export async function POST(request: NextRequest) {
     // Hash while streaming: one pass, no buffering (plan/phase-23).
     const hashing = hashStream(nodeStream);
     let sha256 = "";
+    let mimeType = declaredMime;
 
     await putObjectCompensated(
       key,
@@ -166,7 +167,7 @@ export async function POST(request: NextRequest) {
         sha256 = hashing.digest();
         // The client-declared type is checked against the content's magic
         // bytes; a mismatch rejects the upload (the object is removed).
-        const mimeType = resolveUploadMime(declaredMime, hashing.head());
+        mimeType = resolveUploadMime(declaredMime, hashing.head());
 
         await db.file.create({
           data: {
@@ -184,41 +185,39 @@ export async function POST(request: NextRequest) {
             expiresAt: expiresAt ? new Date(expiresAt) : null,
           },
         });
-
-        await bustStorageUsage([session.user.id]);
-
-        // Populate the FTS searchVector so the file is findable immediately.
-        // Without this the column stays NULL until the file is later renamed/
-        // tagged/noted, and search returns nothing for freshly uploaded files.
-        const { updateSearchVector, invalidateUserSearchCache } = await import(
-          "@/lib/search"
-        );
-        await updateSearchVector(id);
-        await invalidateUserSearchCache(session.user.id);
-
-        const { queueThumbnail } = await import("@/lib/thumbnails");
-        await queueThumbnail({ id, mimeType, size: BigInt(size) }).catch((err) =>
-          console.error(`[upload] Failed to queue thumbnail for ${id}:`, err),
-        );
-
-        const { recordAudit } = await import("@/lib/audit");
-        await recordAudit({
-          actorId: session.user.id,
-          action: "file.upload",
-          targetType: "file",
-          targetId: id,
-          metadata: {
-            displayName,
-            mimeType,
-            size: size.toString(),
-            folderPath,
-            visibility,
-            passwordProtected: !!accessPasswordHash,
-            expiresAt,
-          },
-        });
       },
     );
+
+    // The file is stored and recorded. Follow-up work must not fail the
+    // upload (or, worse, trigger the compensation above and orphan the row),
+    // so each step is independent and only logged on failure.
+    const { updateSearchVector, invalidateUserSearchCache } = await import("@/lib/search");
+    const { queueThumbnail } = await import("@/lib/thumbnails");
+    const { recordAudit } = await import("@/lib/audit");
+    const followUps = await Promise.allSettled([
+      bustStorageUsage([session.user.id]),
+      // Populate the FTS searchVector so the file is findable immediately.
+      updateSearchVector(id).then(() => invalidateUserSearchCache(session.user.id)),
+      queueThumbnail({ id, mimeType, size: BigInt(size) }),
+      recordAudit({
+        actorId: session.user.id,
+        action: "file.upload",
+        targetType: "file",
+        targetId: id,
+        metadata: {
+          displayName,
+          mimeType,
+          size: size.toString(),
+          folderPath,
+          visibility,
+          passwordProtected: !!accessPasswordHash,
+          expiresAt,
+        },
+      }),
+    ]);
+    for (const r of followUps) {
+      if (r.status === "rejected") console.error(`[upload] Follow-up for ${id} failed:`, r.reason);
+    }
 
     // Tell the uploader about identical files they can already see.
     const duplicates = await findDuplicates(
