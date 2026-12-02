@@ -10,6 +10,10 @@ export async function register() {
   // Storage uses the Node MinIO client; skip the Edge runtime entirely.
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  // Fail fast: a missing or weak secret stops the server at boot instead of
+  // surfacing on the first request (lib/env.ts throws on invalid config).
+  await import("@/lib/env");
+
   try {
     const { ensureBucket } = await import("@/lib/storage");
     await ensureBucket();
