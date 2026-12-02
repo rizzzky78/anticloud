@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ const COMMON_MIME_TYPES = [
 ];
 
 export function SearchFilters({ className }: SearchFiltersProps) {
+  const isMobile = useIsMobile();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -335,13 +337,13 @@ export function SearchFilters({ className }: SearchFiltersProps) {
               )}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
+          <PopoverContent className="w-auto max-w-[calc(100vw-1rem)] p-0" align="start" collisionPadding={8}>
             <Calendar
               mode="range"
               defaultMonth={dateRange?.from}
               selected={dateRange}
               onSelect={handleDateRangeChange}
-              numberOfMonths={2}
+              numberOfMonths={isMobile ? 1 : 2}
             />
           </PopoverContent>
         </Popover>

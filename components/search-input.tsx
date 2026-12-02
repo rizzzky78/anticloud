@@ -48,6 +48,8 @@ export function SearchInput({ placeholder = "Search files...", className }: Sear
           placeholder={placeholder}
           value={value}
           onChange={(e) => setValue(e.target.value)}
+          aria-label="Search files"
+          enterKeyHint="search"
           className="pr-10 h-10 border-b-input pl-10"
         />
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -56,14 +58,15 @@ export function SearchInput({ placeholder = "Search files...", className }: Sear
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 size-7 text-muted-foreground hover:text-foreground hover:bg-muted"
+            className="absolute right-0.5 top-1/2 -translate-y-1/2 size-9 text-muted-foreground hover:text-foreground hover:bg-muted"
             onClick={handleClear}
+            aria-label="Clear search"
           >
             <X className="size-4" />
           </Button>
         )}
       </div>
-      <Button type="submit" className="h-10 px-4 shrink-0 shadow-xs">
+      <Button type="submit" className="h-10 shrink-0 px-3 shadow-xs sm:px-4">
         Search
       </Button>
     </form>
