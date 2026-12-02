@@ -1,134 +1,116 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
-import { CloudIcon, Clock, Download, LinkIcon, User } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CloudIcon, KeyRound, LinkIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { getFileIcon } from "@/components/file-list-types";
-import { formatBytes, formatDate } from "@/lib/format";
-import { isUnlocked, resolveShareLink, unlockCookieName } from "@/lib/share-links";
-import { UnlockForm } from "@/components/unlock-form";
+import { ShareGate } from "@/components/share-gate";
+import {
+  getShareAccess,
+  isGated,
+  recordShareAccess,
+  type ResolvedShareLink,
+  type ShareLinkFailure,
+} from "@/lib/share-links";
+import { SharedFileView } from "./shared-file-view";
 
 export const metadata: Metadata = {
-  title: "Shared file · Anticloud",
+  title: "Shared with you · Anticloud",
   robots: { index: false, follow: false },
+  referrer: "no-referrer",
 };
 
 interface PageProps {
   params: Promise<{ token: string }>;
 }
 
-const UNAVAILABLE: Record<string, { title: string; body: string }> = {
+const UNAVAILABLE: Record<ShareLinkFailure, { title: string; body: string }> = {
   not_found: {
     title: "Link not found",
-    body: "This share link does not exist or the file is no longer available.",
+    body: "This share link does not exist or what it pointed to is no longer available.",
   },
   revoked: { title: "Link revoked", body: "The owner has turned off this share link." },
   expired: { title: "Link expired", body: "This share link has passed its expiry date." },
   exhausted: {
-    title: "Download limit reached",
-    body: "This share link has been used the maximum number of times.",
+    title: "Link used up",
+    body: "This share link has reached the limit its owner set.",
   },
 };
 
-function isPreviewableImage(mimeType: string) {
-  return ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"].includes(mimeType);
-}
-
-type ResolvedLink = Extract<Awaited<ReturnType<typeof resolveShareLink>>, { ok: true }>["link"];
-
-async function SharedFileCard({ token, link }: { token: string; link: ResolvedLink }) {
-  const cookieStore = await cookies();
-  const unlocked = isUnlocked(link, cookieStore.get(unlockCookieName(link.id))?.value);
-  const Icon = getFileIcon(link.file.mimeType);
-  const remaining =
-    link.maxDownloads !== null ? link.maxDownloads - link.downloadCount : null;
-
+function MessageCard({ title, body }: { title: string; body: string }) {
   return (
-    <Card className="w-full max-w-lg">
-      <CardHeader className="space-y-3">
-        <div className="flex items-start gap-3">
-          <div className="rounded-lg border bg-muted/60 p-3">
-            <Icon className="size-6 text-muted-foreground" />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <CardTitle className="break-words text-base leading-snug">
-              {link.file.displayName}
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              {formatBytes(link.file.size.toString())} · {link.file.mimeType}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-          {link.createdBy && (
-            <Badge variant="outline" className="gap-1 font-normal">
-              <User className="size-3" /> Shared by {link.createdBy.name}
-            </Badge>
-          )}
-          {link.expiresAt && (
-            <Badge variant="outline" className="gap-1 font-normal">
-              <Clock className="size-3" /> Expires {formatDate(link.expiresAt.toISOString())}
-            </Badge>
-          )}
-          {remaining !== null && (
-            <Badge variant="outline" className="font-normal">
-              {remaining} download{remaining === 1 ? "" : "s"} left
-            </Badge>
-          )}
-        </div>
+    <Card className="w-full max-w-md">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <LinkIcon className="size-4 text-muted-foreground" />
+          {title}
+        </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
-        {!unlocked ? (
-          <UnlockForm kind="share" token={token} />
-        ) : (
-          <>
-            {isPreviewableImage(link.file.mimeType) && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`/api/s/${token}?preview=1`}
-                alt={link.file.displayName}
-                className="max-h-[60vh] w-full rounded-lg border object-contain bg-muted/40"
-              />
-            )}
-            <Button asChild className="w-full">
-              <a href={`/api/s/${token}`}>
-                <Download className="mr-2 size-4" /> Download
-              </a>
-            </Button>
-          </>
-        )}
-      </CardContent>
+      <CardContent className="text-sm text-muted-foreground">{body}</CardContent>
     </Card>
   );
 }
 
-/** Public landing page for a share link — no account required. */
-export default async function SharedFilePage({ params }: PageProps) {
+function gateTitle(link: ResolvedShareLink): string {
+  if (link.kind === "FILE") return link.file?.displayName ?? "Shared file";
+  return link.folder?.name ?? "Shared folder";
+}
+
+function SharedContent({ token, link }: { token: string; link: ResolvedShareLink }) {
+  const sharedBy = link.createdBy?.name ?? null;
+  if (link.kind === "FILE" && link.file) {
+    return (
+      <SharedFileView
+        file={link.file}
+        contentUrl={`/api/s/${token}`}
+        allowDownload={link.allowDownload}
+        sharedBy={sharedBy}
+        expiresAt={link.expiresAt}
+        downloadsLeft={link.maxDownloads !== null ? link.maxDownloads - link.downloadCount : null}
+      />
+    );
+  }
+  return <MessageCard {...UNAVAILABLE.not_found} />;
+}
+
+/** Public landing page for every kind of share link — no account required. */
+export default async function SharedLinkPage({ params }: PageProps) {
   const { token } = await params;
-  const state = await resolveShareLink(token);
+  const access = await getShareAccess(token);
+
+  let body: React.ReactNode;
+  if (!access.ok) {
+    body = <MessageCard {...UNAVAILABLE[access.reason]} />;
+  } else if (!access.granted) {
+    const { link } = access;
+    body = (
+      <Card className="w-full max-w-md">
+        <CardHeader className="space-y-1">
+          <CardTitle className="flex items-center gap-2 break-words text-base">
+            <KeyRound className="size-4 shrink-0 text-muted-foreground" />
+            {gateTitle(link)}
+          </CardTitle>
+          {link.createdBy && (
+            <p className="text-xs text-muted-foreground">Shared by {link.createdBy.name}</p>
+          )}
+        </CardHeader>
+        <CardContent>
+          <ShareGate
+            token={token}
+            needsPassword={!!link.passwordHash}
+            opensLeft={link.maxViews !== null ? link.maxViews - link.viewCount : null}
+          />
+        </CardContent>
+      </Card>
+    );
+  } else {
+    if (!isGated(access.link)) await recordShareAccess(access.link, "VIEW", { countView: true });
+    body = <SharedContent token={token} link={access.link} />;
+  }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-muted/30 p-4">
-      <div className="mb-6 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-muted/30 p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
         <CloudIcon className="size-4" /> Anticloud
       </div>
-
-      {!state.ok ? (
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <LinkIcon className="size-4 text-muted-foreground" />
-              {UNAVAILABLE[state.reason].title}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            {UNAVAILABLE[state.reason].body}
-          </CardContent>
-        </Card>
-      ) : (
-        <SharedFileCard token={token} link={state.link} />
-      )}
+      {body}
     </div>
   );
 }

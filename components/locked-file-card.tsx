@@ -28,7 +28,7 @@ export function LockedFileCard({
         </div>
       </CardHeader>
       <CardContent>
-        <UnlockForm kind="file" fileId={file.id} />
+        <UnlockForm fileId={file.id} />
       </CardContent>
     </Card>
   );

@@ -440,6 +440,7 @@ model Folder {
   owner   User?   @relation("FolderOwner", fields: [ownerId], references: [id], onDelete: SetNull)
 
   permissions FolderPermission[]
+  shareLinks  ShareLink[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -476,15 +477,35 @@ model FolderPermission {
   @@map("folder_permission")
 }
 
-/// Public share link (plan/phase-14): anyone holding the token can view and
-/// download one file, subject to optional expiry, password, and download cap.
-model ShareLink {
-  id     String @id @default(cuid())
-  fileId String
-  file   File   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+/// What a share link points at. `FILE` → one file; `FOLDER` → a browsable,
+/// downloadable folder subtree; `REQUEST` → anonymous uploads into a folder.
+enum ShareLinkKind {
+  FILE
+  FOLDER
+  REQUEST
+}
 
-  token String  @unique
-  label String?
+/// Public share link (plan/phase-14): anyone holding the token can use it,
+/// subject to the link's own controls (expiry, password, view/download caps,
+/// view-only, email OTP) and the target's live state.
+///
+/// Tokens are stored hashed: `token` is the SHA-256 (hex) of the URL token,
+/// which is derived as HMAC(BETTER_AUTH_SECRET, `tokenNonce`) so managers can
+/// still copy it. Legacy links (no `tokenNonce`) keep the plain token until
+/// regenerated.
+model ShareLink {
+  id   String        @id @default(cuid())
+  kind ShareLinkKind @default(FILE)
+
+  // Target: `fileId` for FILE links, `folderId` for FOLDER and REQUEST links.
+  fileId   String?
+  file     File?   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  folderId String?
+  folder   Folder? @relation(fields: [folderId], references: [id], onDelete: Cascade)
+
+  token      String  @unique
+  tokenNonce String?
+  label      String?
 
   createdById String?
   createdBy   User?   @relation("ShareLinkCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -493,13 +514,60 @@ model ShareLink {
   passwordHash  String?
   maxDownloads  Int?
   downloadCount Int       @default(0)
-  revokedAt     DateTime?
-  lastAccessAt  DateTime?
+  // Opens of the link (an "open" grants this browser access for a while).
+  maxViews      Int?
+  viewCount     Int       @default(0)
+  // false = view-only: previews allowed, downloads refused.
+  allowDownload Boolean   @default(true)
+
+  // Email magic link: the recipient it was sent to, and whether opening it
+  // needs a one-time code mailed to that address.
+  recipientEmail String?
+  requireOtp     Boolean @default(false)
+
+  // REQUEST links: per-file size cap, allowed extensions (lowercase, no dot;
+  // empty = any) and a cap on the number of uploads.
+  maxUploadBytes    BigInt?
+  allowedExtensions String[] @default([])
+  maxUploads        Int?
+  uploadCount       Int      @default(0)
+
+  revokedAt    DateTime?
+  lastAccessAt DateTime?
+
+  accesses ShareLinkAccess[]
 
   createdAt DateTime @default(now())
 
   @@index([fileId])
+  @@index([folderId])
   @@map("share_link")
+}
+
+enum ShareAccessEvent {
+  VIEW
+  DOWNLOAD
+  UPLOAD
+}
+
+/// Coarse access log of a share link (analytics). IPs are truncated to their
+/// network (/24 or /48) and user agents shortened; nothing identifies a
+/// visitor precisely.
+model ShareLinkAccess {
+  id     String           @id @default(cuid())
+  linkId String
+  link   ShareLink        @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  event  ShareAccessEvent
+
+  ip        String?
+  userAgent String?
+  // What was accessed inside a folder link, or the uploaded file's name.
+  detail    String?
+
+  createdAt DateTime @default(now())
+
+  @@index([linkId, createdAt])
+  @@map("share_link_access")
 }
 
 /// A file mirrored to its owner's Google Drive (plan/phase-24). The worker's

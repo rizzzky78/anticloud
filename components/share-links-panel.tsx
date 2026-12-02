@@ -98,6 +98,7 @@ export function ShareLinksPanel({ fileId }: { fileId: string }) {
             ? null
             : new Date(Date.now() + Number(expiry) * 24 * 60 * 60 * 1000).toISOString();
         const link = await createShareLink({
+          kind: "FILE",
           fileId,
           label: label || undefined,
           expiresAt,

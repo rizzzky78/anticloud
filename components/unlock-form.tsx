@@ -6,13 +6,10 @@ import { Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { unlockShareLink } from "@/actions/share-links";
 import { unlockFile } from "@/actions/file-config";
 
-type UnlockTarget = { kind: "share"; token: string } | { kind: "file"; fileId: string };
-
-/** Password prompt for a protected share link or a password-protected file. */
-export function UnlockForm(target: UnlockTarget) {
+/** Password prompt for a password-protected file. */
+export function UnlockForm({ fileId }: { fileId: string }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -23,10 +20,7 @@ export function UnlockForm(target: UnlockTarget) {
     setError(null);
     startTransition(async () => {
       try {
-        const res =
-          target.kind === "share"
-            ? await unlockShareLink({ token: target.token, password })
-            : await unlockFile({ fileId: target.fileId, password });
+        const res = await unlockFile({ fileId, password });
         if (res.ok) {
           router.refresh();
         } else {

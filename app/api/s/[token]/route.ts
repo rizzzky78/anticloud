@@ -1,14 +1,14 @@
 import { Readable } from "node:stream";
 import { type NextRequest } from "next/server";
-import { cookies } from "next/headers";
 import { getObjectStream } from "@/lib/storage";
 import { safeContentHeaders } from "@/lib/content-headers";
 import {
   consumeShareDownload,
-  isUnlocked,
-  resolveShareLink,
-  unlockCookieName,
+  getShareAccess,
+  previewKind,
+  recordShareAccess,
 } from "@/lib/share-links";
+import { recordAudit } from "@/lib/audit";
 import { toApiError, statusFor } from "@/lib/result";
 
 export const runtime = "nodejs";
@@ -16,12 +16,14 @@ export const runtime = "nodejs";
 /**
  * GET /api/s/[token]
  *
- * Serve the file behind a public share link. No session required — the token
- * is the credential, checked against revocation, expiry, download cap, the
- * password unlock cookie, and the file's live state on every request.
+ * Serve the file behind a public FILE share link. No session required — the
+ * token is the credential, checked against revocation, expiry, caps, the
+ * browser's grant (gated links), view-only, and the file's live state.
  *
- *   ?preview=1   inline preview for the landing page (not counted)
- *   (default)    download — counted against `maxDownloads`
+ *   ?preview=1   inline preview for the landing page (not counted; only for
+ *                types a browser can show)
+ *   (default)    download — refused on view-only links, counted against
+ *                `maxDownloads`
  */
 export async function GET(
   request: NextRequest,
@@ -29,41 +31,40 @@ export async function GET(
 ) {
   try {
     const { token } = await params;
-    const state = await resolveShareLink(token);
-    if (!state.ok) {
-      return new Response(null, { status: state.reason === "not_found" ? 404 : 410 });
+    const access = await getShareAccess(token);
+    if (!access.ok) {
+      return new Response(null, { status: access.reason === "not_found" ? 404 : 410 });
     }
-    const { link } = state;
-
-    const cookieStore = await cookies();
-    if (!isUnlocked(link, cookieStore.get(unlockCookieName(link.id))?.value)) {
-      return new Response(null, { status: 401 });
-    }
+    if (!access.granted) return new Response(null, { status: 401 });
+    const { link } = access;
+    if (link.kind !== "FILE" || !link.file) return new Response(null, { status: 404 });
+    const file = link.file;
 
     const isPreview = request.nextUrl.searchParams.get("preview") === "1";
-    if (!isPreview) {
+    if (isPreview) {
+      if (!previewKind(file.mimeType)) return new Response(null, { status: 415 });
+    } else {
+      if (!link.allowDownload) return new Response(null, { status: 403 });
       if (!(await consumeShareDownload(link))) return new Response(null, { status: 410 });
-
-      const { recordAudit } = await import("@/lib/audit");
+      await recordShareAccess(link, "DOWNLOAD");
       await recordAudit({
         actorId: null,
         action: "share_link.download",
         targetType: "file",
-        targetId: link.fileId,
+        targetId: file.id,
         metadata: { linkId: link.id },
       });
     }
 
-    const stream = await getObjectStream(link.file.objectKey);
+    const stream = await getObjectStream(file.objectKey);
     return new Response(Readable.toWeb(stream) as ReadableStream, {
       status: 200,
       headers: {
-        ...safeContentHeaders(link.file.mimeType, link.file.displayName, {
-          forceDownload: !isPreview,
-        }),
-        "Content-Length": link.file.size.toString(),
+        ...safeContentHeaders(file.mimeType, file.displayName, { forceDownload: !isPreview }),
+        "Content-Length": file.size.toString(),
         "Cache-Control": "private, no-store",
         "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex",
       },
     });
   } catch (err) {
