@@ -21,6 +21,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { AvatarUploader } from "@/components/avatar-uploader";
 import { AccountSecurity } from "@/components/account-security";
+import { GoogleDriveSettings } from "@/components/google-drive-settings";
 import {
   Sun,
   Moon,
@@ -407,6 +408,9 @@ export default function SettingsPage() {
         twoFactorEnabled={!!(user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled}
         currentSessionToken={session?.session?.token ?? null}
       />
+
+      {/* Connected services (renders only when configured) */}
+      <GoogleDriveSettings />
     </div>
   );
 }
