@@ -10,6 +10,7 @@ import { displayNameSchema, folderPathSchema, mimeTypeSchema } from "@/lib/paths
 import { assertCanUpload } from "@/lib/folders";
 import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
+import { resolveUploadMime } from "@/lib/file-sniff";
 import { findDuplicates } from "@/lib/duplicates";
 import { filePasswordSchema, hashFilePassword } from "@/lib/file-password";
 import type { Role } from "@prisma/client";
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { key, id } = buildObjectKey();
-    const { displayName, mimeType, folderPath, visibility, expiresAt } = parsed.data;
+    const { displayName, mimeType: declaredMime, folderPath, visibility, expiresAt } = parsed.data;
 
     // Reject before streaming anything when the uploader is out of space.
     await assertWithinQuota(session.user.id, BigInt(size));
@@ -156,13 +157,16 @@ export async function POST(request: NextRequest) {
       key,
       hashing.stream,
       size,
-      { "Content-Type": mimeType },
+      { "Content-Type": declaredMime },
       async () => {
         // Integrity: the stored byte count must match the declared length.
         if (hashing.bytes() !== size) {
           throw AppError.badRequest("Upload was incomplete. Please try again.");
         }
         sha256 = hashing.digest();
+        // The client-declared type is checked against the content's magic
+        // bytes; a mismatch rejects the upload (the object is removed).
+        const mimeType = resolveUploadMime(declaredMime, hashing.head());
 
         await db.file.create({
           data: {

@@ -12,16 +12,22 @@ export interface HashingStream {
   digest: () => string;
   /** Bytes that flowed through. */
   bytes: () => number;
+  /** The first `headBytes` bytes, for content-type sniffing. */
+  head: () => Buffer;
 }
 
-export function hashStream(source: Readable): HashingStream {
+export function hashStream(source: Readable, headBytes = 1024): HashingStream {
   const hash = createHash("sha256");
   let count = 0;
+  let head = Buffer.alloc(0);
   let digest: string | null = null;
 
   const stream = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       hash.update(chunk);
+      if (head.length < headBytes) {
+        head = Buffer.concat([head, chunk.subarray(0, headBytes - head.length)]);
+      }
       count += chunk.length;
       callback(null, chunk);
     },
@@ -42,6 +48,7 @@ export function hashStream(source: Readable): HashingStream {
       return digest;
     },
     bytes: () => count,
+    head: () => head,
   };
 }
 

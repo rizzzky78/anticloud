@@ -10,6 +10,7 @@ import { mimeTypeSchema } from "@/lib/paths";
 import { replaceFileContent } from "@/lib/versions";
 import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
+import { resolveUploadMime } from "@/lib/file-sniff";
 import { toApiError, statusFor } from "@/lib/result";
 
 export const runtime = "nodejs";
@@ -101,14 +102,14 @@ export async function PUT(
     await assertWithinQuota(file.ownerId, BigInt(size));
 
     const mime = mimeTypeSchema.safeParse(request.headers.get("content-type") ?? file.mimeType);
-    const newMimeType = mime.success ? mime.data : file.mimeType;
+    const declaredMime = mime.success ? mime.data : file.mimeType;
 
     const { key: newKey } = buildObjectKey();
     const nodeStream = Readable.fromWeb(
       body as Parameters<typeof Readable.fromWeb>[0],
     );
     const hashing = hashStream(nodeStream);
-    await putObject(newKey, hashing.stream, size, { "Content-Type": newMimeType });
+    await putObject(newKey, hashing.stream, size, { "Content-Type": declaredMime });
     if (hashing.bytes() !== size) {
       await removeObject(newKey).catch(() => {});
       return Response.json(
@@ -119,7 +120,10 @@ export async function PUT(
     const sha256 = hashing.digest();
 
     let version: number;
+    let newMimeType = declaredMime;
     try {
+      // Declared type checked against the content's magic bytes.
+      newMimeType = resolveUploadMime(declaredMime, hashing.head());
       ({ version } = await replaceFileContent({
         fileId: id,
         newObjectKey: newKey,
@@ -129,7 +133,7 @@ export async function PUT(
         actorId: session.user.id,
       }));
     } catch (err) {
-      // Never leave an orphaned object behind when the DB swap fails.
+      // Never leave an orphaned object behind when the check or DB swap fails.
       await removeObject(newKey).catch(() => {});
       throw err;
     }
