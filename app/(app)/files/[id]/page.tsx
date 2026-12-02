@@ -29,8 +29,18 @@ export default async function FileDetailPage({ params }: PageProps) {
     name: session.user.name as string,
   };
 
-  // 1. Fetch file metadata
-  let file = await getFileMeta(id);
+  // 1. Metadata, access level and lock state are independent: fetch together.
+  //    The lock is read from the DB, not the metadata cache, so a just-set
+  //    password applies at once. A missing file makes the resolver throw.
+  const [meta, level, lock] = await Promise.all([
+    getFileMeta(id),
+    getCachedAccess(user, id).catch(() => null),
+    db.file.findUnique({
+      where: { id },
+      select: { id: true, accessPasswordHash: true },
+    }),
+  ]);
+  let file = meta;
 
   // Superadmin bypass for soft-deleted files
   if (!file && user.role === "SUPERADMIN") {
@@ -67,17 +77,11 @@ export default async function FileDetailPage({ params }: PageProps) {
   }
 
   // 2. Gate access - permissions check
-  const level = await getCachedAccess(user, id);
   if (!level) {
     notFound(); // Prevent existence leaks
   }
 
-  // Password-protected: everyone below manage level unlocks first. Read from
-  // the DB, not the metadata cache, so a just-set password applies at once.
-  const lock = await db.file.findUnique({
-    where: { id },
-    select: { id: true, accessPasswordHash: true },
-  });
+  // Password-protected: everyone below manage level unlocks first.
   if (lock && (await isFileLocked(lock, level))) {
     return <LockedFileCard file={file} />;
   }
