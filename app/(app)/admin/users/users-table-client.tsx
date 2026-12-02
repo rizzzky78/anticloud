@@ -20,7 +20,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@/components/responsive-dialog";
 import { setUserQuota } from "@/actions/users";
 import { AdminUserActions } from "@/components/admin-user-actions";
 import { AdminCreateUserDialog } from "@/components/admin-create-user-dialog";

@@ -5,7 +5,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@/components/responsive-dialog";
 import { FileSharingPanel } from "@/components/file-sharing-panel";
 import { Share2 } from "lucide-react";
 import { FileMetaRecord } from "@/lib/file-meta";
