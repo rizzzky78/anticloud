@@ -7,10 +7,10 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerDescription,
+  DrawerClose,
 } from "@/components/ui/drawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import {
   Briefcase,
   Clock,
@@ -22,6 +22,8 @@ import {
   Eye,
   Trash2,
   AlertTriangle,
+  X,
+  Loader2,
 } from "lucide-react";
 import { formatRelativeDate } from "@/lib/format";
 import Link from "next/link";
@@ -81,30 +83,42 @@ export function JobsDrawer() {
 
   return (
     <Drawer open={isDrawerOpen} onOpenChange={setDrawerOpen} direction="right">
-      <DrawerContent className="h-full border-l bg-background max-w-sm sm:max-w-md w-full ml-auto">
+      <DrawerContent className="ml-auto h-full w-full max-w-full border-l bg-background sm:max-w-md">
         <div className="flex flex-col h-full">
-          <DrawerHeader className="border-b py-4 px-6 flex flex-row items-center justify-between">
-            <div className="space-y-0.5 text-left">
-              <DrawerTitle className="text-base font-bold flex items-center gap-2">
+          <DrawerHeader className="flex flex-row items-start justify-between gap-2 border-b px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4 sm:px-6">
+            <div className="min-w-0 space-y-0.5 text-left">
+              <DrawerTitle className="flex items-center gap-2 text-base font-semibold">
                 <Briefcase className="size-4 text-primary" /> Task Console
               </DrawerTitle>
               <DrawerDescription className="text-xs">
                 Monitor and access recent background operations.
               </DrawerDescription>
             </div>
-            {jobs.length > 0 && (
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={clearJobs}
-                className="text-muted-foreground hover:text-destructive gap-1.5"
-              >
-                <Trash2 className="size-3.5" /> Clear History
-              </Button>
-            )}
+            <div className="-mr-2 flex shrink-0 items-center gap-1">
+              {jobs.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearJobs}
+                  className="h-10 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-destructive md:h-8"
+                >
+                  <Trash2 className="size-3.5" /> Clear
+                </Button>
+              )}
+              <DrawerClose asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 text-muted-foreground md:size-8"
+                  aria-label="Close tasks console"
+                >
+                  <X className="size-4" />
+                </Button>
+              </DrawerClose>
+            </div>
           </DrawerHeader>
 
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-4 sm:p-6">
             {jobs.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-48 text-center text-muted-foreground space-y-2">
                 <Briefcase className="size-8 text-muted-foreground/30 stroke-[1.5]" />
@@ -117,12 +131,12 @@ export function JobsDrawer() {
               jobs.map((job) => (
                 <div key={job.id} className="p-4 rounded-lg border bg-card/50 shadow-xs space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <h4 className="text-xs font-semibold text-foreground">
+                    <div className="min-w-0 space-y-0.5">
+                      <h4 className="text-sm font-semibold text-foreground">
                         {getJobTitle(job.type)}
                       </h4>
-                      <p className="text-[10px] font-mono text-muted-foreground">
-                        ID: {job.id.slice(0, 8)}...
+                      <p className="font-mono text-xs text-muted-foreground">
+                        ID: {job.id.slice(0, 8)}…
                       </p>
                     </div>
                     <div>{getStatusBadge(job.status)}</div>
@@ -130,26 +144,24 @@ export function JobsDrawer() {
 
                   {/* Progress Indicator for pending/running jobs */}
                   {(job.status === "PENDING" || job.status === "RUNNING") && (
-                    <div className="space-y-1">
-                      <Progress value={job.status === "RUNNING" ? 65 : 15} className="h-1 animate-pulse" />
-                      <p className="text-[9px] text-muted-foreground italic">
-                        {job.status === "PENDING" ? "Waiting in queue..." : "Processing binary streams..."}
-                      </p>
-                    </div>
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      {job.status === "PENDING" ? "Waiting in queue…" : "Processing…"}
+                    </p>
                   )}
 
                   {/* Completed results action */}
                   {job.status === "COMPLETED" && (
                     <div className="flex items-center gap-2">
                       {job.type === "BULK_ARCHIVE" && job.result?.downloadUrl && (
-                        <Button asChild size="sm" className="w-full h-8 text-xs gap-1.5 shadow-xs">
+                        <Button asChild size="sm" className="h-10 w-full gap-1.5 text-xs shadow-xs md:h-8">
                           <a href={job.result.downloadUrl}>
                             <Download className="size-3.5" /> Download ZIP
                           </a>
                         </Button>
                       )}
                       {job.type === "COMPRESSION" && job.result?.derivedFileId && (
-                        <Button asChild variant="outline" size="sm" className="w-full h-8 text-xs gap-1.5" onClick={() => setDrawerOpen(false)}>
+                        <Button asChild variant="outline" size="sm" className="h-10 w-full gap-1.5 text-xs md:h-8" onClick={() => setDrawerOpen(false)}>
                           <Link href={`/files/${job.result.derivedFileId}`}>
                             <Eye className="size-3.5" /> View Compressed File
                           </Link>
@@ -160,7 +172,7 @@ export function JobsDrawer() {
 
                   {/* Failed log details */}
                   {(job.status === "FAILED" || job.status === "DEAD_LETTER") && job.error && (
-                    <div className="flex items-start gap-1.5 p-2 rounded bg-zinc-50 border border-zinc-200 text-zinc-600 dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400 text-[10px] font-mono">
+                    <div className="flex items-start gap-1.5 p-2 rounded bg-zinc-50 border border-zinc-200 text-zinc-600 dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400 text-xs font-mono">
                       <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
                       <p className="line-clamp-2 leading-relaxed" title={job.error}>
                         {job.error}
@@ -168,7 +180,7 @@ export function JobsDrawer() {
                     </div>
                   )}
 
-                  <div className="text-[9px] text-muted-foreground text-right">
+                  <div className="text-right text-xs text-muted-foreground">
                     Created {formatRelativeDate(job.createdAt)}
                   </div>
                 </div>

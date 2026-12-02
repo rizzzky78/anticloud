@@ -455,7 +455,7 @@ export function UploadDialog({
             onDragLeave={handleDrag}
             onDrop={handleDrop}
             onClick={() => !isUploading && fileInputRef.current?.click()}
-            className={`flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-10 cursor-pointer text-center transition-colors ${
+            className={`flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-6 sm:p-10 cursor-pointer text-center transition-colors ${
               dragActive
                 ? "border-primary bg-primary/5"
                 : "border-muted hover:border-primary/50"
@@ -505,7 +505,7 @@ export function UploadDialog({
               <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Upload Queue ({queue.length} files)
               </h3>
-              <ScrollArea className="h-[200px] rounded-lg border p-4 bg-muted/10">
+              <ScrollArea className="h-[min(200px,30dvh)] rounded-lg border bg-muted/10 p-2 sm:p-4">
                 <div className="space-y-3">
                   {queue.map((item) => (
                     <div
@@ -514,14 +514,14 @@ export function UploadDialog({
                     >
                       <FileIcon className="size-5 text-muted-foreground shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0 space-y-1.5">
-                        <div className="flex justify-between items-center">
+                        <div className="flex min-w-0 items-center justify-between gap-2">
                           <span
-                            className="font-medium truncate max-w-[250px]"
+                            className="min-w-0 truncate font-medium"
                             title={item.relativeDir ? `${item.relativeDir}/${item.file.name}` : item.file.name}
                           >
                             {item.relativeDir ? `${item.relativeDir}/${item.file.name}` : item.file.name}
                           </span>
-                          <span className="text-xs text-muted-foreground shrink-0 ml-2">
+                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                             {formatBytes(item.file.size.toString())}
                           </span>
                         </div>
@@ -529,7 +529,7 @@ export function UploadDialog({
                         {item.status === "uploading" && (
                           <div className="space-y-1">
                             <Progress value={item.progress} className="h-1" />
-                            <div className="flex justify-between text-[10px] text-muted-foreground">
+                            <div className="flex justify-between text-xs text-muted-foreground">
                               <span>Uploading...</span>
                               <span>{item.progress}%</span>
                             </div>
