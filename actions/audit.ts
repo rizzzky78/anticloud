@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
 import { AppError } from "@/lib/result";
+import { getJSON, setJSON } from "@/lib/cache";
 
 const auditQuerySchema = z.object({
   actorQuery: z.string().optional(),
@@ -11,11 +12,29 @@ const auditQuerySchema = z.object({
   action: z.string().optional(),
   startDate: z.string().optional(), // ISO string
   endDate: z.string().optional(),   // ISO string
-  page: z.number().int().default(1),
-  limit: z.number().int().default(25),
+  page: z.number().int().min(1).max(10_000).default(1),
+  limit: z.number().int().min(1).max(100).default(25),
 });
 
 export type AuditQueryInput = z.infer<typeof auditQuerySchema>;
+
+const ACTION_TYPES_KEY = "audit:action-types";
+const ACTION_TYPES_TTL_SECONDS = 10 * 60;
+
+/**
+ * Distinct audit actions for the filter dropdown. Grouping the whole
+ * append-only table on every page view is the expensive part of this screen,
+ * and the set barely changes, so it is cached briefly.
+ */
+async function listActionTypes(): Promise<string[]> {
+  const cached = await getJSON<string[]>(ACTION_TYPES_KEY).catch(() => null);
+  if (cached) return cached;
+  // groupBy runs GROUP BY in SQL (findMany `distinct` dedupes in memory).
+  const rows = await db.auditLog.groupBy({ by: ["action"], orderBy: { action: "asc" } });
+  const actions = rows.map((r) => r.action);
+  await setJSON(ACTION_TYPES_KEY, actions, ACTION_TYPES_TTL_SECONDS).catch(() => {});
+  return actions;
+}
 
 /**
  * Fetch audit logs. Restricted strictly to SUPERADMIN.
@@ -68,7 +87,7 @@ export async function getAuditLogs(payload: unknown) {
 
   const offset = (page - 1) * limit;
 
-  const [logs, total] = await Promise.all([
+  const [logs, total, actionTypes] = await Promise.all([
     db.auditLog.findMany({
       where,
       include: {
@@ -82,22 +101,13 @@ export async function getAuditLogs(payload: unknown) {
           },
         },
       },
-      orderBy: {
-        createdAt: "desc",
-      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: offset,
       take: limit,
     }),
     db.auditLog.count({ where }),
+    listActionTypes(),
   ]);
-
-  // Extract unique actions for filters in the UI
-  const actionTypes = await db.auditLog.groupBy({
-    by: ["action"],
-    _count: {
-      action: true,
-    },
-  });
 
   return {
     logs: logs.map((log) => ({
@@ -108,6 +118,6 @@ export async function getAuditLogs(payload: unknown) {
     page,
     limit,
     totalPages: Math.ceil(total / limit),
-    actionTypes: actionTypes.map((a) => a.action),
+    actionTypes,
   };
 }

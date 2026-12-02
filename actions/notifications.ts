@@ -34,14 +34,16 @@ export async function getNotifications(
 
   const { unreadOnly, limit, cursor } = getNotificationsSchema.parse(payload ?? {});
 
-  const notifications = await db.notification.findMany({
+  // Keyset pagination on (createdAt, id): stable under inserts and ties.
+  // One extra row tells us whether another page exists.
+  const rows = await db.notification.findMany({
     where: {
       userId: session.user.id,
       ...(unreadOnly ? { readAt: null } : {}),
-      ...(cursor ? { id: { lt: cursor } } : {}),
     },
-    orderBy: { createdAt: "desc" },
-    take: limit,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    take: limit + 1,
     select: {
       id: true,
       type: true,
@@ -57,10 +59,9 @@ export async function getNotifications(
     },
   });
 
+  const notifications = rows.slice(0, limit);
   const nextCursor =
-    notifications.length === limit
-      ? notifications[notifications.length - 1]?.id
-      : undefined;
+    rows.length > limit ? notifications[notifications.length - 1]?.id : undefined;
 
   return { notifications, nextCursor };
 }
@@ -76,21 +77,18 @@ export async function markAsRead(payload: z.infer<typeof markAsReadSchema>) {
 
   const { notificationId } = markAsReadSchema.parse(payload);
 
-  const notification = await db.notification.findUnique({
-    where: { id: notificationId },
-    select: { userId: true, readAt: true },
-  });
-
-  if (!notification) throw AppError.notFound("Notification not found");
-  if (notification.userId !== session.user.id) throw AppError.forbidden();
-
-  // Idempotent — if already read, skip the write.
-  if (notification.readAt) return { success: true };
-
-  await db.notification.update({
-    where: { id: notificationId },
+  // One conditional write: ownership and "not yet read" are part of the
+  // filter, so it is idempotent and can't touch someone else's row.
+  const { count } = await db.notification.updateMany({
+    where: { id: notificationId, userId: session.user.id, readAt: null },
     data: { readAt: new Date() },
   });
+  if (count === 0) {
+    const exists = await db.notification.count({
+      where: { id: notificationId, userId: session.user.id },
+    });
+    if (!exists) throw AppError.notFound("Notification not found");
+  }
 
   return { success: true };
 }
