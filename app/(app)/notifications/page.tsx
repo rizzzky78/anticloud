@@ -4,12 +4,13 @@ import { useState, useEffect, useTransition, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  CheckCheck,
-  Loader2,
-  Bell,
-  Inbox,
   AlertCircle,
-  ArrowLeft,
+  Bell,
+  CheckCheck,
+  FileIcon,
+  Inbox,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +24,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/page-header";
 import { formatRelativeDate } from "@/lib/format";
 import {
   getNotifications,
@@ -51,6 +54,7 @@ export default function NotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const loadUnreadCount = useCallback(async () => {
@@ -68,6 +72,7 @@ export default function NotificationsPage() {
       if (clearExisting) {
         setLoading(true);
       }
+      setLoadError(false);
       try {
         const data = await getNotifications({
           unreadOnly: tab === "unread",
@@ -75,8 +80,8 @@ export default function NotificationsPage() {
         });
         setNotifications(data.notifications as any);
         setNextCursor(data.nextCursor);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to load notifications");
+      } catch {
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -154,161 +159,173 @@ export default function NotificationsPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
+      <PageHeader
+        icon={<Bell />}
+        title="Notifications"
+        description="File shares, mentions and collaborator activity."
+        actions={
+          unreadCount > 0 && (
             <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 md:hidden cursor-pointer"
-              onClick={() => router.back()}
+              onClick={handleMarkAllRead}
+              disabled={isPending}
+              variant="outline"
+              size="sm"
+              className="w-full cursor-pointer gap-2 border-border text-xs font-semibold hover:bg-muted max-sm:h-10 sm:w-auto"
             >
-              <ArrowLeft className="size-4" />
+              {isPending ? (
+                <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              ) : (
+                <CheckCheck className="size-4 text-primary" />
+              )}
+              Mark all read
             </Button>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-              <Bell className="size-6 text-primary" /> Notification Center
-            </h1>
-          </div>
-          <p className="text-muted-foreground text-sm pl-0 md:pl-0">
-            Stay updated with file shares, mentions, and collaborator actions.
-          </p>
-        </div>
-        {unreadCount > 0 && (
-          <Button
-            onClick={handleMarkAllRead}
-            disabled={isPending}
-            variant="outline"
-            size="sm"
-            className="w-full sm:w-auto gap-2 text-xs font-semibold cursor-pointer border-border hover:bg-muted"
-          >
-            {isPending ? (
-              <Loader2 className="size-4 animate-spin text-muted-foreground" />
-            ) : (
-              <CheckCheck className="size-4 text-primary" />
-            )}
-            Mark all read
-          </Button>
-        )}
-      </div>
+          )
+        }
+      />
 
-      <Card className="border border-border/80 shadow-md">
+      <Card className="overflow-hidden border border-border/80 py-0 shadow-xs">
         <Tabs
           defaultValue="all"
           value={activeTab}
           onValueChange={(v) => setActiveTab(v as "all" | "unread")}
-          className="w-full"
+          className="w-full gap-0"
         >
-          <CardHeader className="pb-3 border-b border-border/50">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <TabsList className="grid grid-cols-2 w-full sm:w-[240px] h-9">
+          <CardHeader className="border-b border-border/50 px-3 py-3 sm:px-6">
+            <div className="flex items-center justify-between gap-4">
+              <TabsList className="grid h-10 w-full grid-cols-2 sm:w-60">
                 <TabsTrigger value="all" className="text-xs">
                   All
                 </TabsTrigger>
                 <TabsTrigger
                   value="unread"
-                  className="text-xs flex items-center gap-1.5"
+                  className="flex items-center gap-1.5 text-xs"
                 >
                   Unread
                   {unreadCount > 0 && (
                     <Badge
                       variant="destructive"
-                      className="h-4 px-1 min-w-4 text-[9px] flex items-center justify-center"
+                      className="flex h-4 min-w-4 items-center justify-center px-1 text-[11px]"
                     >
-                      {unreadCount}
+                      {unreadCount > 99 ? "99+" : unreadCount}
                     </Badge>
                   )}
                 </TabsTrigger>
               </TabsList>
-              <span className="text-xs text-muted-foreground italic hidden sm:inline">
-                Showing newest notifications first
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                Newest first
               </span>
             </div>
           </CardHeader>
 
           <CardContent className="p-0">
             {loading ? (
-              <div className="space-y-4 p-6">
-                {[...Array(3)].map((_, i) => (
+              <div className="space-y-4 p-4 sm:p-6" role="status" aria-busy="true">
+                <span className="sr-only">Loading notifications…</span>
+                {[...Array(4)].map((_, i) => (
                   <div
                     key={i}
-                    className="flex gap-4 items-start border-b border-border/30 pb-4 last:border-0"
+                    className="flex items-start gap-4 border-b border-border/30 pb-4 last:border-0"
                   >
-                    <div className="h-8 w-8 rounded-full bg-muted animate-pulse" />
                     <div className="flex-1 space-y-2">
-                      <div className="h-4 w-[60%] bg-muted rounded animate-pulse" />
-                      <div className="h-3 w-[20%] bg-muted rounded animate-pulse" />
+                      <Skeleton className="h-4 w-3/5" />
+                      <Skeleton className="h-3 w-1/5" />
                     </div>
                   </div>
                 ))}
               </div>
+            ) : loadError ? (
+              <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+                <AlertCircle className="size-10 stroke-[1.5] text-destructive/70" />
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold">
+                    Couldn&apos;t load notifications
+                  </h2>
+                  <p className="max-w-sm text-sm text-muted-foreground">
+                    Check your connection and try again.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="max-sm:h-10"
+                  onClick={() => fetchNotifications(activeTab, true)}
+                >
+                  <RefreshCw className="mr-2 size-3.5" /> Try again
+                </Button>
+              </div>
             ) : notifications.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
-                <Inbox className="size-12 text-muted-foreground/30 stroke-[1.2] mb-4" />
-                <h3 className="text-base font-semibold text-foreground">
-                  No notifications found
-                </h3>
-                <p className="text-sm text-muted-foreground max-w-sm mt-1">
+              <div className="flex flex-col items-center justify-center px-4 py-16 text-center sm:py-20">
+                <Inbox className="mb-4 size-12 stroke-[1.2] text-muted-foreground/30" />
+                <h2 className="text-base font-semibold text-foreground">
+                  {activeTab === "unread" ? "All caught up" : "No notifications yet"}
+                </h2>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                   {activeTab === "unread"
                     ? "You have no unread notifications right now."
-                    : "No notifications have been received yet."}
+                    : "Shares, mentions and comments on your files will appear here."}
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-border/40">
+              <ul className="divide-y divide-border/40">
                 {notifications.map((item) => {
                   const isUnread = !item.readAt;
                   return (
-                    <div
-                      key={item.id}
-                      onClick={() => handleMarkAsRead(item.id, item.file?.id)}
-                      className={cn(
-                        "flex items-start gap-4 p-5 hover:bg-muted/40 cursor-pointer transition-colors relative group",
-                        isUnread && "bg-primary/5 hover:bg-primary/10",
-                      )}
-                    >
-                      {isUnread && (
-                        <span className="absolute left-2.5 top-7 size-2 rounded-full bg-primary" />
-                      )}
-
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <p
-                          className={cn(
-                            "text-sm leading-relaxed text-foreground",
-                            isUnread && "font-medium",
-                          )}
-                        >
-                          {item.message}
-                        </p>
-
-                        {item.file && (
-                          <div className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline mt-1 bg-primary/10 px-2 py-0.5 rounded">
-                            📁 {item.file.displayName}
-                          </div>
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkAsRead(item.id, item.file?.id)}
+                        className={cn(
+                          "group relative flex w-full cursor-pointer items-start gap-4 py-4 pr-4 pl-6 text-left transition-colors outline-none hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:py-5 sm:pr-5 sm:pl-7",
+                          isUnread && "bg-primary/5 hover:bg-primary/10",
+                        )}
+                      >
+                        {isUnread && (
+                          <span className="absolute top-6 left-2.5 size-2 rounded-full bg-primary sm:top-7">
+                            <span className="sr-only">Unread</span>
+                          </span>
                         )}
 
-                        <p className="text-[11px] text-muted-foreground">
-                          {formatRelativeDate(item.createdAt.toString())}
-                        </p>
-                      </div>
-                    </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p
+                            className={cn(
+                              "text-sm leading-relaxed break-words text-foreground",
+                              isUnread && "font-medium",
+                            )}
+                          >
+                            {item.message}
+                          </p>
+
+                          {item.file && (
+                            <div className="mt-1 inline-flex max-w-full items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary group-hover:underline">
+                              <FileIcon className="size-3 shrink-0" />
+                              <span className="truncate">{item.file.displayName}</span>
+                            </div>
+                          )}
+
+                          <p className="text-xs text-muted-foreground">
+                            {formatRelativeDate(item.createdAt.toString())}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
 
-            {nextCursor && !loading && (
-              <div className="p-4 text-center border-t border-border/40 bg-muted/5">
+            {nextCursor && !loading && !loadError && (
+              <div className="border-t border-border/40 p-3 text-center sm:p-4">
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={loadingMore}
                   onClick={fetchMoreNotifications}
-                  className="w-full sm:w-auto text-xs font-medium cursor-pointer"
+                  className="w-full cursor-pointer text-xs font-medium max-sm:h-10 sm:w-auto"
                 >
                   {loadingMore && (
-                    <Loader2 className="size-3.5 animate-spin mr-2" />
+                    <Loader2 className="mr-2 size-3.5 animate-spin" />
                   )}
-                  {loadingMore ? "Loading more..." : "Load more notifications"}
+                  {loadingMore ? "Loading…" : "Load more"}
                 </Button>
               </div>
             )}
