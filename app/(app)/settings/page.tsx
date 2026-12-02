@@ -22,6 +22,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { AvatarUploader } from "@/components/avatar-uploader";
 import { AccountSecurity } from "@/components/account-security";
 import { GoogleDriveSettings } from "@/components/google-drive-settings";
+import { PageHeader } from "@/components/page-header";
 import {
   Sun,
   Moon,
@@ -67,18 +68,24 @@ export default function SettingsPage() {
     }
   }, [session]);
 
+  // Redirect outside render; pushing during render is a side effect.
+  useEffect(() => {
+    if (!sessionLoading && !session) router.replace("/sign-in");
+  }, [sessionLoading, session, router]);
+
   if (sessionLoading) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-[300px]">
+      <div
+        className="flex min-h-[300px] flex-1 items-center justify-center"
+        role="status"
+      >
         <Spinner className="size-8 text-primary" />
+        <span className="sr-only">Loading settings…</span>
       </div>
     );
   }
 
-  if (!session) {
-    router.push("/sign-in");
-    return null;
-  }
+  if (!session) return null;
 
   const user = session.user;
   const userObj = user as any;
@@ -146,26 +153,19 @@ export default function SettingsPage() {
   const isDirty = name !== user.name || username !== userObj.username;
 
   return (
-    <div className="flex-1 w-full flex flex-col gap-4 lg:h-full lg:min-h-0">
-      {/* Page title */}
-      <div className="flex items-center gap-2.5">
-        <CircleUser className="size-9 text-primary shrink-0 mb-0.5" />
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight leading-none">
-            Settings &amp; Account
-          </h1>
-          <p className="text-muted-foreground text-xs mt-1">
-            Manage your personal details, appearance, and session.
-          </p>
-        </div>
-      </div>
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-4 sm:gap-6 lg:h-full lg:min-h-0">
+      <PageHeader
+        icon={<CircleUser />}
+        title="Settings"
+        description="Your profile, appearance, security and connected services."
+      />
 
       {/* Main settings grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch lg:flex-1 lg:min-h-0">
         {/* Profile form — 2/3 width */}
-        <Card className="border shadow-xs lg:col-span-2 flex flex-col">
+        <Card className="flex min-w-0 flex-col border shadow-xs lg:col-span-2">
           {/* Identity banner */}
-          <div className="flex items-center gap-3.5 px-6 pt-5 pb-4">
+          <div className="flex items-center gap-3 px-4 pt-5 pb-4 sm:gap-3.5 sm:px-6">
             <AvatarUploader
               image={user.image}
               name={user.name}
@@ -180,11 +180,11 @@ export default function SettingsPage() {
                 <span className="truncate">{user.email}</span>
               </p>
             </div>
-            <div className="flex flex-col items-end gap-1.5 shrink-0">
-              <Badge className="bg-primary/10 text-primary border-transparent text-[10px] uppercase font-bold py-0 px-2 h-4">
+            <div className="hidden shrink-0 flex-col items-end gap-1.5 sm:flex">
+              <Badge className="h-5 border-transparent bg-primary/10 px-2 py-0 text-[11px] font-semibold text-primary">
                 {userObj.role}
               </Badge>
-              <span className="hidden sm:flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Clock className="size-3" />
                 Since {new Date(user.createdAt).toLocaleDateString()}
               </span>
@@ -192,7 +192,7 @@ export default function SettingsPage() {
           </div>
           <Separator />
           <form onSubmit={handleUpdateProfile} className="flex flex-1 flex-col">
-            <CardContent className="pt-5 pb-5 px-6 space-y-4 flex-1">
+            <CardContent className="flex-1 space-y-4 px-4 py-5 sm:px-6">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={!!errors.name}>
                   <FieldLabel htmlFor="name" className="text-xs font-medium">
@@ -243,7 +243,7 @@ export default function SettingsPage() {
                     disabled
                     className="h-9 text-sm bg-muted/40 cursor-not-allowed disabled:bg-transparent text-muted-foreground"
                   />
-                  <p className="text-[10px] text-muted-foreground/70 mt-0.5">
+                  <p className="mt-0.5 text-xs text-muted-foreground/80">
                     Cannot be changed.
                   </p>
                 </Field>
@@ -261,19 +261,19 @@ export default function SettingsPage() {
                     disabled
                     className="h-9 text-sm bg-muted/40 cursor-not-allowed text-muted-foreground disabled:bg-transparent"
                   />
-                  <p className="text-[10px] text-muted-foreground/70 mt-0.5">
+                  <p className="mt-0.5 text-xs text-muted-foreground/80">
                     Managed by administrators.
                   </p>
                 </Field>
               </div>
             </CardContent>
             <Separator />
-            <div className="flex justify-end px-6 py-3">
+            <div className="flex justify-end px-4 py-3 sm:px-6">
               <Button
                 type="submit"
                 size="sm"
                 disabled={updatingProfile || !isDirty}
-                className="cursor-pointer min-w-[110px]"
+                className="min-w-28 cursor-pointer max-sm:h-10 max-sm:w-full"
               >
                 {updatingProfile ? (
                   <>
@@ -291,7 +291,7 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-4 lg:min-h-0">
           {/* Appearance */}
           <Card className="border shadow-xs">
-            <CardHeader className="pb-3 pt-5 px-6">
+            <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
               <CardTitle className="text-sm font-semibold">
                 Appearance
               </CardTitle>
@@ -300,7 +300,7 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <Separator />
-            <CardContent className="pt-4 pb-5 px-6">
+            <CardContent className="px-4 pt-4 pb-5 sm:px-6">
               <div className="grid grid-cols-3 gap-2">
                 {[
                   {
@@ -323,8 +323,9 @@ export default function SettingsPage() {
                     key={value}
                     type="button"
                     onClick={() => setTheme(value)}
+                    aria-pressed={theme === value}
                     className={[
-                      "flex flex-col items-center justify-center gap-2 rounded-lg border py-3 text-[11px] font-medium transition-all cursor-pointer",
+                      "flex min-h-16 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border py-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                       theme === value
                         ? "border-primary bg-primary/8 text-primary ring-1 ring-primary/30"
                         : "border-border bg-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground",
@@ -340,7 +341,7 @@ export default function SettingsPage() {
 
           {/* Account Security */}
           <Card className="border shadow-xs flex flex-col lg:flex-1 lg:min-h-0">
-            <CardHeader className="pb-3 pt-5 px-6">
+            <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
               <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
                 <KeyRound className="size-3.5 text-muted-foreground" />
                 Session
@@ -350,7 +351,7 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <Separator />
-            <CardContent className="pt-4 pb-5 px-6 flex flex-1 flex-col">
+            <CardContent className="flex flex-1 flex-col px-4 pt-4 pb-5 sm:px-6">
               <dl className="space-y-2.5 text-xs flex-1">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground shrink-0">Status</dt>
@@ -373,7 +374,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground shrink-0">ID</dt>
-                  <dd className="font-mono text-foreground truncate">
+                  <dd className="min-w-0 truncate font-mono text-foreground" title={user.id}>
                     {user.id}
                   </dd>
                 </div>
@@ -386,7 +387,7 @@ export default function SettingsPage() {
                 size="sm"
                 onClick={handleSignOut}
                 disabled={isSigningOut}
-                className="w-full gap-2 cursor-pointer"
+                className="w-full cursor-pointer gap-2 max-sm:h-10"
               >
                 {isSigningOut ? (
                   <>

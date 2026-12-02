@@ -110,17 +110,17 @@ export function GoogleDriveSettings() {
 
   return (
     <Card className="border shadow-xs">
-      <CardHeader className="pb-3 pt-5 px-6">
+      <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
         <CardTitle className="text-sm font-semibold flex items-center gap-2">
           Google Drive
           {healthy ? (
-            <Badge variant="secondary" className="gap-1 text-[10px]">
+            <Badge variant="secondary" className="gap-1 text-xs">
               <CheckCircle2 className="size-3" /> Connected
             </Badge>
           ) : status.scopeMissing ? (
-            <Badge variant="destructive" className="text-[10px]">Permission missing</Badge>
+            <Badge variant="destructive" className="text-xs">Permission missing</Badge>
           ) : (
-            <Badge variant="outline" className="text-[10px]">Not connected</Badge>
+            <Badge variant="outline" className="text-xs">Not connected</Badge>
           )}
         </CardTitle>
         <CardDescription className="text-xs">
@@ -129,7 +129,7 @@ export function GoogleDriveSettings() {
           Renames, moves, new versions and deletions are kept in sync.
         </CardDescription>
       </CardHeader>
-      <CardContent className="pt-0 pb-5 px-6 space-y-3">
+      <CardContent className="space-y-3 px-4 pt-0 pb-5 sm:px-6">
         {status.scopeMissing && (
           <p className="flex items-start gap-1.5 text-xs text-destructive">
             <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />

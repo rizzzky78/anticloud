@@ -117,13 +117,13 @@ function PasswordCard() {
 
   return (
     <Card className="border shadow-xs">
-      <CardHeader className="pb-3 pt-5 px-6">
+      <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
         <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
           <KeyRound className="size-4 text-primary" /> Password
         </CardTitle>
         <CardDescription className="text-xs">Change the password you sign in with.</CardDescription>
       </CardHeader>
-      <CardContent className="px-6 pb-5">
+      <CardContent className="px-4 pb-5 sm:px-6">
         <form onSubmit={submit} className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="current-password" className="text-xs">Current password</Label>
@@ -303,7 +303,7 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
         Save these one-time backup codes somewhere safe. Each can be used once if you lose
         access to your authenticator app.
       </p>
-      <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3 font-mono text-sm">
+      <div className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/30 p-3 font-mono text-sm min-[360px]:grid-cols-2">
         {backupCodes.map((c) => (
           <span key={c}>{c}</span>
         ))}
@@ -319,10 +319,10 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
 
   return (
     <Card className="border shadow-xs">
-      <CardHeader className="pb-3 pt-5 px-6">
+      <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
         <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
           <ShieldCheck className="size-4 text-primary" /> Two-factor authentication
-          <Badge variant={enabled ? "default" : "outline"} className="ml-1 text-[10px]">
+          <Badge variant={enabled ? "default" : "outline"} className="ml-1 text-xs">
             {enabled ? "On" : "Off"}
           </Badge>
         </CardTitle>
@@ -331,7 +331,7 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
           Authenticator, 1Password…) when you sign in.
         </CardDescription>
       </CardHeader>
-      <CardContent className="px-6 pb-5 flex flex-wrap gap-2">
+      <CardContent className="flex flex-wrap gap-2 px-4 pb-5 sm:px-6">
         {enabled ? (
           <>
             <Button size="sm" variant="outline" onClick={() => setDialog("regenerate")}>
@@ -465,7 +465,7 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
 
   return (
     <Card className="border shadow-xs lg:col-span-2">
-      <CardHeader className="pb-3 pt-5 px-6 flex flex-row items-start justify-between gap-3 space-y-0">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0 px-4 pt-5 pb-3 sm:px-6">
         <div className="space-y-1.5">
           <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
             <Laptop className="size-4 text-primary" /> Active sessions
@@ -480,7 +480,7 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
           </Button>
         )}
       </CardHeader>
-      <CardContent className="px-6 pb-5">
+      <CardContent className="px-4 pb-5 sm:px-6">
         {sessions === null ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> Loading sessions…
@@ -497,7 +497,7 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
                     <div className="min-w-0">
                       <p className="flex items-center gap-2 text-sm font-medium">
                         <span className="truncate">{describeAgent(s.userAgent)}</span>
-                        {current && <Badge variant="secondary" className="text-[10px]">This device</Badge>}
+                        {current && <Badge variant="secondary" className="shrink-0 text-xs">This device</Badge>}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {s.ipAddress || "Unknown IP"} · signed in {formatRelativeDate(new Date(s.createdAt).toISOString())}
@@ -508,8 +508,9 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
                       title="Sign out this device"
+                      aria-label="Sign out this device"
                       onClick={() => revoke(s.token)}
                       disabled={busy !== null}
                     >
