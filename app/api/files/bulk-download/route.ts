@@ -6,11 +6,8 @@ import { db } from "@/lib/db";
 import { filterAccessibleFileIds, getCachedAccess } from "@/lib/permissions";
 import { isFileLocked } from "@/lib/file-password";
 import type { Role } from "@prisma/client";
-import { getObjectStream } from "@/lib/storage";
-import { Readable } from "node:stream";
-import { ZipArchive } from "archiver";
 import { enqueueJob } from "@/lib/jobs";
-import { createZipNamer } from "@/lib/zip-names";
+import { zipObjects } from "@/lib/zip-stream";
 
 // Hard-depends on the Node runtime: node:stream (Readable.toWeb), archiver, and
 // MinIO object streams are unavailable on the Edge runtime.
@@ -91,40 +88,9 @@ export async function POST(req: Request) {
       filterAccessibleFileIds(user, fileIds),
     ]);
 
-    // We will build a stream of a ZIP file directly back to the client.
-    // archiver v8 exposes named format classes (ESM); the old
-    // `archiver("zip", opts)` factory was removed. Use `new ZipArchive(opts)`.
-    // level 0 = store (no compression) for speed; stored blobs are usually
-    // already-compressed media, so deflate would only burn CPU.
-    const archive = new ZipArchive({
-      zlib: { level: 0 },
-    });
-
-    // Per archiver docs, register warning/error handlers before finalize().
-    // Warnings (e.g. ENOENT) are non-fatal; a genuine error must destroy the
-    // stream so the client download fails fast instead of hanging on a
-    // truncated archive.
-    archive.on("warning", (err: any) => {
-      if (err?.code === "ENOENT") {
-        console.warn("Archive warning:", err);
-      } else {
-        console.error("Archive error (warning channel):", err);
-        archive.destroy(err);
-      }
-    });
-    archive.on("error", (err: Error) => {
-      console.error("Archive error:", err);
-      archive.destroy(err);
-    });
-
-    let manifest = "Bulk Download Manifest\n\n";
-    const entryName = createZipNamer();
-
-    // Append entries and finalize. archiver emits data as the client consumes
-    // it; Readable.toWeb() below applies proper backpressure, so we must NOT
-    // pump 'data' events into a writer manually (that ignored backpressure and
-    // could close the stream before pending writes flushed, truncating the zip).
-    (async () => {
+    // Stream the ZIP straight back to the client (shared with folder links).
+    const webStream = zipObjects(async (zip) => {
+      let manifest = "Bulk Download Manifest\n\n";
       for (const reqFileId of fileIds) {
         const file = files.find((f: { id: string }) => f.id === reqFileId);
 
@@ -138,27 +104,12 @@ export async function POST(req: Request) {
           continue;
         }
 
-        try {
-          const stream = await getObjectStream(file.objectKey);
-          archive.append(stream, { name: entryName(file.displayName) });
-          manifest += `[INCLUDED] ${file.displayName}\n`;
-        } catch (err) {
-          // Storage internals stay in the server log, not in the user's archive.
-          console.error(`[bulk-download] Failed to read ${file.id}:`, err);
-          manifest += `[EXCLUDED] ${file.displayName}: Storage error\n`;
-        }
+        manifest += (await zip.addObject(file.displayName, file.objectKey))
+          ? `[INCLUDED] ${file.displayName}\n`
+          : `[EXCLUDED] ${file.displayName}: Storage error\n`;
       }
-
-      // Append manifest, then finalize (no more entries after this).
-      archive.append(manifest, { name: "manifest.txt" });
-      await archive.finalize();
-    })().catch((err) => {
-      console.error("Archive build error:", err);
-      archive.destroy(err);
+      zip.addText("manifest.txt", manifest);
     });
-
-    // Bridge the archiver Node readable to a Web ReadableStream for NextResponse.
-    const webStream = Readable.toWeb(archive) as unknown as ReadableStream<Uint8Array>;
 
     // Return the response as a downloadable attachment.
     return new NextResponse(webStream, {
