@@ -29,6 +29,8 @@ export async function GET(
 ) {
   try {
     const { token } = await params;
+    // Tokens are 36-char UUIDs (legacy) or 32-char base64url; reject junk early.
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return new Response(null, { status: 404 });
 
     const file = await db.file.findFirst({
       where: {

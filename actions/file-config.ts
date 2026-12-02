@@ -1,6 +1,6 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
@@ -258,7 +258,8 @@ export async function generatePermanentToken(payload: unknown) {
   const { fileId } = fileIdSchema.parse(payload);
   await assertWriteAccess(session.user as SessionUser, fileId);
 
-  const token = randomUUID();
+  // 192-bit CSPRNG token, URL-safe.
+  const token = randomBytes(24).toString("base64url");
 
   await db.file.update({
     where: { id: fileId },
