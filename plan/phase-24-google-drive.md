@@ -12,7 +12,7 @@
 - `DriveLink` model + `DriveSharing`, `DriveSyncStatus` enums; `JobType.DRIVE_SYNC`. User runs `bunx prisma migrate dev` / `generate`.
 
 ### 24.2 — Drive client & worker
-- `lib/google-drive.ts`: resumable streamed upload from MinIO, folder tree mirrored under `Anticloud/`, idempotent `syncFile()` (create / new revision when `objectKey` changed / name / parent / trash / sharing; recreates copies removed on Drive), `deleteDriveFile()`.
+- `lib/google-drive.ts` on the official `@googleapis/drive` SDK: upload streamed from MinIO, folder tree mirrored under `Anticloud/`, idempotent `syncFile()` (create / new revision when `objectKey` changed / name / parent / trash / sharing; recreates copies removed on Drive), `deleteDriveFile()`.
 - `worker.ts` handles `DRIVE_SYNC` (`op: sync | delete`); auth problems recorded without retry, transient errors use job backoff.
 - **Accept:** linking a file creates it in `Anticloud/<folder path>` in the user's Drive.
 
