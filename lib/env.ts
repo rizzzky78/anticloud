@@ -84,6 +84,20 @@ const envSchema = z.object({
   // Empty values (`GOOGLE_CLIENT_ID=` in an env file) count as unset.
   GOOGLE_CLIENT_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
   GOOGLE_CLIENT_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
+
+  // Outgoing email (optional): share-by-email magic links and their one-time
+  // codes. EMAIL_FROM plus ONE transport: RESEND_API_KEY (Resend HTTP API) or
+  // SMTP_URL (e.g. smtps://user:pass@smtp.example.com:465). Resend wins when
+  // both are set. Empty values count as unset.
+  EMAIL_FROM: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(3).optional()),
+  RESEND_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
+  SMTP_URL: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z
+      .string()
+      .refine((v) => /^smtps?:\/\//.test(v) && URL.canParse(v), { message: "must be an smtp:// or smtps:// URL" })
+      .optional(),
+  ),
 }).refine((e) => !!e.GOOGLE_CLIENT_ID === !!e.GOOGLE_CLIENT_SECRET, {
   message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together",
   path: ["GOOGLE_CLIENT_ID"],
@@ -111,6 +125,9 @@ function parseEnv(): Env {
 
 /** Validated, typed environment. Import this — never read `process.env` elsewhere. */
 export const env: Env = parseEnv();
+
+/** True when outgoing email is configured (share-by-email). */
+export const emailEnabled = !!(env.EMAIL_FROM && (env.RESEND_API_KEY || env.SMTP_URL));
 
 /** True when the maintainer configured the optional Google Drive integration. */
 export const googleDriveEnabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
