@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { CloudIcon, KeyRound, LinkIcon } from "lucide-react";
+import { Clock, CloudIcon, KeyRound, LinkIcon, UploadCloud, User } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { formatDate } from "@/lib/format";
 import { ShareGate } from "@/components/share-gate";
 import {
   getShareAccess,
@@ -12,6 +14,10 @@ import {
 } from "@/lib/share-links";
 import { SharedFileView } from "./shared-file-view";
 import { SharedFolderView } from "./shared-folder-view";
+import { RequestUploadForm } from "./request-upload-form";
+
+/** Per-file cap of request links without their own limit (matches the upload route). */
+const MAX_REQUEST_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 
 export const metadata: Metadata = {
   title: "Shared with you · Anticloud",
@@ -88,6 +94,42 @@ function SharedContent({
         expiresAt={link.expiresAt}
         downloadsLeft={link.maxDownloads !== null ? link.maxDownloads - link.downloadCount : null}
       />
+    );
+  }
+  if (link.kind === "REQUEST" && link.folder) {
+    return (
+      <Card className="w-full max-w-lg">
+        <CardHeader className="space-y-2">
+          <CardTitle className="flex items-center gap-2 break-words text-base">
+            <UploadCloud className="size-4 shrink-0 text-muted-foreground" />
+            {link.label || `Upload files to ${link.folder.name}`}
+          </CardTitle>
+          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+            {sharedBy && (
+              <Badge variant="outline" className="gap-1 font-normal">
+                <User className="size-3" /> Requested by {sharedBy}
+              </Badge>
+            )}
+            {link.expiresAt && (
+              <Badge variant="outline" className="gap-1 font-normal">
+                <Clock className="size-3" /> Open until {formatDate(link.expiresAt.toISOString())}
+              </Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Files you upload are delivered privately to {sharedBy ?? "the owner"}. You cannot see
+            other people&apos;s uploads.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <RequestUploadForm
+            token={token}
+            maxBytes={Number(link.maxUploadBytes ?? BigInt(MAX_REQUEST_UPLOAD_BYTES))}
+            allowedExtensions={link.allowedExtensions}
+            uploadsLeft={link.maxUploads !== null ? link.maxUploads - link.uploadCount : null}
+          />
+        </CardContent>
+      </Card>
     );
   }
   return <MessageCard {...UNAVAILABLE.not_found} />;
