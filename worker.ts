@@ -134,6 +134,11 @@ async function main() {
         return await generateThumbnail(fileId);
       }
 
+      case "DRIVE_SYNC": {
+        const { runDriveJob } = await import("./lib/google-drive");
+        return await runDriveJob(job.payload as import("./lib/google-drive").DriveJobPayload);
+      }
+
       case "TTL_EXPIRY": {
         const report = await runMaintenance();
         return { success: true, ...report };
