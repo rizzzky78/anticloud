@@ -44,8 +44,12 @@ export interface ListOptions {
   folderPath?: string;
   /** Max files per page (default 50). */
   pageSize?: number;
-  /** Rows to skip (default 0). */
+  /** Rows to skip (default 0). Prefer `cursor`/`before` for deep pages. */
   offset?: number;
+  /** Opaque cursor from `FilePage.nextCursor`: rows after it. */
+  cursor?: string | null;
+  /** Opaque cursor from `FilePage.prevCursor`: rows before it. */
+  before?: string | null;
   /** `date` (default) keeps date buckets; `name`/`size` return one sorted list. */
   sort?: FileSort;
   /** Sort direction (default: newest / A→Z / largest first as appropriate). */
@@ -53,6 +57,15 @@ export interface ListOptions {
 }
 
 export type FileSort = "date" | "name" | "size";
+
+/** One keyset-paginated page of a listing. */
+export interface FilePage {
+  buckets: FileBucket[];
+  /** Pass as `cursor` for the next page; null on the last page. */
+  nextCursor: string | null;
+  /** Pass as `before` for the previous page; null on the first page. */
+  prevCursor: string | null;
+}
 
 // ─── Raw DB row returned by $queryRaw ─────────────────────────────────────────
 
@@ -69,6 +82,7 @@ interface RawFileRow {
   is_mention_restricted: boolean;
   has_password: boolean;
   is_starred: boolean;
+  name_key: string;
   created_at: Date;
   updated_at: Date;
   bucket: string;
@@ -129,6 +143,7 @@ function selectCols(userId: string | null): Prisma.Sql {
   f."isMentionRestricted" AS is_mention_restricted,
   (f."accessPasswordHash" IS NOT NULL) AS has_password,
   ${starredExpr} AS is_starred,
+  lower(f."displayName")  AS name_key,
   f."createdAt"           AS created_at,
   f."updatedAt"           AS updated_at,
   ${BUCKET_EXPR} AS bucket
@@ -176,8 +191,53 @@ function groupRows(rows: RawFileRow[]): FileBucket[] {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
+// ─── Keyset cursors ───────────────────────────────────────────────────────────
+
+/** Cursor payload: sort + direction it was issued for, sort key, row id. */
+type CursorData = { s: FileSort; d: "asc" | "desc"; v: string; id: string };
+
+function sortKeyOf(r: RawFileRow, sort: FileSort): string {
+  if (sort === "name") return r.name_key;
+  if (sort === "size") return r.size.toString();
+  return r.created_at.toISOString();
+}
+
+function encodeCursor(r: RawFileRow, sort: FileSort, dir: "asc" | "desc"): string {
+  const data: CursorData = { s: sort, d: dir, v: sortKeyOf(r, sort), id: r.id };
+  return Buffer.from(JSON.stringify(data)).toString("base64url");
+}
+
+/** Decode a cursor; null when malformed or issued for a different sort. */
+function decodeCursor(raw: string | null | undefined, sort: FileSort, dir: "asc" | "desc"): CursorData | null {
+  if (!raw || raw.length > 2048) return null;
+  try {
+    const c = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as CursorData;
+    if (c.s !== sort || c.d !== dir || typeof c.v !== "string" || typeof c.id !== "string") return null;
+    if (sort === "size" && !/^\d{1,20}$/.test(c.v)) return null;
+    if (sort === "date" && Number.isNaN(Date.parse(c.v))) return null;
+    return c;
+  } catch {
+    return null;
+  }
+}
+
+/** SQL sort key expression and the cursor value cast to its type. */
+function keyExpr(sort: FileSort): Prisma.Sql {
+  if (sort === "name") return Prisma.sql`lower(f."displayName")`;
+  if (sort === "size") return Prisma.sql`f.size`;
+  return Prisma.sql`f."createdAt"`;
+}
+
+/** Cursor value typed to match the key column ("createdAt" is a UTC timestamp). */
+function keyValue(sort: FileSort, v: string): Prisma.Sql {
+  if (sort === "size") return Prisma.sql`${v}::bigint`;
+  if (sort === "date") return Prisma.sql`(${v}::timestamptz AT TIME ZONE 'UTC')`;
+  return Prisma.sql`${v}`;
+}
+
 /**
- * Return files grouped by date bucket, scoped strictly to what `user` may see.
+ * Return one page of files, scoped strictly to what `user` may see, with
+ * keyset cursors (stable under concurrent inserts, O(page) at any depth).
  *
  * Visibility rules applied in SQL:
  *  - Unauthenticated  → PUBLIC (not mention-restricted) only.
@@ -188,38 +248,67 @@ function groupRows(rows: RawFileRow[]): FileBucket[] {
  * The date bucketing CASE expression runs in Postgres so the response already
  * carries the grouped shape; no client-side recompute needed.
  */
-export async function listFilesGrouped(
+export async function listFilesPage(
   user: { id: string; role: string } | null,
   options: ListOptions = {},
-): Promise<FileBucket[]> {
-  const { pageSize = 50, offset = 0, sort = "date" } = options;
+): Promise<FilePage> {
+  const { pageSize = 50, sort = "date" } = options;
+  const dir = options.dir ?? (sort === "name" ? "asc" : "desc");
+  const after = decodeCursor(options.cursor, sort, dir);
+  const before = after ? null : decodeCursor(options.before, sort, dir);
+  const anchor = after ?? before;
+  // Walking backwards reads in the opposite order, then flips the page.
+  const effectiveDir = before ? (dir === "asc" ? "desc" : "asc") : dir;
+  const direction = effectiveDir === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+  const key = keyExpr(sort);
+
   const folderFilter = options.folderPath != null
     ? Prisma.sql`AND f."folderPath" = ${options.folderPath}`
-    : Prisma.sql``;
+    : Prisma.empty;
+  const cursorFilter = anchor
+    ? effectiveDir === "asc"
+      ? Prisma.sql`AND (${key}, f.id) > (${keyValue(sort, anchor.v)}, ${anchor.id})`
+      : Prisma.sql`AND (${key}, f.id) < (${keyValue(sort, anchor.v)}, ${anchor.id})`
+    : Prisma.empty;
+  const offset = anchor ? 0 : (options.offset ?? 0);
 
-  const dir = options.dir ?? (sort === "name" ? "asc" : "desc");
-  const direction = dir === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-  const orderBy =
-    sort === "name"
-      ? Prisma.sql`ORDER BY lower(f."displayName") ${direction}, f.id`
-      : sort === "size"
-        ? Prisma.sql`ORDER BY f.size ${direction}, f.id`
-        : Prisma.sql`ORDER BY f."createdAt" ${direction}, f.id`;
-
-  const rows = await db.$queryRaw<RawFileRow[]>`
+  const fetched = await db.$queryRaw<RawFileRow[]>`
     SELECT ${selectCols(user?.id ?? null)}
     FROM "file" f
     WHERE ${accessibleFilesSql(user)}
       ${folderFilter}
-    ${orderBy}
-    LIMIT ${pageSize} OFFSET ${offset}
+      ${cursorFilter}
+    ORDER BY ${key} ${direction}, f.id ${direction}
+    LIMIT ${pageSize + 1} OFFSET ${offset}
   `;
 
-  if (sort === "date") return groupRows(rows);
+  const hasMore = fetched.length > pageSize;
+  const rows = fetched.slice(0, pageSize);
+  if (before) rows.reverse();
+
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  const nextCursor = last && (before || hasMore) ? encodeCursor(last, sort, dir) : null;
+  const prevCursor =
+    first && (before ? hasMore : !!after || offset > 0) ? encodeCursor(first, sort, dir) : null;
+
+  let buckets: FileBucket[];
+  if (sort === "date") buckets = groupRows(rows);
   // Name/size sorts read better as one flat list than as date buckets.
-  return rows.length === 0
-    ? []
-    : [{ key: "all", label: sort === "name" ? "By name" : "By size", files: rows.map(toEntry) }];
+  else
+    buckets = rows.length === 0
+      ? []
+      : [{ key: "all", label: sort === "name" ? "By name" : "By size", files: rows.map(toEntry) }];
+
+  return { buckets, nextCursor, prevCursor };
+}
+
+/** Bucketed files for one page (offset-based; see `listFilesPage`). */
+export async function listFilesGrouped(
+  user: { id: string; role: string } | null,
+  options: ListOptions = {},
+): Promise<FileBucket[]> {
+  return (await listFilesPage(user, options)).buckets;
 }
 
 // ─── Recycle bin (user-scoped soft-deleted files) ─────────────────────────────

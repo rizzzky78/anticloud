@@ -1,15 +1,19 @@
 import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth-context";
-import { listFilesGrouped } from "@/lib/file-list";
+import { listFilesPage } from "@/lib/file-list";
+import { folderPathSchema } from "@/lib/paths";
 import { toApiError, statusFor } from "@/lib/result";
 
 export const runtime = "nodejs";
 
 const querySchema = z.object({
-  folderPath: z.string().optional(),
+  folderPath: folderPathSchema.optional(),
   pageSize: z.coerce.number().int().min(1).max(200).optional(),
-  offset: z.coerce.number().int().min(0).optional(),
+  sort: z.enum(["date", "name", "size"]).optional(),
+  dir: z.enum(["asc", "desc"]).optional(),
+  cursor: z.string().max(2048).optional(),
+  before: z.string().max(2048).optional(),
 });
 
 /**
@@ -21,7 +25,11 @@ const querySchema = z.object({
  * Query params:
  *   folderPath — restrict to a virtual folder (optional)
  *   pageSize   — max items (default 50, max 200)
- *   offset     — pagination offset (default 0)
+ *   sort, dir  — date | name | size, asc | desc
+ *   cursor     — `nextCursor` from a previous response (next page)
+ *   before     — `prevCursor` from a previous response (previous page)
+ *
+ * Response: { buckets, nextCursor, prevCursor }
  */
 export async function GET(request: NextRequest) {
   try {
@@ -38,11 +46,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { folderPath, pageSize, offset } = parsed.data;
-
-    const buckets = await listFilesGrouped(user, { folderPath, pageSize, offset });
-
-    return Response.json({ buckets });
+    return Response.json(await listFilesPage(user, parsed.data));
   } catch (err) {
     return Response.json(toApiError(err), { status: statusFor(err) });
   }

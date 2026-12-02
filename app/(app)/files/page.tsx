@@ -3,8 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
 import {
-  listFilesGrouped,
-  listSubfolders,
+  listFilesPage,
+  getImmediateSubfolders,
   listUserFolderPaths,
   type FileSort,
 } from "@/lib/file-list";
@@ -33,7 +33,8 @@ import {
 interface PageProps {
   searchParams: Promise<{
     folderPath?: string;
-    page?: string;
+    cursor?: string;
+    before?: string;
     pageSize?: string;
     sort?: string;
     dir?: string;
@@ -48,7 +49,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
 
   const params = await searchParams;
   const folderPath = normalizeFolderPath(params.folderPath ?? "/") ?? "/";
-  const { page = "1", pageSize = "50" } = params;
+  const { pageSize = "50" } = params;
   const sort: FileSort =
     params.sort === "name" || params.sort === "size" ? params.sort : "date";
   const dir: "asc" | "desc" =
@@ -58,16 +59,21 @@ export default async function FilesPage({ searchParams }: PageProps) {
         ? "asc"
         : "desc";
 
-  const currentPage = Math.max(1, parseInt(page, 10));
-  const limit = Math.min(200, Math.max(1, parseInt(pageSize, 10)));
-  const offset = (currentPage - 1) * limit;
+  const limit = Math.min(200, Math.max(1, parseInt(pageSize, 10) || 50));
 
   const user = { id: session.user.id, role: session.user.role as string };
 
   // Fetch data concurrently
-  const [buckets, subfolders, folderPaths, folderAccess] = await Promise.all([
-    listFilesGrouped(user, { folderPath, pageSize: limit, offset, sort, dir }),
-    listSubfolders(user, folderPath),
+  // Subfolders derive from the same path list, so it is fetched once.
+  const [{ buckets, nextCursor, prevCursor }, folderPaths, folderAccess] = await Promise.all([
+    listFilesPage(user, {
+      folderPath,
+      pageSize: limit,
+      sort,
+      dir,
+      cursor: params.cursor,
+      before: params.before,
+    }),
     listUserFolderPaths(user),
     getFolderAccess({ id: user.id, role: user.role as Role }, folderPath),
   ]);
@@ -81,11 +87,11 @@ export default async function FilesPage({ searchParams }: PageProps) {
     breadcrumbs.push({ label: segment, path: runningPath });
   }
 
-  const totalFetched = buckets.reduce((acc, b) => acc + b.files.length, 0);
-  const hasNextPage = totalFetched === limit;
+  const subfolders = getImmediateSubfolders(folderPath, folderPaths);
 
-  const getPaginationUrl = (pageNumber: number) => {
-    return `/files?folderPath=${encodeURIComponent(folderPath)}&page=${pageNumber}&pageSize=${limit}&sort=${sort}&dir=${dir}`;
+  const getPaginationUrl = (cursor: { cursor?: string; before?: string }) => {
+    const qs = new URLSearchParams({ folderPath, pageSize: String(limit), sort, dir, ...cursor });
+    return `/files?${qs.toString()}`;
   };
 
   return (
@@ -144,20 +150,18 @@ export default async function FilesPage({ searchParams }: PageProps) {
       </div>
 
       {/* Pagination Footer */}
-      {(currentPage > 1 || hasNextPage) && (
+      {(prevCursor || nextCursor) && (
         <div className="flex justify-center border-t pt-4">
           <Pagination>
             <PaginationContent>
-              {currentPage > 1 && (
+              {prevCursor && (
                 <PaginationItem>
-                  <PaginationPrevious
-                    href={getPaginationUrl(currentPage - 1)}
-                  />
+                  <PaginationPrevious href={getPaginationUrl({ before: prevCursor })} />
                 </PaginationItem>
               )}
-              {hasNextPage && (
+              {nextCursor && (
                 <PaginationItem>
-                  <PaginationNext href={getPaginationUrl(currentPage + 1)} />
+                  <PaginationNext href={getPaginationUrl({ cursor: nextCursor })} />
                 </PaginationItem>
               )}
             </PaginationContent>
