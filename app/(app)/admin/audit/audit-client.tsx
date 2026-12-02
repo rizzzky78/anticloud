@@ -40,6 +40,7 @@ import {
 } from "@/components/responsive-dialog";
 import { formatRelativeDate } from "@/lib/format";
 import { getAuditLogs } from "@/actions/audit";
+import { unwrap } from "@/lib/result";
 import { toast } from "sonner";
 
 interface AuditLogItem {
@@ -91,7 +92,7 @@ export function AuditClient({
   const handleSearch = (targetPage = 1) => {
     startTransition(async () => {
       try {
-        const result = await getAuditLogs({
+        const result = unwrap(await getAuditLogs({
           actorQuery: actorQuery.trim() || undefined,
           targetId: targetId.trim() || undefined,
           action: action === "all" ? undefined : action,
@@ -99,7 +100,7 @@ export function AuditClient({
           endDate: endDate || undefined,
           page: targetPage,
           limit: 25,
-        });
+        }));
 
         setLogs(result.logs as any);
         setTotal(result.total);
@@ -121,17 +122,17 @@ export function AuditClient({
     // Trigger search with cleared values
     startTransition(async () => {
       try {
-        const result = await getAuditLogs({
+        const result = unwrap(await getAuditLogs({
           page: 1,
           limit: 25,
-        });
+        }));
         setLogs(result.logs as any);
         setTotal(result.total);
         setTotalPages(result.totalPages);
         setPage(1);
         toast.success("Filters cleared");
       } catch (err: any) {
-        toast.error("Failed to clear filters");
+        toast.error(err.message || "Failed to clear filters");
       }
     });
   };

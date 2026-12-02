@@ -20,6 +20,7 @@ import {
 import { getFileIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate, formatRelativeDate } from "@/lib/format";
 import { leaveShare } from "@/actions/roles";
+import { unwrap } from "@/lib/result";
 import type { SharedByMeEntry, SharedFolderEntry, SharedWithMeEntry } from "@/lib/shares";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -97,7 +98,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
   const handleLeave = (entry: SharedWithMeEntry) => {
     startTransition(async () => {
       try {
-        await leaveShare({ fileId: entry.fileId });
+        unwrap(await leaveShare({ fileId: entry.fileId }));
         setIncoming((prev) => prev.filter((f) => f.fileId !== entry.fileId));
         toast.success(`Removed "${entry.displayName}" from your shared files`);
       } catch (err) {

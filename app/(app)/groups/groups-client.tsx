@@ -54,6 +54,7 @@ import {
   type GroupDetail,
   type GroupSummary,
 } from "@/actions/groups";
+import { unwrap } from "@/lib/result";
 
 interface GroupsClientProps {
   initialGroups: GroupSummary[];
@@ -104,13 +105,13 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   const [memberHits, setMemberHits] = useState<UserHit[]>([]);
 
   const refreshGroups = useCallback(async () => {
-    setGroups(await listGroups());
+    setGroups(unwrap(await listGroups()));
   }, []);
 
   const loadDetail = useCallback(async (groupId: string) => {
     setLoadingDetail(true);
     try {
-      setDetail(await getGroup({ groupId }));
+      setDetail(unwrap(await getGroup({ groupId })));
     } catch (err) {
       toast.error(errorMessage(err, "Failed to load group"));
       setDetail(null);
@@ -132,7 +133,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
     }
     const t = setTimeout(async () => {
       try {
-        const users = (await searchUsers(q)) as UserHit[];
+        const users = unwrap(await searchUsers(q)) as UserHit[];
         const memberIds = new Set(detail?.members.map((m) => m.userId));
         setMemberHits(users.filter((u) => !memberIds.has(u.id)));
       } catch {
@@ -170,12 +171,12 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   const submitForm = () =>
     run(async () => {
       if (editMode === "create") {
-        const { groupId } = await createGroup({ name: formName, description: formDescription });
+        const { groupId } = unwrap(await createGroup({ name: formName, description: formDescription }));
         toast.success(`Group "${formName.trim()}" created`);
         await refreshGroups();
         setSelectedId(groupId);
       } else if (detail) {
-        await updateGroup({ groupId: detail.id, name: formName, description: formDescription });
+        unwrap(await updateGroup({ groupId: detail.id, name: formName, description: formDescription }));
         toast.success("Group updated");
         await refreshGroups();
         await loadDetail(detail.id);
@@ -186,7 +187,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   const confirmDelete = () =>
     run(async () => {
       if (!detail) return;
-      await deleteGroup({ groupId: detail.id });
+      unwrap(await deleteGroup({ groupId: detail.id }));
       toast.success(`Group "${detail.name}" deleted`);
       setDeleteOpen(false);
       await refreshGroups();
@@ -197,7 +198,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   const addMember = (user: UserHit) =>
     run(async () => {
       if (!detail) return;
-      await addGroupMember({ groupId: detail.id, userId: user.id });
+      unwrap(await addGroupMember({ groupId: detail.id, userId: user.id }));
       toast.success(`${user.name} added`);
       setMemberQuery("");
       setMemberHits([]);
@@ -207,7 +208,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   const removeMember = (userId: string, name: string) =>
     run(async () => {
       if (!detail) return;
-      await removeGroupMember({ groupId: detail.id, userId });
+      unwrap(await removeGroupMember({ groupId: detail.id, userId }));
       const leaving = userId === currentUserId;
       toast.success(leaving ? `You left "${detail.name}"` : `${name} removed`);
       await refreshGroups();
@@ -218,7 +219,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   const toggleManager = (userId: string, isManager: boolean) =>
     run(async () => {
       if (!detail) return;
-      await setGroupManager({ groupId: detail.id, userId, isManager });
+      unwrap(await setGroupManager({ groupId: detail.id, userId, isManager }));
       await loadDetail(detail.id);
     }, "Failed to update member");
 

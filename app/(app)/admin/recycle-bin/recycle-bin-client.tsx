@@ -24,6 +24,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { recoverFile } from "@/actions/file-config";
+import { unwrap } from "@/lib/result";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { formatBytes, formatDate } from "@/lib/format";
 
@@ -82,7 +83,7 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
   const handleRestore = (fileId: string, displayName: string) => {
     startTransition(async () => {
       try {
-        await recoverFile({ fileId });
+        unwrap(await recoverFile({ fileId }));
 
         // Remove from local list
         setFiles((prev) => prev.filter((f) => f.id !== fileId));

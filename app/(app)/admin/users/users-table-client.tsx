@@ -56,6 +56,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { setSystemRole } from "@/actions/roles";
+import { unwrap } from "@/lib/result";
 import { formatDate } from "@/lib/format";
 import { Role } from "@prisma/client";
 
@@ -124,10 +125,10 @@ export function UsersTableClient({
     }
     setSavingQuota(true);
     try {
-      await setUserQuota({
+      unwrap(await setUserQuota({
         userId: quotaUser.id,
         quotaMb: quotaMode === "default" ? null : quotaMode === "unlimited" ? 0 : mb,
-      });
+      }));
       toast.success(`Quota updated for ${quotaUser.name}`);
       setQuotaUser(null);
       router.refresh();
@@ -223,7 +224,7 @@ export function UsersTableClient({
 
     startTransition(async () => {
       try {
-        await setSystemRole({ userId, newRole });
+        unwrap(await setSystemRole({ userId, newRole }));
 
         // Update local state
         setUsers((prev) =>

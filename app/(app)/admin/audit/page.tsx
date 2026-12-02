@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
 import { getAuditLogs } from "@/actions/audit";
+import { unwrap } from "@/lib/result";
 import { AuditClient } from "./audit-client";
 import { FileText } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -17,10 +18,10 @@ export default async function AdminAuditPage() {
   }
 
   // Fetch initial page of logs
-  const result = await getAuditLogs({
+  const result = unwrap(await getAuditLogs({
     page: 1,
     limit: 25,
-  });
+  }));
 
   return (
     <div className="flex flex-1 flex-col gap-6">

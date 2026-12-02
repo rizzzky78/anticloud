@@ -33,6 +33,7 @@ import {
   markAllRead,
   getUnreadCount,
 } from "@/actions/notifications";
+import { unwrap } from "@/lib/result";
 
 interface NotificationItem {
   id: string;
@@ -59,7 +60,7 @@ export default function NotificationsPage() {
 
   const loadUnreadCount = useCallback(async () => {
     try {
-      const count = await getUnreadCount();
+      const count = unwrap(await getUnreadCount());
       setUnreadCount(count);
     } catch (err) {
       console.error("Failed to load unread count", err);
@@ -74,10 +75,10 @@ export default function NotificationsPage() {
       }
       setLoadError(false);
       try {
-        const data = await getNotifications({
+        const data = unwrap(await getNotifications({
           unreadOnly: tab === "unread",
           limit: 20,
-        });
+        }));
         setNotifications(data.notifications as any);
         setNextCursor(data.nextCursor);
       } catch {
@@ -94,11 +95,11 @@ export default function NotificationsPage() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const data = await getNotifications({
+      const data = unwrap(await getNotifications({
         unreadOnly: activeTab === "unread",
         limit: 20,
         cursor: nextCursor,
-      });
+      }));
       setNotifications((prev) => [...prev, ...(data.notifications as any)]);
       setNextCursor(data.nextCursor);
     } catch (err: any) {
@@ -116,7 +117,7 @@ export default function NotificationsPage() {
 
   const handleMarkAsRead = async (id: string, fileId?: string) => {
     try {
-      await markAsRead({ notificationId: id });
+      unwrap(await markAsRead({ notificationId: id }));
 
       // Update local state
       setNotifications((prev) =>
@@ -141,7 +142,7 @@ export default function NotificationsPage() {
   const handleMarkAllRead = () => {
     startTransition(async () => {
       try {
-        await markAllRead();
+        unwrap(await markAllRead());
         setNotifications((prev) =>
           prev.map((n) => ({ ...n, readAt: new Date() })),
         );

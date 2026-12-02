@@ -17,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { restoreFile } from "@/actions/file-config";
+import { unwrap } from "@/lib/result";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { getFileIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -70,7 +71,7 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
     setRestoringId(fileId);
     startTransition(async () => {
       try {
-        await restoreFile({ fileId });
+        unwrap(await restoreFile({ fileId }));
         setFiles((prev) => prev.filter((f) => f.id !== fileId));
         toast.success(`Restored "${displayName}"`);
         router.refresh();

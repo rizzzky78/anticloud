@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { retryDeadJob } from "@/actions/jobs";
+import { unwrap } from "@/lib/result";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -71,7 +72,7 @@ export function JobsClient({
   const handleRetry = async (jobId: string) => {
     setRetryingId(jobId);
     try {
-      await retryDeadJob({ jobId });
+      unwrap(await retryDeadJob({ jobId }));
       setJobs((prev) =>
         prev.map((j) =>
           j.id === jobId ? { ...j, status: "PENDING", attempts: 0, error: null } : j,

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { UsersRoundIcon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
 import { listGroups } from "@/actions/groups";
+import { unwrap } from "@/lib/result";
 import { GroupsClient } from "./groups-client";
 import { PageHeader } from "@/components/page-header";
 
@@ -11,7 +12,7 @@ export default async function GroupsPage() {
   const session = await getCurrentUser();
   if (!session) redirect("/sign-in");
 
-  const groups = await listGroups();
+  const groups = unwrap(await listGroups());
   const role = session.user.role as string;
 
   return (

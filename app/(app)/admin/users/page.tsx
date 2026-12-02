@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/auth-context";
 import { getUsers } from "@/actions/users";
+import { unwrap } from "@/lib/result";
 import { UsersTableClient } from "./users-table-client";
 import { UsersIcon } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminUsersPage() {
   const session = await getCurrentUser();
   const currentUser = session?.user;
-  const users = await getUsers();
+  const users = unwrap(await getUsers());
 
   return (
     <div className="flex flex-1 flex-col gap-6">
