@@ -35,7 +35,6 @@ if (env.NODE_ENV !== "production") {
  *  - perm:       resolved user↔file permission decisions (Phase 2)
  *  - filemeta:   hot file metadata records (Phase 4)
  *  - search:     per-user recent search results (Phase 8)
- *  - tagfreq:    tag-usage sorted set for autocomplete (Phase 6)
  *  - job:        background job state for polling (Phase 9)
  *  - ratelimit:  request/login rate-limit counters (Phase 1/13)
  *  - usage:      per-user storage usage totals (quota checks)
@@ -47,7 +46,6 @@ export const NS = {
   perm: "perm",
   filemeta: "filemeta",
   search: "search",
-  tagfreq: "tagfreq",
   job: "job",
   ratelimit: "ratelimit",
   usage: "usage",

@@ -2,16 +2,10 @@
 
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { redis, redisKey, NS } from "@/lib/redis";
 import { getCurrentUser } from "@/lib/auth-context";
 import { AppError } from "@/lib/result";
 import { requireContributor } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
-
-// ─── Tag-frequency sorted-set key ────────────────────────────────────────────
-// One global sorted-set: `tagfreq:` → member = tag value, score = usage count.
-// ZRANGEBYLEX + ZREVRANGEBYSCORE serve autocomplete (Phase 6.3).
-const TAG_FREQ_KEY = redisKey(NS.tagfreq);
 
 // ─── Schemas ─────────────────────────────────────────────────────────────────
 
@@ -31,21 +25,7 @@ const removeTagSchema = z.object({
 });
 
 import { updateSearchVector, invalidateUserSearchCache } from "@/lib/search";
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/**
- * Bust the Phase-8 search cache for a file's owner.
- */
-async function bustOwnerSearchCache(fileId: string): Promise<void> {
-  const file = await db.file.findUnique({
-    where: { id: fileId },
-    select: { ownerId: true },
-  });
-  if (file?.ownerId) {
-    await invalidateUserSearchCache(file.ownerId);
-  }
-}
+import { bustTagSuggestions } from "@/lib/tags";
 
 // ─── Actions ─────────────────────────────────────────────────────────────────
 
@@ -55,7 +35,7 @@ async function bustOwnerSearchCache(fileId: string): Promise<void> {
  * - Requires collaborator access (manager, grantee, or mentioned user).
  * - Rejects if the file is `isReadOnly`.
  * - Upserts the `Tag` row (by unique value) and the `FileTag` junction.
- * - Increments the tag's score in the `tagfreq:` Redis sorted set.
+ * - Invalidates cached tag suggestions and search results.
  */
 export async function addTag(payload: z.infer<typeof addTagSchema>) {
   const session = await getCurrentUser();
@@ -90,12 +70,8 @@ export async function addTag(payload: z.infer<typeof addTagSchema>) {
     });
   });
 
-  // Bump Redis frequency score (+1).
-  await redis.zincrby(TAG_FREQ_KEY, 1, value);
-
-  // Bust the file owner's search cache (Phase 8 contract).
   await updateSearchVector(fileId);
-  await bustOwnerSearchCache(fileId);
+  await Promise.all([invalidateUserSearchCache(), bustTagSuggestions()]);
 
   await recordAudit({
     actorId: session.user.id,
@@ -114,7 +90,7 @@ export async function addTag(payload: z.infer<typeof addTagSchema>) {
  * - Requires at least VIEWER access.
  * - Rejects if the file is `isReadOnly`.
  * - Deletes the `FileTag` junction row (the `Tag` itself is preserved).
- * - Decrements the tag's Redis frequency score (floor 0).
+ * - Invalidates cached tag suggestions and search results.
  */
 export async function removeTag(payload: z.infer<typeof removeTagSchema>) {
   const session = await getCurrentUser();
@@ -139,15 +115,8 @@ export async function removeTag(payload: z.infer<typeof removeTagSchema>) {
     where: { fileId, tagId: tag.id },
   });
 
-  // Decrement Redis score, but never go below 0.
-  const current = await redis.zscore(TAG_FREQ_KEY, value);
-  const currentScore = current ? parseFloat(current) : 0;
-  if (currentScore > 0) {
-    await redis.zincrby(TAG_FREQ_KEY, -1, value);
-  }
-
   await updateSearchVector(fileId);
-  await bustOwnerSearchCache(fileId);
+  await Promise.all([invalidateUserSearchCache(), bustTagSuggestions()]);
 
   await recordAudit({
     actorId: session.user.id,
