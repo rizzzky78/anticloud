@@ -13,6 +13,12 @@ const BASE_BACKOFF_MS = 15_000;
 const MAX_BACKOFF_MS = 15 * 60_000;
 /** A RUNNING job untouched for this long is considered abandoned by a dead worker. */
 const STALE_RUNNING_MS = 30 * 60_000;
+/**
+ * A PENDING/FAILED job whose row hasn't changed for this long probably lost its
+ * Redis entry (push failed, Redis flushed). Longer than the max backoff so
+ * jobs legitimately waiting in the delayed set are left alone.
+ */
+const STRANDED_MS = MAX_BACKOFF_MS + 5 * 60_000;
 
 export type EnqueueOptions = {
   type: JobType;
@@ -33,7 +39,11 @@ export async function enqueueJob({ type, payload, maxAttempts = 3 }: EnqueueOpti
     },
   });
 
-  await redis.rpush(JOB_QUEUE_KEY, job.id);
+  // The row is the durable record; if this push fails the job is picked up
+  // later by requeueStrandedJobs instead of failing the caller's request.
+  await redis.rpush(JOB_QUEUE_KEY, job.id).catch((err) =>
+    console.error(`[jobs] Failed to queue job ${job.id}; it will be re-queued:`, err),
+  );
   return job;
 }
 
@@ -42,16 +52,6 @@ export async function enqueueJob({ type, payload, maxAttempts = 3 }: EnqueueOpti
  */
 export async function getJobStatus(jobId: string): Promise<Job | null> {
   return db.job.findUnique({ where: { id: jobId } });
-}
-
-/**
- * Mark a job as running.
- */
-export async function startJob(jobId: string): Promise<Job | null> {
-  return db.job.update({
-    where: { id: jobId },
-    data: { status: "RUNNING", startedAt: new Date() },
-  });
 }
 
 /**
@@ -73,22 +73,23 @@ function backoffMs(attempts: number): number {
  * delayed set; once attempts are exhausted the job lands in the dead-letter state.
  */
 export async function failJob(jobId: string, errorMsg: string): Promise<void> {
-  const job = await db.job.findUnique({ where: { id: jobId } });
-  if (!job) return;
-
   await redis.incr("metrics:job_failures_total").catch(() => {});
 
-  const newAttempts = job.attempts + 1;
-  const isDeadLetter = newAttempts >= job.maxAttempts;
+  // Increment in SQL so concurrent failure reports can't lose an attempt.
+  const job = await db.job
+    .update({
+      where: { id: jobId },
+      data: { attempts: { increment: 1 }, error: errorMsg.slice(0, 2000), status: "FAILED" },
+      select: { attempts: true, maxAttempts: true },
+    })
+    .catch(() => null);
+  if (!job) return;
 
-  await db.job.update({
-    where: { id: jobId },
-    data: {
-      attempts: newAttempts,
-      error: errorMsg.slice(0, 2000),
-      status: isDeadLetter ? "DEAD_LETTER" : "FAILED",
-    },
-  });
+  const newAttempts = job.attempts;
+  const isDeadLetter = newAttempts >= job.maxAttempts;
+  if (isDeadLetter) {
+    await db.job.update({ where: { id: jobId }, data: { status: "DEAD_LETTER" } });
+  }
 
   if (!isDeadLetter) {
     await redis.zadd(JOB_DELAYED_KEY, Date.now() + backoffMs(newAttempts), jobId);
@@ -155,6 +156,39 @@ export async function recoverAbandonedJobs(): Promise<number> {
   return recovered;
 }
 
+/**
+ * Re-queue PENDING/FAILED jobs whose queue entry was lost. Safe to run
+ * repeatedly and concurrently: a duplicate queue entry is harmless because
+ * `claimJob` lets only one consumer run a job. Touches `updatedAt` so each
+ * stranded job is re-pushed at most once per window.
+ */
+export async function requeueStrandedJobs(): Promise<number> {
+  const cutoff = new Date(Date.now() - STRANDED_MS);
+  const stranded = await db.job.findMany({
+    where: { status: { in: ["PENDING", "FAILED"] }, updatedAt: { lt: cutoff } },
+    select: { id: true },
+    take: 500,
+  });
+  if (stranded.length === 0) return 0;
+  const ids = stranded.map((j) => j.id);
+  await db.job.updateMany({ where: { id: { in: ids } }, data: { updatedAt: new Date() } });
+  await redis.rpush(JOB_QUEUE_KEY, ...ids);
+  return ids.length;
+}
+
+/**
+ * Atomically move a job from PENDING/FAILED to RUNNING. Returns the job only
+ * for the one caller that won the claim, so a job queued twice (re-queue,
+ * retry racing a promotion) still runs once.
+ */
+async function claimJob(jobId: string): Promise<Job | null> {
+  const { count } = await db.job.updateMany({
+    where: { id: jobId, status: { in: ["PENDING", "FAILED"] } },
+    data: { status: "RUNNING", startedAt: new Date() },
+  });
+  return count === 1 ? db.job.findUnique({ where: { id: jobId } }) : null;
+}
+
 /** Number of jobs waiting in the ready queue (for metrics). */
 export async function queueDepth(): Promise<number> {
   return redis.llen(JOB_QUEUE_KEY);
@@ -177,12 +211,9 @@ export async function consumeJobs(handler: (job: Job) => Promise<Prisma.InputJso
       if (!jobId) continue;
 
       try {
-        const job = await db.job.findUnique({ where: { id: jobId } });
-        if (!job || (job.status !== "PENDING" && job.status !== "FAILED")) {
-          continue; // Skip invalid or already processed jobs
-        }
+        const job = await claimJob(jobId);
+        if (!job) continue; // Missing, already running, or already finished.
 
-        await startJob(job.id);
         try {
           const handlerResult = await handler(job);
           await completeJob(job.id, handlerResult ?? {});

@@ -1,10 +1,19 @@
-import { consumeJobs, promoteDueJobs, recoverAbandonedJobs } from './lib/jobs';
+import { PassThrough } from 'node:stream';
+import { ZipArchive } from 'archiver';
+import { consumeJobs, promoteDueJobs, recoverAbandonedJobs, requeueStrandedJobs } from './lib/jobs';
 import { compressFile } from './lib/compression';
 import { runMaintenance } from './lib/maintenance';
+import { db } from './lib/db';
+import { filterAccessibleFileIds } from './lib/permissions';
+import { buildObjectKey, getObjectStream, KeyPrefix, putObject, removeObject } from './lib/storage';
+import { createZipNamer } from './lib/zip-names';
+import { notify } from './lib/notify';
 import { Job } from '@prisma/client';
 
 /** How often delayed (backoff) jobs are checked for promotion. */
 const PROMOTE_INTERVAL_MS = 5_000;
+/** How often jobs that lost their queue entry are re-queued. */
+const REQUEUE_INTERVAL_MS = 5 * 60_000;
 /** How often the maintenance pass (expiry, trash purge, archive cleanup) runs. */
 const MAINTENANCE_INTERVAL_MS = 15 * 60_000;
 
@@ -13,18 +22,96 @@ function startSchedulers() {
     promoteDueJobs().catch((err) => console.error("[scheduler] promote failed:", err));
   }, PROMOTE_INTERVAL_MS);
 
+  setInterval(() => {
+    requeueStrandedJobs()
+      .then((n) => n > 0 && console.log(`[scheduler] re-queued ${n} stranded job(s)`))
+      .catch((err) => console.error("[scheduler] requeue failed:", err));
+  }, REQUEUE_INTERVAL_MS);
+
   const maintain = () =>
     runMaintenance()
       .then((r) => {
-        if (r.ran && (r.expired || r.purged || r.archivesRemoved)) {
+        if (r.ran && (r.expired || r.purged || r.archivesRemoved || r.orphansRemoved)) {
           console.log(
-            `[maintenance] expired=${r.expired} purged=${r.purged} archives=${r.archivesRemoved}`,
+            `[maintenance] expired=${r.expired} purged=${r.purged} archives=${r.archivesRemoved} orphans=${r.orphansRemoved}`,
           );
         }
       })
       .catch((err) => console.error("[maintenance] run failed:", err));
   setTimeout(maintain, 30_000);
   setInterval(maintain, MAINTENANCE_INTERVAL_MS);
+}
+
+/**
+ * Stream a ZIP of the requested files (those the requester may still read)
+ * straight into storage. Each attempt writes a fresh key; a failed attempt's
+ * partial object is removed, so retries stay idempotent.
+ */
+async function buildBulkArchive(jobId: string, fileIds: string[], userId: string) {
+  const requester = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+  const [files, permittedIds] = await Promise.all([
+    db.file.findMany({
+      where: { id: { in: fileIds } },
+      select: { id: true, displayName: true, objectKey: true },
+    }),
+    requester ? filterAccessibleFileIds(requester, fileIds) : Promise.resolve(new Set<string>()),
+  ]);
+  const byId = new Map(files.map((f) => [f.id, f]));
+
+  // archiver v8 ships named format classes; level 0 = store (stored blobs are
+  // usually already compressed).
+  const archive = new ZipArchive({ zlib: { level: 0 } });
+  const body = new PassThrough();
+  const { key } = buildObjectKey({ prefix: KeyPrefix.archive });
+
+  const archiveFailed = new Promise<never>((_, reject) => {
+    archive.on("error", reject);
+    archive.on("warning", (err: NodeJS.ErrnoException) => {
+      if (err?.code !== "ENOENT") reject(err);
+    });
+  });
+  archive.pipe(body);
+  const upload = putObject(key, body);
+
+  try {
+    const entryName = createZipNamer();
+    let manifest = "Bulk Download Manifest\n\n";
+    let included = 0;
+    for (const id of fileIds) {
+      const file = byId.get(id);
+      if (!file) {
+        manifest += `[EXCLUDED] ID ${id}: File not found\n`;
+        continue;
+      }
+      if (!permittedIds.has(file.id)) {
+        manifest += `[EXCLUDED] ${file.displayName}: Access denied\n`;
+        continue;
+      }
+      try {
+        archive.append(await getObjectStream(file.objectKey), { name: entryName(file.displayName) });
+        manifest += `[INCLUDED] ${file.displayName}\n`;
+        included++;
+      } catch (err) {
+        manifest += `[EXCLUDED] ${file.displayName}: Storage error (${err instanceof Error ? err.message : "unknown"})\n`;
+      }
+    }
+    archive.append(manifest, { name: "manifest.txt" });
+    await Promise.race([Promise.all([archive.finalize(), upload]), archiveFailed]);
+
+    await notify([userId], {
+      type: "JOB",
+      message: `Your ZIP archive of ${included} file(s) is ready to download from the jobs panel.`,
+    }).catch(() => {});
+  } catch (err) {
+    archive.abort();
+    body.destroy();
+    await removeObject(key).catch(() => {});
+    throw err;
+  }
+
+  // Served back through the app (auth-checked) rather than a presigned
+  // storage URL: the storage endpoint is usually an internal host.
+  return { success: true, archiveKey: key, downloadUrl: `/api/jobs/${jobId}/download` };
 }
 
 /**
@@ -49,83 +136,7 @@ async function main() {
       
       case "BULK_ARCHIVE": {
         const { fileIds, userId } = job.payload as { fileIds: string[]; userId: string };
-
-        // 1. Resolve requested files and which of them the requester may read
-        const { filterAccessibleFileIds } = await import("./lib/permissions");
-        const { db } = await import("./lib/db");
-        const requester = await db.user.findUnique({
-          where: { id: userId },
-          select: { id: true, role: true },
-        });
-        const files = await db.file.findMany({
-          where: { id: { in: fileIds } },
-          select: { id: true, displayName: true, objectKey: true },
-        });
-        const permittedIds = requester
-          ? await filterAccessibleFileIds(requester, fileIds)
-          : new Set<string>();
-
-        // 3. Build ZIP
-        // archiver v8 ships named format classes (ESM); the old
-        // `archiver("zip", opts)` factory was removed. Use `new ZipArchive(opts)`.
-        const { ZipArchive } = await import("archiver");
-        const archive = new ZipArchive({ zlib: { level: 0 } });
-
-        const { PassThrough } = await import("node:stream");
-        const passThroughStream = new PassThrough();
-
-        const { buildObjectKey, KeyPrefix, putObject } = await import("./lib/storage");
-        const { key: newKey } = buildObjectKey({ prefix: KeyPrefix.archive });
-
-        // Start upload
-        const uploadPromise = putObject(newKey, passThroughStream);
-
-        let manifest = "Bulk Download Manifest\n\n";
-        const { createZipNamer } = await import("./lib/zip-names");
-        const entryName = createZipNamer();
-
-        archive.pipe(passThroughStream);
-
-        for (const reqFileId of fileIds) {
-          const file = files.find((f: { id: string }) => f.id === reqFileId);
-          if (!file) {
-            manifest += `[EXCLUDED] ID ${reqFileId}: File not found\n`;
-            continue;
-          }
-          if (!permittedIds.has(file.id)) {
-            manifest += `[EXCLUDED] ${file.displayName}: Access denied\n`;
-            continue;
-          }
-          try {
-            const { getObjectStream } = await import("./lib/storage");
-            const stream = await getObjectStream(file.objectKey);
-            archive.append(stream, { name: entryName(file.displayName) });
-            manifest += `[INCLUDED] ${file.displayName}\n`;
-          } catch (err: any) {
-            manifest += `[EXCLUDED] ${file.displayName}: Storage error (${err.message})\n`;
-          }
-        }
-
-        archive.append(manifest, { name: "manifest.txt" });
-        await archive.finalize();
-
-        // Wait for upload to complete
-        await uploadPromise;
-
-        const { notify } = await import("./lib/notify");
-        await notify([userId], {
-          type: "JOB",
-          message: `Your ZIP archive of ${permittedIds.size} file(s) is ready to download from the jobs panel.`,
-        }).catch(() => {});
-
-        // The archive is streamed back through the app (auth-checked) rather
-        // than a presigned storage URL: the storage endpoint is usually an
-        // internal host the browser cannot reach.
-        return {
-          success: true,
-          archiveKey: newKey,
-          downloadUrl: `/api/jobs/${job.id}/download`,
-        };
+        return await buildBulkArchive(job.id, fileIds, userId);
       }
 
       case "THUMBNAIL": {
