@@ -308,7 +308,7 @@ export function FileSharingPanel({
             {file.isMentionRestricted && (
               <Badge
                 variant="secondary"
-                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none text-[10px]"
+                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none text-xs"
               >
                 Mention Gate On
               </Badge>
@@ -366,7 +366,7 @@ export function FileSharingPanel({
                     )}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-80 p-0" align="start">
+                <PopoverContent className="w-[min(20rem,calc(100vw-2rem))] p-0" align="start">
                   <Command shouldFilter={false}>
                     <CommandInput
                       placeholder="Type name or email..."
@@ -492,7 +492,7 @@ export function FileSharingPanel({
             </Button>
           </div>
           {selectedUser && (
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Sharing with {selectedUser.name} as{" "}
               <strong>{roleLabel(selectedRole)}</strong> (
               {SHARE_ROLES.find((r) => r.value === selectedRole)?.description}).
@@ -520,7 +520,7 @@ export function FileSharingPanel({
             <p className="text-xs">
               No explicit user access grants exist for this file.
             </p>
-            <p className="text-[10px] mt-0.5 text-muted-foreground/80">
+            <p className="mt-0.5 text-xs text-muted-foreground/80">
               Only the owner has default full access.
             </p>
           </div>
@@ -532,7 +532,7 @@ export function FileSharingPanel({
                 return (
                   <div
                     key={grant.id}
-                    className="flex items-center justify-between p-3.5 hover:bg-muted/10 transition-colors"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3 transition-colors hover:bg-muted/10 sm:p-3.5"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <Avatar className="size-8 shrink-0">
@@ -547,31 +547,31 @@ export function FileSharingPanel({
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex flex-col min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-foreground truncate max-w-[150px] sm:max-w-xs">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="min-w-0 truncate text-xs font-semibold text-foreground">
                             {grantUser.name}
                           </span>
                           {!userCanManage && (
                             <Badge
                               variant="outline"
-                              className="text-[9px] px-1.5 py-0.5 border-zinc-200 text-zinc-700 bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:bg-zinc-900/50"
+                              className="px-1.5 py-0.5 text-[11px] border-zinc-200 text-zinc-700 bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:bg-zinc-900/50"
                             >
                               {roleLabel(grant.role)}
                             </Badge>
                           )}
                           {grant.expiresAt && (
-                            <Badge variant="outline" className="text-[9px] px-1.5 py-0.5">
+                            <Badge variant="outline" className="px-1.5 py-0.5 text-[11px]">
                               until {new Date(grant.expiresAt).toLocaleDateString()}
                             </Badge>
                           )}
                         </div>
-                        <span className="text-[10px] text-muted-foreground truncate">
+                        <span className="truncate text-xs text-muted-foreground">
                           {grantUser.username
                             ? `@${grantUser.username}`
                             : grantUser.email}
                         </span>
                         {grant.grantedBy && (
-                          <span className="text-[9px] text-muted-foreground/70 mt-0.5">
+                          <span className="mt-0.5 text-[11px] text-muted-foreground/80">
                             Granted by {grant.grantedBy.name}
                           </span>
                         )}
@@ -580,7 +580,7 @@ export function FileSharingPanel({
 
                     {/* Level select + revoke (managers only) */}
                     {userCanManage && (
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="ml-auto flex shrink-0 items-center gap-1">
                       <Select
                         value={grant.role}
                         onValueChange={(val: ShareRole) => handleChangeRole(grant, val)}
@@ -600,7 +600,8 @@ export function FileSharingPanel({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
+                        className="size-10 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
+                        aria-label={`Revoke access for ${grantUser.name}`}
                         onClick={() => setRevokeTarget(grant)}
                         disabled={isPending}
                         title={`Revoke access for ${grantUser.name}`}

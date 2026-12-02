@@ -84,11 +84,11 @@ export function FileVersionsPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+      <div className="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3 py-3 sm:px-4">
         <div className="flex flex-col">
           <span className="text-sm font-semibold flex items-center gap-2">
             Version {currentVersion}
-            <Badge variant="secondary" className="text-[10px] uppercase">Current</Badge>
+            <Badge variant="secondary" className="text-xs">Current</Badge>
           </span>
           <span className="text-xs text-muted-foreground">
             {formatBytes(currentSize)} · updated {formatRelativeDate(currentUpdatedAt)}
@@ -113,16 +113,16 @@ export function FileVersionsPanel({
       ) : (
         <ul className="divide-y rounded-lg border">
           {versions?.map((v) => (
-            <li key={v.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            <li key={v.id} className="flex items-center justify-between gap-2 py-2 pr-1.5 pl-3 sm:gap-3 sm:px-4 sm:py-3">
               <div className="flex flex-col min-w-0">
                 <span className="text-sm font-medium">Version {v.version}</span>
-                <span className="text-xs text-muted-foreground truncate">
+                <span className="text-xs text-muted-foreground line-clamp-2 sm:truncate">
                   {formatBytes(v.size)} · uploaded {formatRelativeDate(v.uploadedAt)}
                   {v.uploadedBy ? ` by ${v.uploadedBy.name}` : ""}
                 </span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                <Button variant="ghost" size="icon" className="size-10 md:size-8" asChild>
                   <a
                     href={`/api/files/${fileId}/versions/${v.id}?download=1`}
                     title="Download this version"
@@ -135,7 +135,7 @@ export function FileVersionsPanel({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8"
+                      className="size-10 md:size-8"
                       title="Restore this version"
                       disabled={isPending}
                       onClick={() => setPending({ kind: "restore", version: v })}
@@ -148,7 +148,7 @@ export function FileVersionsPanel({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 text-destructive hover:text-destructive"
+                      className="size-10 md:size-8 text-destructive hover:text-destructive"
                       title="Delete this version"
                       disabled={isPending}
                       onClick={() => setPending({ kind: "delete", version: v })}

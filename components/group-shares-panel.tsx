@@ -173,10 +173,10 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {grants.map((grant) => (
-            <li key={grant.id} className="flex items-center justify-between gap-3 p-3">
+            <li key={grant.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
               <div className="min-w-0">
                 <p className="text-xs font-semibold truncate">{grant.groupName}</p>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {grant.memberCount} member{grant.memberCount === 1 ? "" : "s"}
                   {grant.grantedBy ? ` · shared by ${grant.grantedBy}` : ""}
                   {grant.expiresAt ? ` · until ${new Date(grant.expiresAt).toLocaleDateString()}` : ""}
@@ -203,7 +203,8 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
+                    aria-label={`Stop sharing with ${grant.groupName}`}
                     title={`Stop sharing with ${grant.groupName}`}
                     onClick={() => revoke(grant)}
                     disabled={isPending}
@@ -212,7 +213,7 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
                   </Button>
                 </div>
               ) : (
-                <Badge variant="outline" className="text-[10px]">
+                <Badge variant="outline" className="text-xs">
                   {roleLabel(grant.role)}
                 </Badge>
               )}

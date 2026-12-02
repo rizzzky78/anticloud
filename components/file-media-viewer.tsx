@@ -135,7 +135,7 @@ export function ImageViewer({ src, alt }: MediaSrcProps) {
               alt={alt}
               onError={() => setErrored(true)}
               draggable={false}
-              className="max-h-[500px] max-w-full object-contain transition-transform duration-200 select-none"
+              className="max-h-[60dvh] max-w-full sm:max-h-[500px] object-contain transition-transform duration-200 select-none"
               style={{ transform: `rotate(${rotation}deg)` }}
             />
           </TransformComponent>

@@ -43,7 +43,7 @@ export function TextFilePreview({ fileId }: { fileId: string }) {
   }
 
   return (
-    <pre className="p-4 border rounded-lg bg-muted/30 font-mono text-xs overflow-auto max-h-[500px] whitespace-pre-wrap leading-relaxed select-text">
+    <pre className="p-4 border rounded-lg bg-muted/30 font-mono text-xs overflow-auto max-h-[60dvh] sm:max-h-[500px] whitespace-pre-wrap leading-relaxed select-text">
       {content || <span className="text-muted-foreground italic">File is empty</span>}
     </pre>
   );

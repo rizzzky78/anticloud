@@ -234,7 +234,7 @@ export function FileConfigPanel({
 
   return (
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
-      <SheetContent className="sm:max-w-lg overflow-y-auto">
+      <SheetContent className="w-full overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:max-w-lg">
         <SheetHeader className="mt-6">
           <SheetTitle>Lifecycle Configuration</SheetTitle>
           <SheetDescription>
@@ -243,7 +243,7 @@ export function FileConfigPanel({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="space-y-6 p-6">
+        <div className="space-y-6 p-4 sm:p-6">
           {/* Expiry Date (TTL) */}
           <div className="space-y-2">
             <label className="text-sm font-semibold flex items-center gap-1.5">
