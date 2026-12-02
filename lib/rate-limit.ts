@@ -41,3 +41,21 @@ export async function checkRateLimit(
     resetIn: windowSeconds,
   };
 }
+
+/**
+ * Failure-only throttle for credential checks: `isThrottled` peeks without
+ * counting, `recordFailure` counts one failed attempt. Keyed by the TARGET
+ * (account, file, link) rather than the client, so rotating addresses does
+ * not buy more guesses.
+ */
+export async function isThrottled(key: string, max: number, windowSeconds: number): Promise<boolean> {
+  const rKey = redisKey(NS.ratelimit, key);
+  await redis.zremrangebyscore(rKey, "-inf", Date.now() - windowSeconds * 1000);
+  return (await redis.zcard(rKey)) >= max;
+}
+
+export async function recordFailure(key: string, windowSeconds: number): Promise<void> {
+  const rKey = redisKey(NS.ratelimit, key);
+  const now = Date.now();
+  await redis.multi().zadd(rKey, now, `${now}:${randomUUID()}`).pexpire(rKey, windowSeconds * 1000).exec();
+}

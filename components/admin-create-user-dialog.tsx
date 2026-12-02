@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createUserAccount } from "@/actions/admin-users";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 type NewRole = "SUPERADMIN" | "ADMIN" | "VIEWER" | "GUEST";
 
@@ -102,7 +103,7 @@ export function AdminCreateUserDialog({ canCreateSuperadmin }: { canCreateSupera
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters"
+                  placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
                 />
               </div>
               <div className="space-y-1.5">
@@ -124,7 +125,7 @@ export function AdminCreateUserDialog({ canCreateSuperadmin }: { canCreateSupera
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isPending}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isPending || !name.trim() || !email.trim() || password.length < 8}>
+              <Button type="submit" disabled={isPending || !name.trim() || !email.trim() || password.length < PASSWORD_MIN_LENGTH}>
                 {isPending ? <Loader2 className="size-4 animate-spin" /> : "Create account"}
               </Button>
             </DialogFooter>

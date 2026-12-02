@@ -35,6 +35,7 @@ import {
   setUserDisabled,
   signOutUserEverywhere,
 } from "@/actions/admin-users";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 interface AdminUserActionsProps {
   user: { id: string; name: string; disabledAt: string | null };
@@ -126,14 +127,14 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters"
+                  placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
                 />
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialog(null)} disabled={isPending}>Cancel</Button>
                 <Button
                   onClick={() => run(() => resetUserPassword({ userId: user.id, password }), "Password reset")}
-                  disabled={isPending || password.length < 8}
+                  disabled={isPending || password.length < PASSWORD_MIN_LENGTH}
                 >
                   {isPending ? <Loader2 className="size-4 animate-spin" /> : "Reset password"}
                 </Button>

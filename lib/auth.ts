@@ -1,11 +1,66 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { createHash } from "node:crypto";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { twoFactor, username } from "better-auth/plugins";
 import { db } from "./db";
 import { env, appOrigins, googleDriveEnabled } from "./env";
 import { DRIVE_SCOPE } from "./google-drive-scope";
 import { redis, redisKey, NS } from "./redis";
+import { CLIENT_IP_HEADER, clientIpFrom } from "./client-ip";
+import { isThrottled, recordFailure } from "./rate-limit";
+import { recordAudit } from "./audit";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
+
+type AuthHookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+const SIGN_IN_PATHS = new Set(["/sign-in/username", "/sign-in/email"]);
+const TWO_FACTOR_VERIFY_PATHS = new Set([
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/verify-otp",
+]);
+
+/** Successful account changes worth an audit entry. */
+const AUDITED_PATHS: Record<string, string> = {
+  "/sign-up/email": "auth.sign_up",
+  "/change-password": "auth.password_change",
+  "/two-factor/enable": "auth.2fa_enable",
+  "/two-factor/disable": "auth.2fa_disable",
+  "/revoke-sessions": "auth.revoke_sessions",
+  "/revoke-other-sessions": "auth.revoke_sessions",
+};
+
+/**
+ * Failed-attempt throttle keyed by the account being attacked (not the
+ * client address, which Better-Auth's own per-IP limiter already covers):
+ *   sign-in → the username/email, 10 failures per 15 minutes;
+ *   2FA     → the pending two-factor cookie, 5 failures per 5 minutes.
+ */
+function credentialThrottle(ctx: AuthHookContext) {
+  if (SIGN_IN_PATHS.has(ctx.path)) {
+    const body = (ctx.body ?? {}) as { username?: unknown; email?: unknown };
+    const id = body.username ?? body.email;
+    if (typeof id !== "string" || !id.trim()) return null;
+    return { key: `signin:${id.trim().toLowerCase().slice(0, 254)}`, max: 10, window: 15 * 60 };
+  }
+  if (TWO_FACTOR_VERIFY_PATHS.has(ctx.path)) {
+    const pending = ctx.getCookie(ctx.context.createAuthCookie("two_factor").name);
+    const subject = pending
+      ? createHash("sha256").update(pending).digest("base64url")
+      : clientIpFrom(ctx.headers ?? new Headers());
+    return { key: `2fa:${subject}`, max: 5, window: 5 * 60 };
+  }
+  return null;
+}
+
+function auditAction(path: string, failed: boolean, signedIn: boolean): string | null {
+  if (SIGN_IN_PATHS.has(path)) {
+    return failed ? "auth.sign_in_failed" : signedIn ? "auth.sign_in" : "auth.sign_in_2fa_pending";
+  }
+  if (TWO_FACTOR_VERIFY_PATHS.has(path)) return failed ? "auth.2fa_failed" : "auth.2fa_verified";
+  return failed ? null : (AUDITED_PATHS[path] ?? null);
+}
 
 export const auth = betterAuth({
   database: prismaAdapter(db, {
@@ -16,7 +71,9 @@ export const auth = betterAuth({
     // Admins can turn off self-registration (accounts then come from the
     // Users console, plan/phase-22).
     disableSignUp: !env.ALLOW_SIGNUP,
-    minPasswordLength: 8,
+    minPasswordLength: PASSWORD_MIN_LENGTH,
+    maxPasswordLength: PASSWORD_MAX_LENGTH,
+    revokeSessionsOnPasswordReset: true,
   },
   appName: "Anticloud",
   // Optional Google Drive integration (plan/phase-24). Google is a LINKED
@@ -57,6 +114,34 @@ export const auth = betterAuth({
           message: "Sign in with your username and password.",
         });
       }
+      const throttle = credentialThrottle(ctx);
+      if (throttle && (await isThrottled(throttle.key, throttle.max, throttle.window))) {
+        throw new APIError("TOO_MANY_REQUESTS", {
+          message: "Too many failed attempts. Try again in a few minutes.",
+        });
+      }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      const failed = isAPIError(ctx.context.returned);
+      const throttle = credentialThrottle(ctx);
+      if (throttle && failed) await recordFailure(throttle.key, throttle.window);
+
+      const newSession = ctx.context.newSession;
+      const action = auditAction(ctx.path, failed, !!newSession);
+      if (!action) return;
+      const actorId = newSession?.user.id ?? ctx.context.session?.user.id ?? null;
+      const body = (ctx.body ?? {}) as { username?: unknown; email?: unknown };
+      await recordAudit({
+        actorId,
+        action,
+        targetType: "user",
+        targetId: actorId,
+        ip: clientIpFrom(ctx.headers ?? new Headers()),
+        metadata:
+          failed && SIGN_IN_PATHS.has(ctx.path)
+            ? { identifier: String(body.username ?? body.email ?? "").slice(0, 254) }
+            : {},
+      }).catch((err) => console.error("[auth] Failed to record audit entry:", err));
     }),
   },
   plugins: [
@@ -85,6 +170,10 @@ export const auth = betterAuth({
     storage: "secondary-storage",
     customRules: {
       "/sign-in/email": {
+        window: 60,
+        max: 5,
+      },
+      "/sign-in/username": {
         window: 60,
         max: 5,
       },
@@ -151,10 +240,12 @@ export const auth = betterAuth({
   advanced: {
     // The tunnel terminates TLS and forwards x-forwarded-host/-proto.
     trustedProxyHeaders: true,
-    // One cookie name for both plain-HTTP (intranet) and HTTPS (tunnel)
-    // origins: `__Secure-` cookies are rejected by browsers over HTTP.
-    // ponytail: no Secure flag on the tunnel; per-origin cookie config if a
-    // deployment ever goes HTTPS-only.
-    useSecureCookies: false,
+    // Per-IP limits use the trusted address resolved in proxy.ts, not the
+    // spoofable left-most X-Forwarded-For entry.
+    ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+    // Secure (`__Secure-`) cookies whenever every origin is HTTPS. A mixed
+    // deployment (plain-HTTP intranet + HTTPS tunnel) needs one cookie name
+    // both can read, and browsers reject Secure cookies over HTTP.
+    useSecureCookies: appOrigins.every((o) => o.startsWith("https://")),
   },
 });

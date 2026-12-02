@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { AppError } from "@/lib/result";
 import { recordAudit } from "@/lib/audit";
 import { invalidatePermCache } from "@/lib/permissions";
@@ -17,7 +18,7 @@ import { hashPassword, refreshUserSessions, revokeAllUserSessions } from "@/lib/
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>["user"];
 
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = PASSWORD_MIN_LENGTH;
 
 async function requireAdmin() {
   const session = await getCurrentUser();
@@ -56,7 +57,7 @@ const createSchema = z.object({
     .refine((v) => v === undefined || /^[a-z0-9_.]{3,30}$/.test(v), {
       message: "Username: 3–30 letters, numbers, dots or underscores",
     }),
-  password: z.string().min(MIN_PASSWORD, `Password must be at least ${MIN_PASSWORD} characters`).max(128),
+  password: z.string().min(MIN_PASSWORD, `Password must be at least ${MIN_PASSWORD} characters`).max(PASSWORD_MAX_LENGTH),
   role: z.enum(["SUPERADMIN", "ADMIN", "VIEWER", "GUEST"]).default("VIEWER"),
 });
 
@@ -175,7 +176,7 @@ export async function signOutUserEverywhere(payload: unknown) {
 
 const resetSchema = z.object({
   userId: z.string().min(1),
-  password: z.string().min(MIN_PASSWORD, `Password must be at least ${MIN_PASSWORD} characters`).max(128),
+  password: z.string().min(MIN_PASSWORD, `Password must be at least ${MIN_PASSWORD} characters`).max(PASSWORD_MAX_LENGTH),
 });
 
 /** Set a new password for a user (and sign them out everywhere). */

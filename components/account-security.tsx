@@ -37,8 +37,9 @@ import {
 } from "@/components/responsive-dialog";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { formatRelativeDate } from "@/lib/format";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = PASSWORD_MIN_LENGTH;
 
 interface SessionRow {
   id: string;

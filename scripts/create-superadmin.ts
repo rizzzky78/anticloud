@@ -37,6 +37,7 @@ import { z } from "zod";
 import { Role } from "@prisma/client";
 import { auth } from "../lib/auth";
 import { db } from "../lib/db";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../lib/password-policy";
 
 // ── Arg parsing ──────────────────────────────────────────────────────────────
 
@@ -70,7 +71,7 @@ if (flags.help || flags.h) {
       "Usage: bun run scripts/create-superadmin.ts [flags]",
       "",
       "  --email <email>        account email",
-      "  --password <password>  account password (min 8 chars)",
+      "  --password <password>  account password (min 12 chars)",
       "  --name <name>          display name",
       "  --username <username>  username (a-z0-9_. , 3-30 chars; derived from email if omitted)",
       "  --role <role>          SUPERADMIN | ADMIN | VIEWER | GUEST  (default SUPERADMIN)",
@@ -151,7 +152,7 @@ async function resolveField(
 
 const credentialsSchema = z.object({
   email: z.email({ message: "must be a valid email address" }),
-  password: z.string().min(8, "must be at least 8 characters"),
+  password: z.string().min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`).max(PASSWORD_MAX_LENGTH),
   name: z.string().min(1, "is required"),
   username: z
     .string()
@@ -208,7 +209,7 @@ async function main() {
   const password = await resolveField(
     flags.password,
     process.env.SUPERADMIN_PASSWORD,
-    "Password (min 8): ",
+    "Password (min 12): ",
     { secret: true },
   );
   const name = await resolveField(flags.name, process.env.SUPERADMIN_NAME, "Display name: ");
