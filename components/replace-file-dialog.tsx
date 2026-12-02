@@ -129,11 +129,11 @@ export function ReplaceFileDialog({
             </div>
           ) : (
             <div className="rounded-lg border p-4 bg-muted/30">
-              <div className="flex justify-between items-center text-sm mb-2">
-                <span className="font-medium truncate max-w-[250px]" title={file.name}>
+              <div className="mb-2 flex min-w-0 items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 truncate font-medium" title={file.name}>
                   {file.name}
                 </span>
-                <span className="text-xs text-muted-foreground shrink-0 ml-2">
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {(file.size / 1024 / 1024).toFixed(2)} MB
                 </span>
               </div>

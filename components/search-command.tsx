@@ -104,7 +104,7 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
                     <span className="text-xs font-semibold truncate leading-none mb-0.5">
                       {file.displayName}
                     </span>
-                    <span className="text-[10px] text-muted-foreground truncate">
+                    <span className="truncate text-xs text-muted-foreground">
                       {file.folderPath} • {formatBytes(file.size)}
                     </span>
                   </div>

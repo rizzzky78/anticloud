@@ -167,7 +167,7 @@ export function FileMentions({
                             <span className="text-xs font-medium truncate">
                               {user.name}
                             </span>
-                            <span className="text-[0.65rem] text-muted-foreground truncate">
+                            <span className="text-xs text-muted-foreground truncate">
                               {user.username ? `@${user.username}` : user.email}
                             </span>
                           </div>
@@ -210,7 +210,7 @@ export function FileMentions({
               <span className="text-xs font-medium truncate leading-none">
                 {user.name}
               </span>
-              <span className="text-[0.65rem] text-muted-foreground truncate mt-0.5">
+              <span className="text-xs text-muted-foreground truncate mt-0.5">
                 {user.username ? `@${user.username}` : user.email}
               </span>
             </div>
@@ -235,7 +235,7 @@ export function FileMentions({
         )}
 
         {isMentionRestricted && (
-          <p className="text-[0.7rem] text-zinc-600 dark:text-zinc-400 leading-normal bg-zinc-50 dark:bg-zinc-900/40 p-2 rounded border border-zinc-200 dark:border-zinc-800/80 mt-1">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-normal bg-zinc-50 dark:bg-zinc-900/40 p-2 rounded border border-zinc-200 dark:border-zinc-800/80 mt-1">
             ℹ️ Access to this file is gated: only users mentioned here or who
             have explicit permission grants can view it.
           </p>

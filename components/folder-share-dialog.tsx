@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { Loader2, Trash2, User, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -146,7 +145,7 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
           <div className="space-y-2">
             {target ? (
               <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-                <span className="flex items-center gap-2 text-sm font-medium">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                   {target.type === "group" ? <UsersRound className="size-4" /> : <User className="size-4" />}
                   {target.name}
                 </span>
@@ -246,20 +245,20 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
             ) : shares.length === 0 ? (
               <p className="text-xs text-muted-foreground">This folder is not shared yet.</p>
             ) : (
-              <ul className="divide-y rounded-lg border max-h-64 overflow-y-auto">
+              <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
                 {shares.map((s) => (
-                  <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
                         {s.kind === "group" ? <UsersRound className="size-3.5" /> : <User className="size-3.5" />}
                         <span className="truncate">{s.name}</span>
                       </p>
-                      <p className="text-[10px] text-muted-foreground truncate">
+                      <p className="truncate text-xs text-muted-foreground">
                         {s.detail}
                         {s.expiresAt ? ` · until ${new Date(s.expiresAt).toLocaleDateString()}` : ""}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
                       <Select
                         value={s.role}
                         onValueChange={(v: ShareRole) =>
@@ -281,10 +280,11 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
                         onClick={() => revoke(s)}
                         disabled={isPending}
                         title={`Stop sharing with ${s.name}`}
+                        aria-label={`Stop sharing with ${s.name}`}
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -295,9 +295,9 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
             )}
           </div>
           <div className="flex justify-start">
-            <Badge variant="outline" className="text-[10px] font-normal">
+            <p className="text-xs text-muted-foreground">
               Editors can add files; Managers can also rename, move, delete and share.
-            </Badge>
+            </p>
           </div>
         </div>
       </DialogContent>
