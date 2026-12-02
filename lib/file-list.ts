@@ -329,18 +329,42 @@ export interface DeletedFileEntry {
   deletedAt: string;
 }
 
+export interface DeletedFilePage {
+  files: DeletedFileEntry[];
+  /** Pass back as `cursor` for older entries; null on the last page. */
+  nextCursor: string | null;
+}
+
+const TRASH_PAGE_SIZE = 100;
+
+function decodeTrashCursor(raw: string | null | undefined): { d: Date; id: string } | null {
+  if (!raw || raw.length > 512) return null;
+  try {
+    const c = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as { d?: unknown; id?: unknown };
+    if (typeof c.d !== "string" || typeof c.id !== "string") return null;
+    const d = new Date(c.d);
+    return Number.isNaN(d.getTime()) ? null : { d, id: c.id };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * List the soft-deleted files the given user may restore — files they own or
- * hold an ADMIN/SUPERADMIN grant on — still inside the 30-day grace window.
+ * hold an ADMIN/SUPERADMIN grant on — still inside the 30-day grace window,
+ * most recently deleted first, keyset-paginated on (deletedAt, id).
  * This is the user-facing recycle bin (distinct from the SUPERADMIN admin bin,
  * which lists every deleted file).
  */
 export async function listDeletedFilesForUser(
   user: { id: string; role: string },
-): Promise<DeletedFileEntry[]> {
+  options: { cursor?: string | null; pageSize?: number } = {},
+): Promise<DeletedFilePage> {
+  const pageSize = options.pageSize ?? TRASH_PAGE_SIZE;
   const graceCutoff = new Date(Date.now() - GRACE_WINDOW_MS);
+  const cursor = decodeTrashCursor(options.cursor);
 
-  const files = await db.file.findMany({
+  const rows = await db.file.findMany({
     where: {
       deletedAt: { not: null, gt: graceCutoff },
       OR: [
@@ -354,18 +378,49 @@ export async function listDeletedFilesForUser(
           },
         },
       ],
+      ...(cursor
+        ? {
+            AND: [
+              {
+                OR: [
+                  { deletedAt: { lt: cursor.d } },
+                  { deletedAt: cursor.d, id: { lt: cursor.id } },
+                ],
+              },
+            ],
+          }
+        : {}),
     },
-    orderBy: { deletedAt: "desc" },
+    orderBy: [{ deletedAt: "desc" }, { id: "desc" }],
+    take: pageSize + 1,
+    select: {
+      id: true,
+      displayName: true,
+      mimeType: true,
+      size: true,
+      folderPath: true,
+      deletedAt: true,
+    },
   });
 
-  return files.map((f) => ({
-    id: f.id,
-    displayName: f.displayName,
-    mimeType: f.mimeType,
-    size: f.size.toString(),
-    folderPath: f.folderPath,
-    deletedAt: f.deletedAt!.toISOString(),
-  }));
+  const page = rows.slice(0, pageSize);
+  const last = page[page.length - 1];
+  const nextCursor =
+    rows.length > pageSize && last?.deletedAt
+      ? Buffer.from(JSON.stringify({ d: last.deletedAt.toISOString(), id: last.id })).toString("base64url")
+      : null;
+
+  return {
+    files: page.map((f) => ({
+      id: f.id,
+      displayName: f.displayName,
+      mimeType: f.mimeType,
+      size: f.size.toString(),
+      folderPath: f.folderPath,
+      deletedAt: f.deletedAt!.toISOString(),
+    })),
+    nextCursor,
+  };
 }
 
 export function getImmediateSubfolders(currentPath: string, allPaths: string[]): string[] {
@@ -454,15 +509,6 @@ async function listVisibleFolderRows(user: { id: string; role: string }): Promis
   `;
   return rows.map((r) => r.path);
 }
-
-export async function listSubfolders(
-  user: { id: string; role: string } | null,
-  currentPath: string,
-): Promise<string[]> {
-  const allPaths = await listUserFolderPaths(user);
-  return getImmediateSubfolders(currentPath, allPaths);
-}
-
 
 /** Starred files the user can still read, most recently starred first. */
 export async function listStarredFiles(user: { id: string; role: string }): Promise<FileBucket[]> {
