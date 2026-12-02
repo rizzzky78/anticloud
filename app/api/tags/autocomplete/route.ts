@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       limit: request.nextUrl.searchParams.get("limit") ?? undefined,
     });
 
-    return Response.json({ suggestions: await suggestTags(q, limit) });
+    return Response.json({ suggestions: await suggestTags({ id: session.user.id, role: session.user.role as string }, q, limit) });
   } catch (err) {
     return Response.json(toApiError(err), { status: statusFor(err) });
   }
