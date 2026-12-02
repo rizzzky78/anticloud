@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -87,6 +88,7 @@ export function FileRow({
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
 
   const FileIconComponent = getFileIcon(file.mimeType);
   const isMutateDisabled = file.isReadOnly && userRole !== "SUPERADMIN";
@@ -197,23 +199,26 @@ export function FileRow({
     </>
   );
 
+  const detailHref = `/files/${file.id}`;
+  const openDetail = () => router.push(detailHref);
+
   const gridCard = (
     <div
-      onClick={() => (window.location.href = `/files/${file.id}`)}
       className={cn(
-        "group relative flex flex-col rounded-xl border bg-card hover:bg-muted/40 transition-all cursor-pointer overflow-hidden shadow-xs",
+        "group relative flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-colors hover:bg-muted/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/50",
         isSelected
-          ? "border-zinc-800 dark:border-zinc-200 bg-muted/20"
+          ? "border-zinc-800 bg-muted/20 dark:border-zinc-200"
           : "border-zinc-200/60 dark:border-zinc-800/80",
       )}
     >
       {onSelectChange && (
         <div
           className={cn(
-            "absolute top-3 left-3 z-10 transition-opacity",
-            isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+            "absolute top-1 left-1 z-10 flex size-10 items-center justify-center transition-opacity",
+            isSelected
+              ? "opacity-100"
+              : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
           )}
-          onClick={(e) => e.stopPropagation()}
         >
           <Checkbox
             checked={isSelected}
@@ -231,74 +236,93 @@ export function FileRow({
         variant="grid"
       />
 
-      <div className="flex items-center justify-between p-3 gap-2 bg-card">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <FileIconComponent className="size-4 text-zinc-500 shrink-0" />
-          <div className="flex flex-col min-w-0">
-            <span
-              className="text-sm font-medium truncate"
+      <div className="flex items-center justify-between gap-1 bg-card py-2 pr-1 pl-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <FileIconComponent className="size-4 shrink-0 text-zinc-500" />
+          <div className="flex min-w-0 flex-col">
+            {/* Stretched link: the whole card opens the file, and it stays a
+                real, focusable anchor for keyboard and screen-reader users. */}
+            <Link
+              href={detailHref}
+              className="truncate text-sm font-medium outline-none after:absolute after:inset-0"
               title={file.displayName}
             >
               {file.displayName}
-            </span>
-            <span className="text-[10px] text-muted-foreground truncate">
+            </Link>
+            <span className="truncate text-xs text-muted-foreground">
               {formatBytes(file.size)}
             </span>
           </div>
         </div>
 
-        <div onClick={(e) => e.stopPropagation()}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 rounded-full hover:bg-muted"
-              >
-                <MoreHorizontal className="size-4 text-muted-foreground" />
-                <span className="sr-only">Open menu</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {dropdownMenuItems}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative z-10 size-10 shrink-0 rounded-full hover:bg-muted md:size-8"
+            >
+              <MoreHorizontal className="size-4 text-muted-foreground" />
+              <span className="sr-only">Actions for {file.displayName}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            {dropdownMenuItems}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
 
   const tableRow = (
-    <TableRow className="group hover:bg-muted/50 cursor-pointer transition-colors">
+    <TableRow
+      className="group cursor-pointer transition-colors hover:bg-muted/50"
+      data-state={isSelected ? "selected" : undefined}
+      onClick={openDetail}
+    >
       {onSelectChange && (
         <TableCell
-          className="w-[40px] p-4 py-3"
-          onClick={(e) => e.stopPropagation()}
+          className="w-11 py-0 pr-0 pl-1 sm:w-12 sm:pl-2"
+          onClick={(e) => {
+            // The whole cell is the hit area, not just the 16px box.
+            e.stopPropagation();
+            if (e.target === e.currentTarget) onSelectChange(!isSelected);
+          }}
         >
-          <Checkbox
-            checked={isSelected}
-            onCheckedChange={(checked) => onSelectChange(!!checked)}
-            aria-label={`Select ${file.displayName}`}
-          />
+          <div
+            className="flex size-10 items-center justify-center"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) onSelectChange(!isSelected);
+            }}
+          >
+            <Checkbox
+              checked={isSelected}
+              onCheckedChange={(checked) => onSelectChange(!!checked)}
+              aria-label={`Select ${file.displayName}`}
+            />
+          </div>
         </TableCell>
       )}
-      <TableCell
-        className="font-medium p-4 py-3"
-        onClick={() => (window.location.href = `/files/${file.id}`)}
-      >
-        <div className="flex items-center gap-3">
+      <TableCell className="py-2 pr-2 pl-2 font-medium sm:pl-3">
+        <div className="flex min-w-0 items-center gap-3">
           <FileThumbnail
             fileId={file.id}
             mimeType={file.mimeType}
             displayName={file.displayName}
             variant="list"
           />
-          <div className="flex flex-col min-w-0">
-            <span className="truncate text-sm font-medium hover:underline">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Link
+              href={detailHref}
+              onClick={(e) => e.stopPropagation()}
+              className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              title={file.displayName}
+            >
               {file.displayName}
-            </span>
-            <span className="text-xs text-muted-foreground sm:hidden">
-              {formatBytes(file.size)} • <RelativeDate iso={file.createdAt} />
+            </Link>
+            <span className="truncate text-xs font-normal text-muted-foreground sm:hidden">
+              {formatBytes(file.size)} · <RelativeDate iso={file.createdAt} />
+              {file.visibility === "PUBLIC" && " · Public"}
             </span>
           </div>
           {file.starred !== undefined && (
@@ -306,45 +330,45 @@ export function FileRow({
               fileId={file.id}
               initialStarred={file.starred}
               className={cn(
-                "ml-auto shrink-0",
-                !file.starred && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                "size-10 shrink-0 md:size-8",
+                !file.starred &&
+                  "hidden opacity-0 group-hover:opacity-100 focus-visible:opacity-100 sm:inline-flex",
               )}
             />
           )}
         </div>
       </TableCell>
-      <TableCell
-        className="hidden sm:table-cell py-3"
-        onClick={() => (window.location.href = `/files/${file.id}`)}
-      >
+      <TableCell className="hidden py-2 text-muted-foreground tabular-nums sm:table-cell">
         {formatBytes(file.size)}
       </TableCell>
-      <TableCell
-        className="hidden md:table-cell py-3"
-        onClick={() => (window.location.href = `/files/${file.id}`)}
-      >
+      <TableCell className="hidden py-2 md:table-cell">
         <div className="flex flex-wrap gap-1.5">
           {file.visibility === "PUBLIC" ? (
             <Badge
               variant="secondary"
-              className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
+              className="border-none bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300"
             >
-              <Globe className="size-3 mr-1" /> Public
+              <Globe className="mr-1 size-3" /> Public
             </Badge>
           ) : (
             <Badge variant="outline" className="text-muted-foreground">
-              <Lock className="size-3 mr-1" /> Private
+              <Lock className="mr-1 size-3" /> Private
             </Badge>
           )}
           {file.hasPassword && (
-            <Badge variant="outline" className="text-muted-foreground" title="Password protected">
+            <Badge
+              variant="outline"
+              className="text-muted-foreground"
+              title="Password protected"
+            >
               <KeyRound className="size-3" />
+              <span className="sr-only">Password protected</span>
             </Badge>
           )}
           {file.isReadOnly && (
             <Badge
               variant="outline"
-              className="border-zinc-300 text-zinc-700 bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
+              className="border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900/50 dark:text-zinc-300"
             >
               Read-only
             </Badge>
@@ -352,25 +376,29 @@ export function FileRow({
           {file.isMentionRestricted && (
             <Badge
               variant="secondary"
-              className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
+              className="border-none bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300"
             >
               Gated
             </Badge>
           )}
         </div>
       </TableCell>
-      <TableCell
-        className="hidden lg:table-cell py-3"
-        onClick={() => (window.location.href = `/files/${file.id}`)}
-      >
+      <TableCell className="hidden py-2 text-muted-foreground lg:table-cell">
         <RelativeDate iso={file.createdAt} />
       </TableCell>
-      <TableCell className="text-right py-3 p-4">
+      <TableCell
+        className="w-12 py-0 pr-1 pl-0 text-right sm:w-14 sm:pr-2"
+        onClick={(e) => e.stopPropagation()}
+      >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-8">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-10 rounded-full md:size-8"
+            >
               <MoreHorizontal className="size-4" />
-              <span className="sr-only">Open menu</span>
+              <span className="sr-only">Actions for {file.displayName}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
@@ -429,8 +457,8 @@ export function FileRow({
               setIsVisibilityOpen(true);
             }}
             onOpenConfig={() => {
-              // Redirect to detail page to configure lifecycle
-              window.location.href = `/files/${file.id}`;
+              // Lifecycle settings live on the detail page.
+              router.push(detailHref);
             }}
             onSuccess={onSuccess}
           />

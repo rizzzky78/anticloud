@@ -16,6 +16,7 @@ import {
   List,
   LayoutGrid,
   Trash2,
+  Loader2,
 } from "lucide-react";
 import { FileBucket, FileListEntry } from "@/lib/file-list";
 import { FileRow } from "@/components/file-row";
@@ -236,7 +237,7 @@ export function FileList({
 
   if (!hasContent) {
     return (
-      <div className="flex flex-col items-center justify-center flex-1 py-12">
+      <div className="flex flex-1 flex-col items-center justify-center py-8 sm:py-12">
         <EmptyState
           icon={<FolderIcon className="size-10 text-muted-foreground" />}
           title={
@@ -262,24 +263,30 @@ export function FileList({
   }
 
   return (
-    <div className="flex flex-col gap-6 w-full">
+    <div
+      className={`flex w-full min-w-0 flex-col gap-5 sm:gap-6 ${selectedIds.size > 0 ? "pb-20" : ""}`}
+    >
       {/* Google Drive style view toggle toolbar */}
-      <div className="flex items-center justify-between pb-3">
-        <div className="text-sm font-medium text-muted-foreground">
-          <span>
-            {title ??
-              (currentFolderPath === "/"
-                ? "My Drive"
-                : getFolderName(currentFolderPath))}
-          </span>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 truncate text-sm font-medium text-muted-foreground">
+          {title ??
+            (currentFolderPath === "/"
+              ? "My Drive"
+              : getFolderName(currentFolderPath))}
         </div>
-        <div className="flex items-center gap-2 py-2 px-2 bg-muted rounded-full">
+        <div
+          role="group"
+          aria-label="View mode"
+          className="flex shrink-0 items-center gap-1 rounded-full bg-muted p-1"
+        >
           <Button
             variant={viewMode === "list" ? "default" : "ghost"}
             size="icon-sm"
             onClick={() => setViewMode("list")}
-            className="size-8 rounded-full cursor-pointer hover:bg-muted"
+            className="size-9 cursor-pointer rounded-full md:size-8"
             title="List view"
+            aria-label="List view"
+            aria-pressed={viewMode === "list"}
           >
             <List className="size-4" />
           </Button>
@@ -287,8 +294,10 @@ export function FileList({
             variant={viewMode === "grid" ? "default" : "ghost"}
             size="icon-sm"
             onClick={() => setViewMode("grid")}
-            className="size-8 rounded-full cursor-pointer hover:bg-muted"
+            className="size-9 cursor-pointer rounded-full md:size-8"
             title="Grid view"
+            aria-label="Grid view"
+            aria-pressed={viewMode === "grid"}
           >
             <LayoutGrid className="size-4" />
           </Button>
@@ -301,16 +310,16 @@ export function FileList({
           <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             Folders
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-2 sm:gap-3">
             {subfolders.map((path) => {
               const folderName = getFolderName(path);
               return (
                 <Link
                   key={path}
                   href={`/files?folderPath=${encodeURIComponent(path)}`}
-                  className="flex items-center gap-3 p-3 rounded-xl border bg-card hover:bg-muted/40 active:bg-muted/60 transition-colors shadow-sm"
+                  className="flex min-h-12 min-w-0 items-center gap-3 rounded-xl border bg-card p-2.5 shadow-xs transition-colors outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 active:bg-muted/60 sm:p-3"
                 >
-                  <div className="p-2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200/50 dark:border-zinc-700/50">
+                  <div className="shrink-0 rounded border border-zinc-200/50 bg-zinc-100 p-2 text-zinc-600 dark:border-zinc-700/50 dark:bg-zinc-800 dark:text-zinc-400">
                     <FolderIcon className="size-4 shrink-0" />
                   </div>
                   <span
@@ -335,11 +344,12 @@ export function FileList({
               {bucket.label}
             </h2>
             {viewMode === "list" ? (
-              <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
-                <Table>
+              <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[40px] p-4 py-3">
+                      <TableHead className="w-11 py-0 pr-0 pl-1 sm:w-12 sm:pl-2">
+                        <div className="flex size-10 items-center justify-center">
                         <Checkbox
                           checked={
                             bucket.files.length > 0 &&
@@ -352,18 +362,21 @@ export function FileList({
                           }
                           aria-label="Select all files in this section"
                         />
+                        </div>
                       </TableHead>
-                      <TableHead className="w-[45%] p-4 py-3">Name</TableHead>
-                      <TableHead className="hidden sm:table-cell py-3">
+                      <TableHead className="py-3 pr-2 pl-2 sm:pl-3">Name</TableHead>
+                      <TableHead className="hidden w-24 py-3 sm:table-cell">
                         Size
                       </TableHead>
-                      <TableHead className="hidden md:table-cell py-3">
+                      <TableHead className="hidden w-48 py-3 md:table-cell">
                         Access
                       </TableHead>
-                      <TableHead className="hidden lg:table-cell py-3">
+                      <TableHead className="hidden w-32 py-3 lg:table-cell">
                         Created
                       </TableHead>
-                      <TableHead className="w-[10%] py-3 text-right p-4"></TableHead>
+                      <TableHead className="w-12 sm:w-14">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -386,7 +399,7 @@ export function FileList({
                 </Table>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] sm:gap-4">
                 {bucket.files.map((file: FileListEntry) => (
                   <FileRow
                     key={file.id}
@@ -417,50 +430,63 @@ export function FileList({
 
       {/* Floating Selection Toolbar */}
       {selectedIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-4 bg-background/85 dark:bg-card/85 backdrop-blur-md px-6 py-3.5 rounded-full border shadow-xl animate-in fade-in-0 slide-in-from-bottom-4 duration-300">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-foreground">
-              {selectedIds.size} {selectedIds.size === 1 ? "file" : "files"}{" "}
-              selected
-            </span>
-          </div>
-          <div className="h-4 w-px bg-border" />
-          <div className="flex items-center gap-2">
+        <div
+          role="toolbar"
+          aria-label="Selection actions"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-2 rounded-full border bg-background/90 py-1.5 pr-1.5 pl-4 shadow-lg backdrop-blur-md animate-in fade-in-0 slide-in-from-bottom-4 duration-300 sm:bottom-6 sm:gap-3 sm:py-2 sm:pr-2 sm:pl-5 dark:bg-card/90"
+        >
+          <span
+            className="text-sm font-medium whitespace-nowrap text-foreground tabular-nums"
+            aria-live="polite"
+          >
+            {selectedIds.size}
+            <span className="hidden sm:inline">
+              {" "}
+              {selectedIds.size === 1 ? "file" : "files"}
+            </span>{" "}
+            selected
+          </span>
+          <div className="h-4 w-px shrink-0 bg-border" />
+          <div className="flex items-center gap-1 sm:gap-2">
             <Button
-              variant="outline"
-              size="xs"
+              variant="ghost"
+              size="sm"
               onClick={clearSelection}
               disabled={isDownloading || isDeleting}
-              className="text-xs h-8 px-3 rounded-full cursor-pointer hover:bg-muted"
+              className="h-10 cursor-pointer rounded-full px-3 text-xs sm:h-8"
             >
               Cancel
             </Button>
             {manageableSelectedIds.length > 0 && (
               <Button
                 variant="outline"
-                size="xs"
+                size="sm"
                 onClick={() => setIsDeleteOpen(true)}
                 disabled={isDownloading || isDeleting}
-                className="text-xs h-8 px-4 rounded-full cursor-pointer gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                aria-label="Move selected files to Recycle Bin"
+                className="h-10 cursor-pointer gap-1.5 rounded-full border-destructive/40 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive sm:h-8 sm:px-4"
               >
-                <Trash2 className="size-3.5" /> Delete
+                <Trash2 className="size-3.5" />
+                <span className="hidden sm:inline">Delete</span>
               </Button>
             )}
             <Button
               variant="default"
-              size="xs"
+              size="sm"
               onClick={handleBulkDownload}
               disabled={isDownloading || isDeleting}
-              className="text-xs h-8 px-4 rounded-full cursor-pointer shadow-md bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5"
+              aria-label="Download selected files"
+              className="h-10 cursor-pointer gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:px-4"
             >
               {isDownloading ? (
                 <>
-                  <span className="size-3 animate-spin border-2 border-current border-t-transparent rounded-full" />
-                  Processing...
+                  <Loader2 className="size-3.5 animate-spin" />
+                  <span className="hidden sm:inline">Preparing…</span>
                 </>
               ) : (
                 <>
-                  <Download className="size-3.5" /> Download
+                  <Download className="size-3.5" />
+                  <span className="hidden sm:inline">Download</span>
                 </>
               )}
             </Button>

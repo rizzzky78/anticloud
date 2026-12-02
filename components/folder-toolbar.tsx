@@ -157,7 +157,7 @@ export function FolderToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!isRoot && ownerName && !isOwner && (
-        <Badge variant="outline" className="gap-1 font-normal">
+        <Badge variant="outline" className="max-w-full gap-1 font-normal">
           <UserRound className="size-3" /> Owned by {ownerName}
         </Badge>
       )}
@@ -166,6 +166,7 @@ export function FolderToolbar({
         <Button
           variant="outline"
           size="sm"
+          className="max-md:h-10"
           onClick={() => {
             setName("");
             setDialog("create");
@@ -177,12 +178,25 @@ export function FolderToolbar({
 
       {!isRoot && canManage && (
         <>
-          <Button variant="outline" size="sm" onClick={() => setDialog("share")}>
-            <Share2 className="size-4 mr-1.5" /> Share folder
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-md:h-10"
+            aria-label="Share folder"
+            onClick={() => setDialog("share")}
+          >
+            <Share2 className="size-4 mr-1.5" /> Share
+            <span className="hidden sm:inline">&nbsp;folder</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8 border" title="Folder actions">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-10 border md:size-8"
+                title="Folder actions"
+                aria-label="Folder actions"
+              >
                 <MoreVertical className="size-4" />
               </Button>
             </DropdownMenuTrigger>

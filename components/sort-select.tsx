@@ -36,7 +36,7 @@ export function SortSelect({ sort, dir }: { sort: string; dir: string }) {
 
   return (
     <Select value={`${sort}:${dir}`} onValueChange={onChange}>
-      <SelectTrigger size="sm" className="w-40">
+      <SelectTrigger size="sm" className="w-40 max-md:data-[size=sm]:h-10" aria-label="Sort files">
         <ArrowDownUp className="size-3.5 text-muted-foreground" />
         <SelectValue />
       </SelectTrigger>

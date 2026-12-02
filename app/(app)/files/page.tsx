@@ -11,6 +11,7 @@ import {
 import { FileList } from "@/components/file-list";
 import { FolderToolbar } from "@/components/folder-toolbar";
 import { SortSelect } from "@/components/sort-select";
+import { PageHeader } from "@/components/page-header";
 import { getFolderAccess } from "@/lib/folders";
 import { normalizeFolderPath } from "@/lib/paths";
 import type { Role } from "@prisma/client";
@@ -19,7 +20,6 @@ import {
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
-  BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import {
@@ -90,50 +90,49 @@ export default async function FilesPage({ searchParams }: PageProps) {
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      {/* Page Header with Breadcrumbs */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <Breadcrumb>
-            <BreadcrumbList>
-              {breadcrumbs.map((bc, idx) => {
-                const isLast = idx === breadcrumbs.length - 1;
-                return (
+      <PageHeader
+        title={segments.length ? segments[segments.length - 1] : "Files"}
+        eyebrow={
+          segments.length > 0 && (
+            <Breadcrumb>
+              <BreadcrumbList className="text-xs sm:text-sm">
+                {breadcrumbs.slice(0, -1).map((bc, idx) => (
                   <Fragment key={bc.path}>
-                    <BreadcrumbItem>
-                      {isLast ? (
-                        <BreadcrumbPage>{bc.label}</BreadcrumbPage>
-                      ) : (
-                        <BreadcrumbLink asChild>
-                          <Link
-                            href={`/files?folderPath=${encodeURIComponent(bc.path)}`}
-                          >
-                            {bc.label}
-                          </Link>
-                        </BreadcrumbLink>
-                      )}
+                    {idx > 0 && <BreadcrumbSeparator />}
+                    <BreadcrumbItem className="min-w-0">
+                      <BreadcrumbLink asChild>
+                        <Link
+                          href={`/files?folderPath=${encodeURIComponent(bc.path)}`}
+                          className="block max-w-[10rem] truncate sm:max-w-[16rem]"
+                        >
+                          {bc.label}
+                        </Link>
+                      </BreadcrumbLink>
                     </BreadcrumbItem>
-                    {!isLast && <BreadcrumbSeparator />}
                   </Fragment>
-                );
-              })}
-            </BreadcrumbList>
-          </Breadcrumb>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-        <SortSelect sort={sort} dir={dir} />
-        <FolderToolbar
-          currentFolderPath={folderPath}
-          folderPaths={folderPaths}
-          canUpload={folderAccess.canUpload}
-          canManage={folderAccess.canManage}
-          ownerName={folderAccess.ownerName}
-          isOwner={folderAccess.ownerId === user.id}
-        />
-        </div>
-      </div>
+                ))}
+                <BreadcrumbSeparator />
+              </BreadcrumbList>
+            </Breadcrumb>
+          )
+        }
+        actions={
+          <>
+            <SortSelect sort={sort} dir={dir} />
+            <FolderToolbar
+              currentFolderPath={folderPath}
+              folderPaths={folderPaths}
+              canUpload={folderAccess.canUpload}
+              canManage={folderAccess.canManage}
+              ownerName={folderAccess.ownerName}
+              isOwner={folderAccess.ownerId === user.id}
+            />
+          </>
+        }
+      />
 
       {/* File List Grid & Tables */}
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         <FileList
           buckets={buckets}
           subfolders={subfolders}
@@ -146,7 +145,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
 
       {/* Pagination Footer */}
       {(currentPage > 1 || hasNextPage) && (
-        <div className="flex justify-center pt-4 border-t">
+        <div className="flex justify-center border-t pt-4">
           <Pagination>
             <PaginationContent>
               {currentPage > 1 && (
