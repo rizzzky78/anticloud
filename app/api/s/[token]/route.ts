@@ -9,6 +9,7 @@ import {
   recordShareAccess,
 } from "@/lib/share-links";
 import { recordAudit } from "@/lib/audit";
+import { findFolderLinkFile } from "@/lib/share-folders";
 import { toApiError, statusFor } from "@/lib/result";
 
 export const runtime = "nodejs";
@@ -16,7 +17,8 @@ export const runtime = "nodejs";
 /**
  * GET /api/s/[token]
  *
- * Serve the file behind a public FILE share link. No session required — the
+ * Serve the file behind a public FILE share link, or `?file=<id>` inside a
+ * FOLDER share link. No session required — the
  * token is the credential, checked against revocation, expiry, caps, the
  * browser's grant (gated links), view-only, and the file's live state.
  *
@@ -37,8 +39,15 @@ export async function GET(
     }
     if (!access.granted) return new Response(null, { status: 401 });
     const { link } = access;
-    if (link.kind !== "FILE" || !link.file) return new Response(null, { status: 404 });
-    const file = link.file;
+    // FILE links serve their file; FOLDER links serve `?file=<id>` from the subtree.
+    const fileParam = request.nextUrl.searchParams.get("file");
+    const file =
+      link.kind === "FILE"
+        ? link.file
+        : link.kind === "FOLDER" && link.folder && fileParam && fileParam.length <= 64
+          ? await findFolderLinkFile(link.folder.path, fileParam)
+          : null;
+    if (!file) return new Response(null, { status: 404 });
 
     const isPreview = request.nextUrl.searchParams.get("preview") === "1";
     if (isPreview) {
@@ -46,7 +55,9 @@ export async function GET(
     } else {
       if (!link.allowDownload) return new Response(null, { status: 403 });
       if (!(await consumeShareDownload(link))) return new Response(null, { status: 410 });
-      await recordShareAccess(link, "DOWNLOAD");
+      await recordShareAccess(link, "DOWNLOAD", {
+        detail: link.kind === "FOLDER" ? file.displayName : null,
+      });
       await recordAudit({
         actorId: null,
         action: "share_link.download",

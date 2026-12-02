@@ -11,6 +11,7 @@ import {
   type ShareLinkFailure,
 } from "@/lib/share-links";
 import { SharedFileView } from "./shared-file-view";
+import { SharedFolderView } from "./shared-folder-view";
 
 export const metadata: Metadata = {
   title: "Shared with you · Anticloud",
@@ -18,8 +19,11 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
+type SearchParams = Record<string, string | string[] | undefined>;
+
 interface PageProps {
   params: Promise<{ token: string }>;
+  searchParams: Promise<SearchParams>;
 }
 
 const UNAVAILABLE: Record<ShareLinkFailure, { title: string; body: string }> = {
@@ -54,8 +58,26 @@ function gateTitle(link: ResolvedShareLink): string {
   return link.folder?.name ?? "Shared folder";
 }
 
-function SharedContent({ token, link }: { token: string; link: ResolvedShareLink }) {
+function SharedContent({
+  token,
+  link,
+  query,
+}: {
+  token: string;
+  link: ResolvedShareLink;
+  query: SearchParams;
+}) {
   const sharedBy = link.createdBy?.name ?? null;
+  if (link.kind === "FOLDER" && link.folder) {
+    return (
+      <SharedFolderView
+        token={token}
+        link={link}
+        dir={typeof query.dir === "string" ? query.dir : undefined}
+        fileId={typeof query.file === "string" ? query.file : undefined}
+      />
+    );
+  }
   if (link.kind === "FILE" && link.file) {
     return (
       <SharedFileView
@@ -72,8 +94,8 @@ function SharedContent({ token, link }: { token: string; link: ResolvedShareLink
 }
 
 /** Public landing page for every kind of share link — no account required. */
-export default async function SharedLinkPage({ params }: PageProps) {
-  const { token } = await params;
+export default async function SharedLinkPage({ params, searchParams }: PageProps) {
+  const [{ token }, query] = await Promise.all([params, searchParams]);
   const access = await getShareAccess(token);
 
   let body: React.ReactNode;
@@ -104,7 +126,7 @@ export default async function SharedLinkPage({ params }: PageProps) {
     );
   } else {
     if (!isGated(access.link)) await recordShareAccess(access.link, "VIEW", { countView: true });
-    body = <SharedContent token={token} link={access.link} />;
+    body = <SharedContent token={token} link={access.link} query={query} />;
   }
 
   return (
