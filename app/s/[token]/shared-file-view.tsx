@@ -81,7 +81,7 @@ export function SharedFileView({
             {(kind === "pdf" || kind === "text") && (
               <iframe
                 src={kind === "pdf" && !allowDownload ? `${src}#toolbar=0` : src}
-                className="h-[70vh] w-full rounded-lg border bg-background"
+                className="h-[70dvh] min-h-80 w-full rounded-lg border bg-background"
                 title={file.displayName}
                 sandbox={kind === "text" ? "" : undefined}
               />
