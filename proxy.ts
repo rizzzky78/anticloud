@@ -1,6 +1,15 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { redis } from '@/lib/redis';
+import { env, appOrigins } from '@/lib/env';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { CLIENT_IP_HEADER } from '@/lib/client-ip';
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// Anonymous token routes: share links, permanent URLs and the public viewer.
+const TOKEN_RATE_MAX = 120;
+const TOKEN_RATE_WINDOW = 60;
 
 function getSessionCookie(request: NextRequest) {
   // Better-Auth uses the __Secure- prefix only when served over HTTPS.
@@ -9,7 +18,54 @@ function getSessionCookie(request: NextRequest) {
 }
 
 /**
- * Root proxy: optimistic auth redirect for pages and request counting.
+ * The client address as seen by the nearest proxy: the LAST X-Forwarded-For
+ * entry (Next.js fills the header from the socket when it is absent).
+ * ponytail: assumes at most one proxy hop (Cloudflare tunnel or none); a
+ * multi-hop setup would need a configurable hop count.
+ */
+function resolveClientIp(request: NextRequest): string {
+  const hops = (request.headers.get('x-forwarded-for') ?? '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter(Boolean);
+  return hops.at(-1) ?? 'unknown';
+}
+
+function isHttps(request: NextRequest): boolean {
+  const proto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  return (proto ?? request.nextUrl.protocol.replace(':', '')) === 'https';
+}
+
+function contentSecurityPolicy(nonce: string, https: boolean): string {
+  const dev = env.NODE_ENV === 'development';
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
+    // ponytail: inline styles stay allowed — Radix, sonner and recharts write
+    // style attributes during SSR. Script execution is what the nonce locks down.
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' blob: data:",
+    "media-src 'self' blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
+    "frame-src 'self'",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    // Only over HTTPS: the intranet origin is plain HTTP.
+    ...(https ? ['upgrade-insecure-requests'] : []),
+  ].join('; ');
+}
+
+function jsonError(code: string, message: string, status: number, headers?: HeadersInit) {
+  return Response.json({ code, message }, { status, headers });
+}
+
+/**
+ * Root proxy: security headers, CSRF origin check, token-route throttling,
+ * optimistic auth redirect for pages and request counting.
  *
  * Next.js 16 runs the proxy on the Node.js runtime, so the shared Redis client
  * is used directly (fire-and-forget) instead of a loopback HTTP call per
@@ -26,9 +82,36 @@ export async function proxy(request: NextRequest) {
   const isPublicPage =
     pathname.startsWith('/s/') || pathname === '/public' || pathname.startsWith('/public/');
   const isApi = pathname.startsWith('/api/');
+  const isTokenRoute =
+    pathname.startsWith('/s/') || pathname.startsWith('/api/s/') || pathname.startsWith('/api/files/p/');
 
   if (!isNextAsset && !isMetrics && !isApiAuth) {
     redis.incr("metrics:http_requests_total").catch(() => {});
+  }
+
+  // A single trusted client-IP header for rate limiting and audit (also read
+  // by Better-Auth). Any client-supplied value is overwritten here.
+  const clientIp = resolveClientIp(request);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(CLIENT_IP_HEADER, clientIp);
+
+  // CSRF: state-changing route handlers only accept same-app origins. Server
+  // actions are origin-checked by Next.js; /api/auth by Better-Auth.
+  if (isApi && !isApiAuth && MUTATING_METHODS.has(request.method)) {
+    const origin = request.headers.get('origin');
+    if (!origin || !appOrigins.includes(origin)) {
+      return jsonError('FORBIDDEN', 'Cross-origin request blocked', 403);
+    }
+  }
+
+  // Bearer-token routes are unauthenticated: throttle per client address.
+  // Fails open — a Redis outage must not take shared links down.
+  if (isTokenRoute) {
+    const limit = await checkRateLimit(`token-route:${clientIp}`, TOKEN_RATE_MAX, TOKEN_RATE_WINDOW)
+      .catch(() => null);
+    if (limit && !limit.allowed) {
+      return jsonError('RATE_LIMITED', 'Too many requests', 429, { 'Retry-After': String(limit.resetIn) });
+    }
   }
 
   if (!isApi && !isAuthPage && !isPublicPage && !isNextAsset && !getSessionCookie(request)) {
@@ -39,7 +122,20 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(target, request.url));
   }
 
-  return NextResponse.next();
+  if (isApi || isNextAsset) {
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
+  // Pages: fresh nonce per request. Next.js reads it from the request CSP
+  // header and stamps it on its own scripts (pages render dynamically).
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const csp = contentSecurityPolicy(nonce, isHttps(request));
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set('Content-Security-Policy', csp);
+  return response;
 }
 
 export const config = {
