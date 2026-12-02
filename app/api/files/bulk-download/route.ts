@@ -138,8 +138,10 @@ export async function POST(req: Request) {
           const stream = await getObjectStream(file.objectKey);
           archive.append(stream, { name: entryName(file.displayName) });
           manifest += `[INCLUDED] ${file.displayName}\n`;
-        } catch (err: any) {
-          manifest += `[EXCLUDED] ${file.displayName}: Storage error (${err.message})\n`;
+        } catch (err) {
+          // Storage internals stay in the server log, not in the user's archive.
+          console.error(`[bulk-download] Failed to read ${file.id}:`, err);
+          manifest += `[EXCLUDED] ${file.displayName}: Storage error\n`;
         }
       }
 

@@ -92,7 +92,8 @@ async function buildBulkArchive(jobId: string, fileIds: string[], userId: string
         manifest += `[INCLUDED] ${file.displayName}\n`;
         included++;
       } catch (err) {
-        manifest += `[EXCLUDED] ${file.displayName}: Storage error (${err instanceof Error ? err.message : "unknown"})\n`;
+        console.error(`[worker] Failed to read ${file.id} for archive:`, err);
+        manifest += `[EXCLUDED] ${file.displayName}: Storage error\n`;
       }
     }
     archive.append(manifest, { name: "manifest.txt" });

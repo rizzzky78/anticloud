@@ -6,7 +6,9 @@
  * upload execute script with the viewer's session (stored XSS). Rules:
  *   - Raster images, audio, video and PDF render inline.
  *   - Text-like types render inline but are always served as `text/plain`.
- *   - SVG renders inline only under a script-blocking CSP.
+ *   - SVG is always an attachment: it can carry script, so opening it
+ *     downloads it. `<img>` previews still render (they ignore
+ *     Content-Disposition and never run SVG script).
  *   - Everything else is forced to download (`attachment`).
  *   - `nosniff` everywhere, plus a sandbox CSP for non-PDF responses.
  */
@@ -86,7 +88,7 @@ export function safeContentHeaders(
 
   if (t === "image/svg+xml") {
     headers["Content-Type"] = t;
-    headers["Content-Disposition"] = contentDisposition("inline", filename);
+    headers["Content-Disposition"] = contentDisposition("attachment", filename);
     headers["Content-Security-Policy"] =
       "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
     return headers;
