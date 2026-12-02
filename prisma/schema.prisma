@@ -284,9 +284,14 @@ model File {
   stars         FileStar[]
   driveLink     DriveLink?
 
-  @@index([ownerId])
+  // Owner usage/quota sums and "my files" filters split on deletedAt.
+  @@index([ownerId, deletedAt])
+  // Folder listings: `folderPath = ?` ordered by newest first.
+  @@index([folderPath, createdAt])
   @@index([createdAt])
   @@index([deletedAt])
+  // TTL expiry pass: `expiresAt <= now`.
+  @@index([expiresAt])
   @@index([visibility])
   @@index([derivedFromId])
   @@index([searchVector], type: Gin)
@@ -319,8 +324,8 @@ model FileVersion {
   // When this content was superseded (moved into history).
   createdAt DateTime @default(now())
 
+  // Also serves `fileId` lookups (leading column).
   @@unique([fileId, version])
-  @@index([fileId])
   @@map("file_version")
 }
 
@@ -417,6 +422,8 @@ model FileStar {
 
   @@id([userId, fileId])
   @@index([fileId])
+  // Starred view: newest stars first per user.
+  @@index([userId, createdAt])
   @@map("file_star")
 }
 
@@ -583,6 +590,8 @@ model Notification {
   createdAt DateTime @default(now())
 
   @@index([userId, readAt])
+  // Notification feed: per user, newest first (cursor pagination).
+  @@index([userId, createdAt(sort: Desc)])
   @@map("notification")
 }
 
@@ -628,7 +637,8 @@ model Job {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  @@index([status])
+  // Consumer/recovery sweeps filter by status and staleness.
+  @@index([status, updatedAt])
   @@index([type])
   @@map("job")
 }
@@ -651,7 +661,8 @@ model AuditLog {
 
   createdAt DateTime @default(now())
 
-  @@index([actorId])
+  // Recent-files view and per-actor audit filters, newest first.
+  @@index([actorId, createdAt])
   @@index([targetType, targetId])
   @@index([action])
   @@index([createdAt])
