@@ -11,7 +11,7 @@ const MAX_DEPTH = 32;
  */
 export function normalizeFolderPath(input: string): string | null {
   const segments: string[] = [];
-  for (const raw of input.replace(/\/g, "/").split("/")) {
+  for (const raw of input.replace(/\\/g, "/").split("/")) {
     const seg = raw.replace(CONTROL_CHARS, "").trim();
     if (seg === "" || seg === ".") continue;
     if (seg === ".." || seg.length > MAX_SEGMENT) return null;
