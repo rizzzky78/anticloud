@@ -206,7 +206,7 @@ export async function deleteGroup(payload: unknown) {
   if (!group) throw AppError.notFound("Group not found");
 
   await db.group.delete({ where: { id: groupId } });
-  for (const { fileId } of group.permissions) await invalidatePermCache(null, fileId);
+  await Promise.all(group.permissions.map(({ fileId }) => invalidatePermCache(null, fileId)));
   await invalidateUserSearchCache();
 
   await recordAudit({

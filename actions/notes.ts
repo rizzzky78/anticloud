@@ -188,8 +188,8 @@ export async function saveNote(
   const { updateSearchVector, invalidateUserSearchCache } = await import("@/lib/search");
   await updateSearchVector(fileId);
   
-  const fileForOwner = await db.file.findUnique({ where: { id: fileId }, select: { ownerId: true }});
-  if (fileForOwner?.ownerId) await invalidateUserSearchCache(fileForOwner.ownerId);
+  // The search epoch is global, so no owner lookup is needed.
+  await invalidateUserSearchCache();
 
   await notifyFileOwner(fileId, session.user, "NOTE", (name) =>
     `${session.user.name} edited the note on "${name}".`,

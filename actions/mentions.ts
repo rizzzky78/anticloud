@@ -89,8 +89,8 @@ export async function addMention(payload: z.infer<typeof addMentionSchema>) {
   const { updateSearchVector, invalidateUserSearchCache } = await import("@/lib/search");
   await updateSearchVector(fileId);
   
-  const fileForOwner = await db.file.findUnique({ where: { id: fileId }, select: { ownerId: true }});
-  if (fileForOwner?.ownerId) await invalidateUserSearchCache(fileForOwner.ownerId);
+  // The search epoch is global, so no owner lookup is needed.
+  await invalidateUserSearchCache();
 
   await recordAudit({
     actorId: session.user.id,
@@ -130,8 +130,8 @@ export async function removeMention(payload: z.infer<typeof removeMentionSchema>
   const { updateSearchVector, invalidateUserSearchCache } = await import("@/lib/search");
   await updateSearchVector(fileId);
   
-  const fileForOwner = await db.file.findUnique({ where: { id: fileId }, select: { ownerId: true }});
-  if (fileForOwner?.ownerId) await invalidateUserSearchCache(fileForOwner.ownerId);
+  // The search epoch is global, so no owner lookup is needed.
+  await invalidateUserSearchCache();
 
   await recordAudit({
     actorId: session.user.id,
