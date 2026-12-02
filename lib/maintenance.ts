@@ -5,8 +5,8 @@ import { listObjects, removeObjects, KeyPrefix } from "@/lib/storage";
 import { bustFileMeta } from "@/lib/file-meta";
 import { invalidatePermCache } from "@/lib/permissions";
 import { invalidateUserSearchCache } from "@/lib/search";
-import { versionObjectKeys } from "@/lib/versions";
 import { queueDriveDelete, queueDriveSync } from "@/lib/google-drive";
+import { bustStorageUsage } from "@/lib/quota";
 
 /** Soft-deleted files stay restorable from the recycle bin for this long. */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -17,28 +17,48 @@ const LOCK_KEY = "maintenance:lock";
 const LOCK_TTL_SECONDS = 15 * 60;
 
 /**
- * Permanently delete one file: the live binary and every historical version
- * object, then the row. Child rows (tags, notes, mentions, grants, versions…)
- * cascade in Postgres.
+ * Permanently delete files: rows first (tags, notes, grants, versions… cascade
+ * in Postgres), then the live binaries, thumbnails and every historical
+ * version object. Deleting rows first means a storage failure can only leave
+ * unreferenced objects, which `sweepOrphanObjects` collects later, never rows
+ * pointing at missing content.
  */
-export async function hardDeleteFile(fileId: string): Promise<void> {
-  const file = await db.file.findUnique({
-    where: { id: fileId },
-    select: { id: true, objectKey: true, thumbnailKey: true },
+async function hardDeleteFiles(fileIds: string[]): Promise<number> {
+  if (fileIds.length === 0) return 0;
+  const files = await db.file.findMany({
+    where: { id: { in: fileIds } },
+    select: {
+      id: true,
+      ownerId: true,
+      objectKey: true,
+      thumbnailKey: true,
+      versions: { select: { objectKey: true } },
+    },
   });
-  if (!file) return;
+  if (files.length === 0) return 0;
 
-  // Capture the Drive copy before the link row cascades away.
-  await queueDriveDelete(fileId);
-  const historyKeys = await versionObjectKeys(fileId);
-  await removeObjects([
-    file.objectKey,
-    ...historyKeys,
-    ...(file.thumbnailKey ? [file.thumbnailKey] : []),
+  // Capture the Drive copies before the link rows cascade away.
+  for (const f of files) await queueDriveDelete(f.id);
+
+  const ids = files.map((f) => f.id);
+  const { count } = await db.file.deleteMany({ where: { id: { in: ids } } });
+
+  const keys = files.flatMap((f) => [
+    f.objectKey,
+    ...f.versions.map((v) => v.objectKey),
+    ...(f.thumbnailKey ? [f.thumbnailKey] : []),
   ]);
-  await db.file.delete({ where: { id: fileId } });
-  await bustFileMeta(fileId);
-  await invalidatePermCache(null, fileId);
+  await removeObjects(keys).catch((err) =>
+    console.error("[maintenance] Object removal failed; orphan sweep will retry:", err),
+  );
+  await Promise.all(ids.map((id) => Promise.all([bustFileMeta(id), invalidatePermCache(null, id)])));
+  await bustStorageUsage(files.map((f) => f.ownerId));
+  return count;
+}
+
+/** Permanently delete one file (see `hardDeleteFiles`). */
+export async function hardDeleteFile(fileId: string): Promise<void> {
+  await hardDeleteFiles([fileId]);
 }
 
 /** Expired files (TTL reached) move to the recycle bin. */
@@ -70,7 +90,7 @@ export async function cleanupShares(now = new Date()): Promise<number> {
   return grants.count + groupGrants.count + folderGrants.count + links.count;
 }
 
-/** Hard-delete recycle-bin entries older than the retention window. */
+/** Hard-delete recycle-bin entries older than the retention window, in batches. */
 export async function purgeTrash(now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - TRASH_RETENTION_MS);
   let purged = 0;
@@ -82,14 +102,11 @@ export async function purgeTrash(now = new Date()): Promise<number> {
       take: PURGE_BATCH,
     });
     if (batch.length === 0) break;
-
-    for (const { id } of batch) {
-      try {
-        await hardDeleteFile(id);
-        purged++;
-      } catch (err) {
-        console.error(`[maintenance] Failed to purge file ${id}:`, err);
-      }
+    try {
+      purged += await hardDeleteFiles(batch.map((f) => f.id));
+    } catch (err) {
+      console.error("[maintenance] Failed to purge a trash batch:", err);
+      break; // Retry on the next pass instead of spinning on the same rows.
     }
     if (batch.length < PURGE_BATCH) break;
   }
@@ -109,12 +126,74 @@ export async function cleanupArchives(now = new Date()): Promise<number> {
   return stale.length;
 }
 
+/**
+ * Prefixes whose objects must be referenced by a row. Archives are excluded
+ * (they are cleaned by age in `cleanupArchives`).
+ */
+const SWEPT_PREFIXES = [KeyPrefix.file, KeyPrefix.derived, KeyPrefix.thumbnail, KeyPrefix.avatar];
+/** Objects younger than this may belong to an upload still in flight. */
+const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
+const ORPHAN_SWEEP_KEY = "maintenance:orphan-sweep";
+const ORPHAN_SWEEP_INTERVAL_SECONDS = 24 * 60 * 60;
+const SWEEP_BATCH = 500;
+
+/** Of `keys`, those no File, FileVersion, thumbnail or avatar row points at. */
+async function unreferencedKeys(keys: string[]): Promise<string[]> {
+  const [files, thumbs, versions, avatars] = await Promise.all([
+    db.file.findMany({ where: { objectKey: { in: keys } }, select: { objectKey: true } }),
+    db.file.findMany({ where: { thumbnailKey: { in: keys } }, select: { thumbnailKey: true } }),
+    db.fileVersion.findMany({ where: { objectKey: { in: keys } }, select: { objectKey: true } }),
+    db.user.findMany({ where: { avatarKey: { in: keys } }, select: { avatarKey: true } }),
+  ]);
+  const used = new Set<string | null>([
+    ...files.map((r) => r.objectKey),
+    ...thumbs.map((r) => r.thumbnailKey),
+    ...versions.map((r) => r.objectKey),
+    ...avatars.map((r) => r.avatarKey),
+  ]);
+  return keys.filter((k) => !used.has(k));
+}
+
+/**
+ * Remove storage objects no database row references: leftovers from crashed
+ * uploads, failed compensations, or object deletes that failed after their
+ * row was removed. Runs at most once a day; objects inside the grace window
+ * are never touched.
+ */
+export async function sweepOrphanObjects(now = new Date()): Promise<number> {
+  const due = await redis.set(ORPHAN_SWEEP_KEY, now.toISOString(), "EX", ORPHAN_SWEEP_INTERVAL_SECONDS, "NX");
+  if (!due) return 0;
+
+  const cutoff = now.getTime() - ORPHAN_GRACE_MS;
+  let removed = 0;
+  let batch: string[] = [];
+  const flush = async () => {
+    const orphans = await unreferencedKeys(batch);
+    batch = [];
+    if (orphans.length > 0) {
+      await removeObjects(orphans);
+      removed += orphans.length;
+    }
+  };
+
+  for (const prefix of SWEPT_PREFIXES) {
+    for await (const obj of listObjects(`${prefix}/`)) {
+      if (obj.lastModified.getTime() >= cutoff) continue;
+      batch.push(obj.name);
+      if (batch.length >= SWEEP_BATCH) await flush();
+    }
+  }
+  if (batch.length > 0) await flush();
+  return removed;
+}
+
 export interface MaintenanceReport {
   ran: boolean;
   expired: number;
   purged: number;
   archivesRemoved: number;
   sharesRemoved: number;
+  orphansRemoved: number;
 }
 
 /**
@@ -125,7 +204,7 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
   const token = randomUUID();
   const acquired = await redis.set(LOCK_KEY, token, "EX", LOCK_TTL_SECONDS, "NX");
   if (!acquired) {
-    return { ran: false, expired: 0, purged: 0, archivesRemoved: 0, sharesRemoved: 0 };
+    return { ran: false, expired: 0, purged: 0, archivesRemoved: 0, sharesRemoved: 0, orphansRemoved: 0 };
   }
 
   try {
@@ -137,8 +216,12 @@ export async function runMaintenance(): Promise<MaintenanceReport> {
       return 0;
     });
     const sharesRemoved = await cleanupShares(now);
+    const orphansRemoved = await sweepOrphanObjects(now).catch((err) => {
+      console.error("[maintenance] Orphan sweep failed:", err);
+      return 0;
+    });
     if (expired > 0 || purged > 0 || sharesRemoved > 0) await invalidateUserSearchCache();
-    return { ran: true, expired, purged, archivesRemoved, sharesRemoved };
+    return { ran: true, expired, purged, archivesRemoved, sharesRemoved, orphansRemoved };
   } finally {
     // Release only our own lock.
     if ((await redis.get(LOCK_KEY)) === token) await redis.del(LOCK_KEY);
