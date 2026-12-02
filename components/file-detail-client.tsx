@@ -275,10 +275,10 @@ export function FileDetailClient({
   const expiresText = getExpiresText();
 
   return (
-    <div className="flex flex-col flex-1 gap-6 mx-auto w-full">
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-5 sm:gap-6">
       {/* Soft deleted warning banner */}
       {isSoftDeleted && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-600 dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400">
+        <div role="status" className="flex flex-col items-start justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-zinc-600 sm:flex-row sm:items-center sm:gap-4 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
           <div className="flex items-start gap-3">
             <AlertTriangle className="size-5 shrink-0 mt-0.5" />
             <div>
@@ -306,29 +306,33 @@ export function FileDetailClient({
       )}
 
       {/* Navigation Breadcrumb & Back */}
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <nav
+        aria-label="Location"
+        className="-my-2 flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
+      >
         <Link
           href={`/files?folderPath=${encodeURIComponent(file.folderPath)}`}
-          className="flex items-center gap-1.5 hover:text-foreground transition-colors"
+          className="-ml-1 flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-1 transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          <ArrowLeft className="size-3" /> Back to Files
+          <ArrowLeft className="size-3.5" /> Back
+          <span className="hidden sm:inline">&nbsp;to Files</span>
         </Link>
-        <ChevronRight className="size-3 text-muted-foreground/50" />
-        <span className="font-mono text-xs truncate max-w-xs">
+        <ChevronRight className="size-3 shrink-0 text-muted-foreground/50" />
+        <span className="min-w-0 truncate font-mono text-xs">
           {file.folderPath}
         </span>
-      </div>
+      </nav>
 
       {/* Detail Header */}
-      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 border-b pb-6">
-        <div className="space-y-3 min-w-0">
+      <div className="flex flex-col gap-4 border-b pb-5 sm:pb-6 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 space-y-3">
           <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-muted/80 text-muted-foreground border">
+            <div className="hidden shrink-0 rounded-xl border bg-muted/80 p-2.5 text-muted-foreground sm:block">
               <FileIconComponent className="size-6 shrink-0" />
             </div>
             <div className="space-y-1 min-w-0">
               <h1
-                className="text-2xl font-bold tracking-tight truncate pr-4"
+                className="line-clamp-2 text-xl font-semibold tracking-tight break-all sm:text-2xl sm:break-words"
                 title={file.displayName}
               >
                 {file.displayName}
@@ -389,9 +393,13 @@ export function FileDetailClient({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2 self-start md:self-center">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
           {!isSoftDeleted && (
-            <StarButton fileId={file.id} initialStarred={initialStarred} className="size-9 border" />
+            <StarButton
+              fileId={file.id}
+              initialStarred={initialStarred}
+              className="size-10 border"
+            />
           )}
 
           {/* Download button - always shown */}
@@ -404,14 +412,19 @@ export function FileDetailClient({
           {/* Editors (non-managers) can upload a new version */}
           {userCanEdit && !userCanManage && !isSoftDeleted && (
             <Button variant="outline" onClick={() => setIsReplaceOpen(true)}>
-              <FileUp className="size-4 mr-2" /> Upload new version
+              <FileUp className="size-4 mr-2" /> New version
             </Button>
           )}
 
           {/* Config Lifecycle settings button */}
           {userCanManage && !isSoftDeleted && (
-            <Button variant="outline" onClick={() => setIsConfigOpen(true)}>
-              <Settings className="size-4 mr-2" /> Configure
+            <Button
+              variant="outline"
+              onClick={() => setIsConfigOpen(true)}
+              aria-label="Configure file"
+            >
+              <Settings className="size-4 sm:mr-2" />
+              <span className="hidden sm:inline">Configure</span>
             </Button>
           )}
 
@@ -419,7 +432,12 @@ export function FileDetailClient({
           {userCanManage && !isSoftDeleted && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-9 border">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 border"
+                  aria-label="More file actions"
+                >
                   <MoreVertical className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -476,11 +494,11 @@ export function FileDetailClient({
       </div>
 
       {/* Main double column grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-4">
         {/* Left Side: Tabs area (Overview / Notes / Sharing) */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="min-w-0 space-y-6 lg:col-span-3">
           <Tabs defaultValue="overview" className="w-full">
-            <TabsList className="mb-4">
+            <TabsList className="mb-4 w-full sm:w-auto">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="notes">Notes</TabsTrigger>
               <TabsTrigger value="sharing">Sharing</TabsTrigger>
@@ -496,7 +514,7 @@ export function FileDetailClient({
                     File Preview
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="p-4 flex flex-col justify-center min-h-[300px]">
+                <CardContent className="flex min-h-48 flex-col justify-center p-3 sm:min-h-[300px] sm:p-4">
                   {isSoftDeleted ? (
                     <div className="flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
                       <AlertTriangle className="size-10 text-zinc-400 mb-2" />
@@ -519,7 +537,7 @@ export function FileDetailClient({
                       {isPdf && (
                         <iframe
                           src={`${fileSrc}#toolbar=0`}
-                          className="w-full h-[600px] rounded-lg border shadow-xs"
+                          className="h-[70dvh] min-h-80 w-full rounded-lg border shadow-xs sm:h-[600px]"
                           title="PDF Preview"
                         />
                       )}
@@ -540,12 +558,12 @@ export function FileDetailClient({
               </Card>
 
               {/* Metadata Info Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
                 <Card>
-                  <CardContent className="p-4 flex items-center gap-3">
-                    <User className="size-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-[0.65rem] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <CardContent className="flex items-center gap-3 p-3.5 sm:p-4">
+                    <User className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Owner
                       </p>
                       <p className="text-sm font-medium truncate">
@@ -556,10 +574,10 @@ export function FileDetailClient({
                 </Card>
 
                 <Card>
-                  <CardContent className="p-4 flex items-center gap-3">
-                    <HardDrive className="size-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-[0.65rem] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <CardContent className="flex items-center gap-3 p-3.5 sm:p-4">
+                    <HardDrive className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Size
                       </p>
                       <p className="text-sm font-medium">
@@ -570,10 +588,10 @@ export function FileDetailClient({
                 </Card>
 
                 <Card>
-                  <CardContent className="p-4 flex items-center gap-3">
-                    <FileText className="size-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-[0.65rem] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <CardContent className="flex items-center gap-3 p-3.5 sm:p-4">
+                    <FileText className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-muted-foreground">
                         MIME Type
                       </p>
                       <p
@@ -587,10 +605,10 @@ export function FileDetailClient({
                 </Card>
 
                 <Card>
-                  <CardContent className="p-4 flex items-center gap-3">
-                    <Calendar className="size-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-[0.65rem] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <CardContent className="flex items-center gap-3 p-3.5 sm:p-4">
+                    <Calendar className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Created
                       </p>
                       <p className="text-sm font-medium">
@@ -601,10 +619,10 @@ export function FileDetailClient({
                 </Card>
 
                 <Card>
-                  <CardContent className="p-4 flex items-center gap-3">
-                    <Calendar className="size-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-[0.65rem] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <CardContent className="flex items-center gap-3 p-3.5 sm:p-4">
+                    <Calendar className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Last Modified
                       </p>
                       <p className="text-sm font-medium">
@@ -615,10 +633,10 @@ export function FileDetailClient({
                 </Card>
 
                 <Card>
-                  <CardContent className="p-4 flex items-center gap-3">
-                    <FolderInput className="size-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-[0.65rem] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <CardContent className="flex items-center gap-3 p-3.5 sm:p-4">
+                    <FolderInput className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Virtual Path
                       </p>
                       <p
@@ -635,8 +653,8 @@ export function FileDetailClient({
               {/* Compression & Derivatives Card */}
               <Card className="mt-6">
                 <CardHeader className="py-4 border-b">
-                  <CardTitle className="text-sm font-semibold flex items-center justify-between">
-                    <span>COMPRESSION & DERIVED VERSIONS</span>
+                  <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+                    <span>Compression &amp; derived versions</span>
                     {parentFile && (
                       <Badge
                         variant="outline"
@@ -647,7 +665,7 @@ export function FileDetailClient({
                     )}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="p-5 space-y-4">
+                <CardContent className="space-y-4 p-4 sm:p-5">
                   {parentFile && (
                     <div className="flex items-center justify-between gap-4 p-3 rounded-lg border bg-muted/20">
                       <div className="space-y-0.5">
@@ -660,7 +678,7 @@ export function FileDetailClient({
                         >
                           {parentFile.displayName}
                         </Link>
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {formatBytes(parentFile.size)} • {parentFile.mimeType}
                         </p>
                       </div>
@@ -700,7 +718,7 @@ export function FileDetailClient({
                           return (
                             <div
                               key={d.id}
-                              className="flex items-center justify-between gap-4 p-3.5 rounded-lg border bg-card shadow-xs"
+                              className="flex flex-col gap-3 rounded-lg border bg-card p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                             >
                               <div className="min-w-0 space-y-0.5">
                                 <Link
@@ -709,7 +727,7 @@ export function FileDetailClient({
                                 >
                                   {d.displayName}
                                 </Link>
-                                <p className="text-[10px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                   {formatBytes(compressedSize.toString())} •{" "}
                                   {d.mimeType} •{" "}
                                   <span className="font-semibold text-zinc-700 dark:text-zinc-300">
@@ -725,7 +743,7 @@ export function FileDetailClient({
                                   disabled={
                                     isPromoting !== null || isCompressing
                                   }
-                                  className="text-xs h-8 cursor-pointer shrink-0"
+                                  className="h-9 shrink-0 cursor-pointer self-start text-xs sm:h-8 sm:self-auto"
                                 >
                                   {isPromoting === d.id
                                     ? "Promoting..."
@@ -745,7 +763,7 @@ export function FileDetailClient({
                         <p className="text-xs font-semibold text-muted-foreground uppercase">
                           Non-Destructive Gzip Compression
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Compress this file server-side to save storage space.
                           The original file remains intact.
                         </p>
@@ -781,19 +799,19 @@ export function FileDetailClient({
 
             {/* Notes tab */}
             <TabsContent value="notes" className="outline-hidden space-y-4">
-              <div className="flex justify-between items-center bg-muted/30 border p-3 rounded-lg">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
                 <div className="space-y-0.5">
                   <h3 className="text-xs font-semibold text-foreground">
                     Collaborative Notes
                   </h3>
-                  <p className="text-[0.65rem] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Shared editing for this document. Ctrl+S to save.
                   </p>
                 </div>
                 {canViewNoteHistory && (
                   <Button
                     variant="outline"
-                    size="xs"
+                    size="sm"
                     onClick={() => setIsHistoryOpen(true)}
                   >
                     <History className="size-3 mr-1.5" /> Note History
@@ -856,7 +874,7 @@ export function FileDetailClient({
         </div>
 
         {/* Right Side: Collaboration Side-Panel (Tags & Mentions) */}
-        <div className="lg:col-span-1 space-y-6 lg:mt-16">
+        <div className="min-w-0 space-y-6 lg:col-span-1 lg:mt-14">
           <Card>
             <CardHeader className="py-4 border-b">
               <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
