@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies, headers } from "next/headers";
 import type { File, Folder, ShareAccessEvent, ShareLink } from "@prisma/client";
@@ -114,6 +114,54 @@ export async function hasGrant(link: GrantFields): Promise<boolean> {
   const expected = Buffer.from(grantCookieValue(link));
   const actual = Buffer.from(value);
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+// ─── Email one-time codes ────────────────────────────────────────────────────
+
+const OTP_TTL_SECONDS = 10 * 60;
+const OTP_MAX_TRIES = 5;
+
+function otpKey(linkId: string) {
+  return `share:otp:${linkId}`;
+}
+
+/** New 6-digit code for a link (replaces any pending one). */
+export async function issueShareOtp(linkId: string): Promise<string> {
+  const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+  await redis
+    .multi()
+    .set(otpKey(linkId), hashShareToken(`${linkId}:${code}`), "EX", OTP_TTL_SECONDS)
+    .del(`${otpKey(linkId)}:tries`)
+    .exec();
+  return code;
+}
+
+/** Check (and on success consume) a link's pending code. */
+export async function verifyShareOtp(
+  linkId: string,
+  code: string,
+): Promise<"ok" | "invalid" | "expired" | "locked"> {
+  const stored = await redis.get(otpKey(linkId));
+  if (!stored) return "expired";
+  const tries = await redis.incr(`${otpKey(linkId)}:tries`);
+  await redis.expire(`${otpKey(linkId)}:tries`, OTP_TTL_SECONDS);
+  if (tries > OTP_MAX_TRIES) {
+    await redis.del(otpKey(linkId));
+    return "locked";
+  }
+  const expected = Buffer.from(stored);
+  const actual = Buffer.from(hashShareToken(`${linkId}:${code}`));
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return "invalid";
+  await redis.del(otpKey(linkId), `${otpKey(linkId)}:tries`);
+  return "ok";
+}
+
+/** `jane.doe@example.com` → `j•••e@example.com`. */
+export function maskEmail(email: string): string {
+  const [user, domain] = email.split("@");
+  if (!domain) return "•••";
+  const shown = user.length <= 2 ? `${user[0] ?? ""}•••` : `${user[0]}•••${user[user.length - 1]}`;
+  return `${shown}@${domain}`;
 }
 
 // ─── Resolution ──────────────────────────────────────────────────────────────

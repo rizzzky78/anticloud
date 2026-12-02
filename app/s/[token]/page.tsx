@@ -5,6 +5,7 @@ import { ShareGate } from "@/components/share-gate";
 import {
   getShareAccess,
   isGated,
+  maskEmail,
   recordShareAccess,
   type ResolvedShareLink,
   type ShareLinkFailure,
@@ -95,6 +96,7 @@ export default async function SharedLinkPage({ params }: PageProps) {
           <ShareGate
             token={token}
             needsPassword={!!link.passwordHash}
+            otpEmail={link.requireOtp && link.recipientEmail ? maskEmail(link.recipientEmail) : null}
             opensLeft={link.maxViews !== null ? link.maxViews - link.viewCount : null}
           />
         </CardContent>

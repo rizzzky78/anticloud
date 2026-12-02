@@ -13,6 +13,8 @@ import { checkRateLimit, isThrottled, recordFailure } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 import { folderPathSchema } from "@/lib/paths";
 import { folderName, getFolderAccess } from "@/lib/folders";
+import { emailEnabled } from "@/lib/env";
+import { sendEmail, shareLinkEmail, shareOtpEmail } from "@/lib/email";
 import {
   GRANT_COOKIE_MAX_AGE,
   clientIp,
@@ -22,9 +24,12 @@ import {
   grantCookieValue,
   hashSharePassword,
   hashShareToken,
+  issueShareOtp,
+  maskEmail,
   mintShareToken,
   recordShareAccess,
   shareUrl,
+  verifyShareOtp,
   verifySharePassword,
 } from "@/lib/share-links";
 
@@ -297,21 +302,29 @@ async function assertUnderLinkCap(where: Prisma.ShareLinkWhereInput) {
   }
 }
 
-/** Create a share link for a file, a folder, or a file request into a folder. */
-export async function createShareLink(payload: unknown): Promise<ShareLinkItem> {
-  const session = await requireSession();
-  const input = createSchema.parse(payload);
+type CreateInput = z.infer<typeof createSchema>;
 
-  let target: { fileId: string | null; folderId: string | null; targetId: string };
+/** Authorize the target, then create one link (audited). */
+async function createLinkFor(
+  user: SessionUser,
+  input: CreateInput,
+  email: { recipientEmail: string; requireOtp: boolean } | null = null,
+) {
+  let target: { fileId: string | null; folderId: string | null; targetId: string; name: string };
   if (input.kind === "FILE") {
-    const file = await assertWriteAccess(session.user, input.fileId);
+    const file = await assertWriteAccess(user, input.fileId);
     if (file.isMentionRestricted) {
       throw AppError.badRequest("Mention-restricted files cannot be shared by link");
     }
-    target = { fileId: file.id, folderId: null, targetId: file.id };
+    target = { fileId: file.id, folderId: null, targetId: file.id, name: file.displayName };
   } else {
-    const folder = await folderForLinks(session.user, input.folderPath, input.kind);
-    target = { fileId: null, folderId: folder.id, targetId: folder.path };
+    const folder = await folderForLinks(user, input.folderPath, input.kind);
+    target = {
+      fileId: null,
+      folderId: folder.id,
+      targetId: folder.path,
+      name: folderName(folder.path),
+    };
   }
   await assertUnderLinkCap(
     target.fileId ? { fileId: target.fileId } : { folderId: target.folderId, kind: input.kind },
@@ -323,9 +336,11 @@ export async function createShareLink(payload: unknown): Promise<ShareLinkItem> 
     folderId: target.folderId,
     ...mintShareToken(),
     label: input.label ?? null,
-    createdById: session.user.id,
+    createdById: user.id,
     expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
     passwordHash: input.password ? await hashSharePassword(input.password) : null,
+    recipientEmail: email?.recipientEmail ?? null,
+    requireOtp: email?.requireOtp ?? false,
   };
   const link = await db.shareLink.create({
     data:
@@ -346,7 +361,7 @@ export async function createShareLink(payload: unknown): Promise<ShareLinkItem> 
   });
 
   await recordAudit({
-    actorId: session.user.id,
+    actorId: user.id,
     action: "share_link.create",
     targetType: input.kind === "FILE" ? "file" : "folder",
     targetId: target.targetId,
@@ -359,10 +374,131 @@ export async function createShareLink(payload: unknown): Promise<ShareLinkItem> 
       maxViews: link.maxViews,
       allowDownload: link.allowDownload,
       maxUploads: link.maxUploads,
+      emailed: !!link.recipientEmail,
+      requireOtp: link.requireOtp,
     },
   });
+  return { link, targetName: target.name };
+}
 
+/** Create a share link for a file, a folder, or a file request into a folder. */
+export async function createShareLink(payload: unknown): Promise<ShareLinkItem> {
+  const session = await requireSession();
+  const { link } = await createLinkFor(session.user, createSchema.parse(payload));
   return toItem(await getRequestOrigin(), link);
+}
+
+// ─── Share by email (magic links) ────────────────────────────────────────────
+
+const MAX_RECIPIENTS = 20;
+const EMAILS_PER_HOUR = 100;
+
+const shareByEmailSchema = z.object({
+  link: createSchema,
+  emails: z
+    .array(z.string().trim().toLowerCase().pipe(z.email("Enter valid email addresses").max(254)))
+    .min(1, "Add at least one email address")
+    .max(MAX_RECIPIENTS, `At most ${MAX_RECIPIENTS} recipients at a time`)
+    .transform((list) => Array.from(new Set(list))),
+  message: z
+    .string()
+    .max(1000)
+    .optional()
+    .transform((v) => v?.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim() || null),
+  requireOtp: z.boolean().default(false),
+});
+
+type EmailLink = Pick<
+  ShareLink,
+  "id" | "kind" | "token" | "tokenNonce" | "expiresAt" | "maxViews" | "requireOtp"
+>;
+
+async function deliverShareEmail(
+  senderName: string,
+  recipient: string,
+  link: EmailLink,
+  targetName: string,
+  message: string | null,
+  origin: string,
+) {
+  await sendEmail({
+    to: recipient,
+    idempotencyKey: `share-${link.id}-${link.token.slice(0, 16)}`,
+    ...shareLinkEmail({
+      senderName,
+      itemName: targetName,
+      kind: link.kind,
+      url: shareUrl(origin, link),
+      message,
+      expiresAt: link.expiresAt,
+      maxViews: link.maxViews,
+      requireOtp: link.requireOtp,
+    }),
+  });
+}
+
+/**
+ * Send a personal magic link to each address: one link per recipient, so each
+ * can be capped, tracked and revoked on its own. Recipients need no account.
+ * A link whose email could not be delivered is deleted again.
+ */
+export async function shareByEmail(
+  payload: unknown,
+): Promise<{ sent: string[]; failed: string[] }> {
+  const session = await requireSession();
+  if (!emailEnabled) throw AppError.badRequest("Email is not configured on this server");
+  const input = shareByEmailSchema.parse(payload);
+
+  const origin = await getRequestOrigin();
+  const sent: string[] = [];
+  const failed: string[] = [];
+  for (const email of input.emails) {
+    const limit = await checkRateLimit(`share-email:${session.user.id}`, EMAILS_PER_HOUR, 3600);
+    if (!limit.allowed) {
+      failed.push(email);
+      continue;
+    }
+    const { link, targetName } = await createLinkFor(session.user, input.link, {
+      recipientEmail: email,
+      requireOtp: input.requireOtp,
+    });
+    try {
+      await deliverShareEmail(session.user.name, email, link, targetName, input.message, origin);
+      sent.push(email);
+    } catch {
+      await db.shareLink.delete({ where: { id: link.id } }).catch(() => {});
+      failed.push(email);
+    }
+  }
+  return { sent, failed };
+}
+
+/** Email an existing magic link to its recipient again (same URL). */
+export async function resendShareEmail(payload: unknown) {
+  const session = await requireSession();
+  if (!emailEnabled) throw AppError.badRequest("Email is not configured on this server");
+  const { linkId } = z.object({ linkId: z.string().min(1) }).parse(payload);
+  const link = await loadManagedLink(session.user, linkId);
+  if (!link.recipientEmail) throw AppError.badRequest("This link was not shared by email");
+  if (link.revokedAt) throw AppError.badRequest("This link has been revoked");
+
+  const limit = await checkRateLimit(`share-email:${session.user.id}`, EMAILS_PER_HOUR, 3600);
+  if (!limit.allowed) throw AppError.rateLimited("Too many emails sent. Try again later.");
+
+  const name =
+    link.kind === "FILE" && link.fileId
+      ? ((await db.file.findUnique({ where: { id: link.fileId }, select: { displayName: true } }))
+          ?.displayName ?? "a file")
+      : folderName(link.folder?.path ?? "/");
+  await deliverShareEmail(
+    session.user.name,
+    link.recipientEmail,
+    link,
+    name,
+    null,
+    await getRequestOrigin(),
+  );
+  return { linkId: link.id };
 }
 
 const updateSchema = z.object({
@@ -462,6 +598,7 @@ export async function revokeShareLink(payload: unknown) {
 const openSchema = z.object({
   token: z.string().min(1).max(128),
   password: z.string().max(128).optional(),
+  code: z.string().regex(/^\d{6}$/).optional(),
 });
 
 /**
@@ -475,7 +612,7 @@ export async function openShareLink(
 ): Promise<{ ok: boolean; message?: string }> {
   const parsed = openSchema.safeParse(payload);
   if (!parsed.success) return { ok: false, message: "Invalid request." };
-  const { token, password } = parsed.data;
+  const { token, password, code } = parsed.data;
 
   const ip = await clientIp();
   const limit = await checkRateLimit(`share-open:${hashShareToken(token)}:${ip}`, 10, 300);
@@ -506,6 +643,19 @@ export async function openShareLink(
     }
   }
 
+  if (link.requireOtp) {
+    if (!code) return { ok: false, message: "Enter the code sent to your email." };
+    const result = await verifyShareOtp(link.id, code);
+    if (result !== "ok") {
+      const messages = {
+        invalid: "That code is not correct.",
+        locked: "Too many wrong codes. Request a new one.",
+        expired: "The code has expired. Request a new one.",
+      } as const;
+      return { ok: false, message: messages[result] };
+    }
+  }
+
   if (!(await consumeShareView(link))) {
     return { ok: false, message: "This link has been opened the maximum number of times." };
   }
@@ -520,4 +670,44 @@ export async function openShareLink(
   });
   await recordShareAccess(link, "VIEW");
   return { ok: true };
+}
+
+/**
+ * Email a one-time code to the recipient of an OTP-protected link. Public:
+ * the code only ever goes to the address the owner chose, and sending is
+ * rate-limited per link and per client.
+ */
+export async function sendShareOtp(payload: unknown): Promise<{ ok: boolean; message: string }> {
+  const parsed = z.object({ token: z.string().min(1).max(128) }).safeParse(payload);
+  if (!parsed.success) return { ok: false, message: "Invalid request." };
+
+  const access = await getShareAccess(parsed.data.token);
+  if (!access.ok || !access.link.requireOtp || !access.link.recipientEmail) {
+    return { ok: false, message: "This link is no longer available." };
+  }
+  const { link } = access;
+  const recipient = access.link.recipientEmail;
+
+  const ip = await clientIp();
+  const perClient = await checkRateLimit(`share-otp:${link.id}:${ip}`, 3, 600);
+  const perLink = await checkRateLimit(`share-otp:${link.id}`, 6, 3600);
+  if (!perClient.allowed || !perLink.allowed) {
+    return { ok: false, message: "Too many codes requested. Try again later." };
+  }
+
+  const code = await issueShareOtp(link.id);
+  const name =
+    link.kind === "FILE" ? (link.file?.displayName ?? "a file") : (link.folder?.name ?? "a folder");
+  try {
+    await sendEmail({ to: recipient, ...shareOtpEmail(code, name) });
+  } catch {
+    return { ok: false, message: "The code could not be sent. Try again later." };
+  }
+  return { ok: true, message: `We sent a 6-digit code to ${maskEmail(recipient)}.` };
+}
+
+/** Whether this server can send share emails (drives the share dialog). */
+export async function getShareEmailEnabled(): Promise<boolean> {
+  await requireSession();
+  return emailEnabled;
 }
