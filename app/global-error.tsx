@@ -16,7 +16,7 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en" suppressHydrationWarning className="h-full antialiased font-sans">
-      <body className="min-h-full flex flex-col">
+      <body className="flex min-h-dvh flex-col bg-background text-foreground">
         {/* metadata exports aren't supported here — set the tab title directly. */}
         <title>Something went wrong — Anticloud</title>
         <ThemeProvider
@@ -25,7 +25,7 @@ export default function GlobalError({
           enableSystem
           disableTransitionOnChange
         >
-          <main className={cn("flex flex-1 items-center justify-center p-6")}>
+          <main className={cn("flex flex-1 items-center justify-center px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]")}>
             <ErrorFallback error={error} onRetry={unstable_retry} />
           </main>
         </ThemeProvider>
