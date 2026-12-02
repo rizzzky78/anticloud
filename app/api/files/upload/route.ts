@@ -8,7 +8,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { AppError, toApiError, statusFor } from "@/lib/result";
 import { displayNameSchema, folderPathSchema, mimeTypeSchema } from "@/lib/paths";
 import { assertCanUpload } from "@/lib/folders";
-import { assertWithinQuota } from "@/lib/quota";
+import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
 import { findDuplicates } from "@/lib/duplicates";
 import { filePasswordSchema, hashFilePassword } from "@/lib/file-password";
@@ -180,6 +180,8 @@ export async function POST(request: NextRequest) {
             expiresAt: expiresAt ? new Date(expiresAt) : null,
           },
         });
+
+        await bustStorageUsage([session.user.id]);
 
         // Populate the FTS searchVector so the file is findable immediately.
         // Without this the column stays NULL until the file is later renamed/

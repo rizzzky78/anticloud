@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { del, getJSON, setJSON } from "@/lib/cache";
+import { NS, redisKey } from "@/lib/redis";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/result";
 
@@ -28,7 +30,18 @@ export interface QuotaStatus extends StorageUsage {
 
 const MIB = BigInt(1024 * 1024);
 
-export async function getStorageUsage(userId: string): Promise<StorageUsage> {
+/**
+ * Usage is cached briefly: it is read on every upload (quota check) and its
+ * aggregate scans every file the user owns. Writes that change the total
+ * (upload, replace, compression, hard delete) call `bustStorageUsage`; the
+ * live/trash split may lag a soft delete or restore by up to the TTL.
+ */
+const USAGE_TTL_SECONDS = 60;
+const usageKey = (userId: string) => redisKey(NS.usage, userId);
+
+type CachedUsage = { live: string; trash: string; versions: string };
+
+async function computeStorageUsage(userId: string): Promise<StorageUsage> {
   const rows = await db.$queryRaw<{ live: bigint | null; trash: bigint | null; versions: bigint | null }[]>`
     SELECT
       (SELECT COALESCE(SUM(f.size), 0) FROM "file" f WHERE f."ownerId" = ${userId} AND f."deletedAt" IS NULL) AS live,
@@ -41,6 +54,30 @@ export async function getStorageUsage(userId: string): Promise<StorageUsage> {
   return { live, trash, versions, total: live + trash + versions };
 }
 
+export async function getStorageUsage(userId: string): Promise<StorageUsage> {
+  const cached = await getJSON<CachedUsage>(usageKey(userId)).catch(() => null);
+  if (cached) {
+    const live = BigInt(cached.live);
+    const trash = BigInt(cached.trash);
+    const versions = BigInt(cached.versions);
+    return { live, trash, versions, total: live + trash + versions };
+  }
+  const usage = await computeStorageUsage(userId);
+  const record: CachedUsage = {
+    live: usage.live.toString(),
+    trash: usage.trash.toString(),
+    versions: usage.versions.toString(),
+  };
+  await setJSON(usageKey(userId), record, USAGE_TTL_SECONDS).catch(() => {});
+  return usage;
+}
+
+/** Drop cached usage for the given owners (nulls ignored). */
+export async function bustStorageUsage(ownerIds: Iterable<string | null>): Promise<void> {
+  const keys = [...new Set(ownerIds)].filter((id): id is string => !!id).map(usageKey);
+  await del(...keys).catch(() => {});
+}
+
 /** Effective quota for a user (null = unlimited). */
 export function effectiveQuota(user: { role: string; storageQuota: bigint | null }): bigint | null {
   if (user.role === "SUPERADMIN") return null;
@@ -49,12 +86,11 @@ export function effectiveQuota(user: { role: string; storageQuota: bigint | null
 }
 
 export async function getQuotaStatus(userId: string): Promise<QuotaStatus> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { role: true, storageQuota: true },
-  });
+  const [user, usage] = await Promise.all([
+    db.user.findUnique({ where: { id: userId }, select: { role: true, storageQuota: true } }),
+    getStorageUsage(userId),
+  ]);
   if (!user) throw AppError.notFound("User not found");
-  const usage = await getStorageUsage(userId);
   return { ...usage, quota: effectiveQuota(user) };
 }
 

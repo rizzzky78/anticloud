@@ -91,6 +91,8 @@ export async function compressFile(jobId: string, fileId: string): Promise<{ der
           derivedFromId: originalFile.id,
         }
       });
+      const { bustStorageUsage } = await import("@/lib/quota");
+      await bustStorageUsage([originalFile.ownerId]);
     }
   );
 

@@ -38,6 +38,9 @@ if (env.NODE_ENV !== "production") {
  *  - tagfreq:    tag-usage sorted set for autocomplete (Phase 6)
  *  - job:        background job state for polling (Phase 9)
  *  - ratelimit:  request/login rate-limit counters (Phase 1/13)
+ *  - usage:      per-user storage usage totals (quota checks)
+ *  - folders:    per-user visible folder-path lists
+ *  - tags:       tag autocomplete results
  */
 export const NS = {
   session: "session",
@@ -47,6 +50,9 @@ export const NS = {
   tagfreq: "tagfreq",
   job: "job",
   ratelimit: "ratelimit",
+  usage: "usage",
+  folders: "folders",
+  tags: "tags",
 } as const;
 
 export type Namespace = (typeof NS)[keyof typeof NS];

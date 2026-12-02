@@ -8,7 +8,7 @@ import { getCachedAccess, hasMinimumLevel } from "@/lib/permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { mimeTypeSchema } from "@/lib/paths";
 import { replaceFileContent } from "@/lib/versions";
-import { assertWithinQuota } from "@/lib/quota";
+import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
 import { toApiError, statusFor } from "@/lib/result";
 
@@ -134,6 +134,7 @@ export async function PUT(
       throw err;
     }
 
+    await bustStorageUsage([file.ownerId]);
     const { invalidateUserSearchCache } = await import("@/lib/search");
     await invalidateUserSearchCache();
 
