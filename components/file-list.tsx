@@ -122,7 +122,7 @@ export function FileList({
 
       if (!res.ok) {
         const errData = await res.json();
-        throw new Error(errData.error || "Bulk download failed");
+        throw new Error(errData.message || "Bulk download failed");
       }
 
       const contentType = res.headers.get("content-type");

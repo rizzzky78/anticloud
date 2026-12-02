@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, errorResponse } from "@/lib/result";
 import { db } from "@/lib/db";
 import { filterAccessibleFileIds, getCachedAccess } from "@/lib/permissions";
 import { isFileLocked } from "@/lib/file-password";
@@ -28,8 +28,11 @@ export async function POST(req: Request) {
     const session = await getCurrentUser();
     if (!session) throw AppError.unauthorized();
 
-    const body = await req.json();
-    const requested = bulkDownloadSchema.parse(body).fileIds;
+    const body = await req.json().catch(() => {
+      throw AppError.badRequest("Request body must be JSON");
+    });
+    // Duplicate ids would add the same file twice to the archive.
+    const requested = [...new Set(bulkDownloadSchema.parse(body).fileIds)];
 
     // Leave out password-protected files this browser has not unlocked. Done
     // here because the async worker has no browser cookies to check.
@@ -39,16 +42,17 @@ export async function POST(req: Request) {
       select: { id: true, accessPasswordHash: true },
     });
     const lockedIds = new Set<string>();
-    for (const f of protectedFiles) {
-      const level = await getCachedAccess(caller, f.id).catch(() => null);
-      if (level && (await isFileLocked(f, level))) lockedIds.add(f.id);
-    }
+    await Promise.all(
+      protectedFiles.map(async (f) => {
+        const level = await getCachedAccess(caller, f.id).catch(() => null);
+        if (level && (await isFileLocked(f, level))) lockedIds.add(f.id);
+      }),
+    );
     const fileIds = requested.filter((id) => !lockedIds.has(id));
 
     if (fileIds.length === 0) {
-      return NextResponse.json(
-        { error: requested.length ? "Selected files are password protected" : "No files selected" },
-        { status: 400 },
+      throw AppError.badRequest(
+        requested.length ? "Selected files are password protected" : "No files selected",
       );
     }
 
@@ -163,17 +167,7 @@ export async function POST(req: Request) {
         "Content-Disposition": 'attachment; filename="archive.zip"',
       },
     });
-  } catch (error: any) {
-    console.error("Bulk download error:", error);
-    if (error instanceof AppError) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: error.status || 400 },
-      );
-    }
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 },
-    );
+  } catch (error) {
+    return errorResponse(error);
   }
 }
