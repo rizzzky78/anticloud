@@ -24,6 +24,28 @@ const SIGNATURES: { mime: string; matches: (b: Buffer) => boolean }[] = [
 
 const VERIFIED_TYPES = new Set(SIGNATURES.map((s) => s.mime));
 
+const EXTENSION_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  pdf: "application/pdf",
+};
+
+/**
+ * The inline-rendered type a file name's extension claims, or null. Passing
+ * it to `resolveUploadMime` as the declared type makes "x.pdf" or "x.png"
+ * prove its content, whatever Content-Type the client sent.
+ */
+export function mimeForExtension(name: string): string | null {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? (EXTENSION_TYPES[name.slice(dot + 1).toLowerCase()] ?? null) : null;
+}
+
 /** The verified type the content's leading bytes prove, or null. */
 export function sniffMime(head: Buffer): string | null {
   return SIGNATURES.find((s) => s.matches(head))?.mime ?? null;

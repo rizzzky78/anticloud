@@ -645,7 +645,23 @@ export async function openShareLink(
 
   if (link.requireOtp) {
     if (!code) return { ok: false, message: "Enter the code sent to your email." };
+    // Each new code resets its own 5 tries; this caps wrong codes per link
+    // across every code issued, so requesting fresh codes buys no extra guesses.
+    const otpFailKey = `share-otp-fail:${link.id}`;
+    if (await isThrottled(otpFailKey, 15, 60 * 60)) {
+      return { ok: false, message: "Too many wrong codes. Try again later." };
+    }
     const result = await verifyShareOtp(link.id, code);
+    if (result === "invalid" || result === "locked") {
+      await recordFailure(otpFailKey, 60 * 60);
+      await recordAudit({
+        actorId: null,
+        action: "share_link.otp_failed",
+        targetType: link.fileId ? "file" : "folder",
+        targetId: link.fileId ?? link.folder?.path ?? null,
+        metadata: { linkId: link.id },
+      });
+    }
     if (result !== "ok") {
       const messages = {
         invalid: "That code is not correct.",

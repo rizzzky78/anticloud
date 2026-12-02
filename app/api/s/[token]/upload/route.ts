@@ -9,7 +9,7 @@ import { displayNameSchema, mimeTypeSchema } from "@/lib/paths";
 import { assertCanUpload } from "@/lib/folders";
 import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
-import { resolveUploadMime } from "@/lib/file-sniff";
+import { mimeForExtension, resolveUploadMime } from "@/lib/file-sniff";
 import { recordAudit } from "@/lib/audit";
 import { clientIp, getShareAccess, recordShareAccess } from "@/lib/share-links";
 
@@ -18,6 +18,8 @@ export const runtime = "nodejs";
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // same hard cap as /api/files/upload
 const UPLOADS_PER_WINDOW = 30;
 const UPLOAD_WINDOW_SECONDS = 600;
+// Per link across all clients: rotating addresses cannot flood the folder.
+const LINK_UPLOADS_PER_WINDOW = 100;
 
 function decodeHeader(value: string | null): string | null {
   if (value == null) return null;
@@ -68,7 +70,14 @@ export async function POST(
       UPLOADS_PER_WINDOW,
       UPLOAD_WINDOW_SECONDS,
     );
-    if (!limit.allowed) throw AppError.rateLimited("Too many uploads. Try again in a few minutes.");
+    const linkLimit = await checkRateLimit(
+      `share-upload:${link.id}`,
+      LINK_UPLOADS_PER_WINDOW,
+      UPLOAD_WINDOW_SECONDS,
+    );
+    if (!limit.allowed || !linkLimit.allowed) {
+      throw AppError.rateLimited("Too many uploads. Try again in a few minutes.");
+    }
 
     const size = parseInt(request.headers.get("content-length") ?? "", 10);
     if (!Number.isFinite(size) || size <= 0) throw AppError.badRequest("The file is empty");
@@ -126,7 +135,9 @@ export async function POST(
       if (hashing.bytes() !== size) {
         throw AppError.badRequest("Upload was incomplete. Please try again.");
       }
-      mimeType = resolveUploadMime(mimeResult.data, hashing.head());
+      // Anonymous content: an image/PDF extension must match the bytes too,
+      // not just the client's Content-Type.
+      mimeType = resolveUploadMime(mimeForExtension(displayName) ?? mimeResult.data, hashing.head());
       await db.file.create({
         data: {
           id,
