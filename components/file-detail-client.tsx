@@ -77,6 +77,7 @@ import { FileSharingPanel } from "@/components/file-sharing-panel";
 import { FileVersionsPanel } from "@/components/file-versions-panel";
 import { StarButton } from "@/components/star-button";
 import { FileIntegrity } from "@/components/file-integrity";
+import { FileDrivePanel } from "@/components/file-drive-panel";
 import { softDeleteFile, recoverFile } from "@/actions/file-config";
 import { compress, promoteDerivative } from "@/actions/compress";
 import { useJobs } from "@/components/jobs-context";
@@ -668,6 +669,14 @@ export function FileDetailClient({
 
                   {!isSoftDeleted && (
                     <FileIntegrity fileId={file.id} version={file.version ?? 1} />
+                  )}
+
+                  {!isSoftDeleted && (
+                    <FileDrivePanel
+                      fileId={file.id}
+                      version={file.version ?? 1}
+                      name={file.displayName}
+                    />
                   )}
 
                   {derivatives.length > 0 && (
