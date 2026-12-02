@@ -13,6 +13,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { addTag, removeTag } from "@/actions/tags";
+import { unwrap } from "@/lib/result";
 import { Tag as TagIcon, Plus, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,7 @@ export function FileTags({
 
     startTransition(async () => {
       try {
-        await addTag({ fileId, value: cleanTag });
+        unwrap(await addTag({ fileId, value: cleanTag }));
         setTags((prev) => [...prev, cleanTag]);
         toast.success(`Tag "${cleanTag}" added`);
         setInputValue("");
@@ -104,7 +105,7 @@ export function FileTags({
 
     startTransition(async () => {
       try {
-        await removeTag({ fileId, value: tagVal });
+        unwrap(await removeTag({ fileId, value: tagVal }));
         setTags((prev) => prev.filter((t) => t !== tagVal));
         toast.success(`Tag "${tagVal}" removed`);
       } catch (err: any) {

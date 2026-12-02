@@ -11,6 +11,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { search } from "@/actions/search";
+import { unwrap } from "@/lib/result";
 import { getFileIcon } from "@/components/file-list-types";
 import type { SearchResult } from "@/lib/search";
 import { Search, Loader2, ArrowRight } from "lucide-react";
@@ -49,7 +50,7 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
     const delayDebounce = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await search({ query: query.trim() });
+        const res = unwrap(await search({ query: query.trim() }));
         setResults(res.results || []);
       } catch (err) {
         console.error("Quick search failed:", err);

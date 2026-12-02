@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { getJob } from "@/actions/jobs";
+import { unwrap } from "@/lib/result";
 import { useSession } from "@/lib/auth-client";
 import { toast } from "sonner";
 
@@ -79,7 +80,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     await Promise.all(
       idsToFetch.map(async (id) => {
         try {
-          const job = await getJob({ jobId: id });
+          const job = unwrap(await getJob({ jobId: id }));
           fetchedJobs.push(job);
         } catch (err) {
           console.error(`Failed to fetch job ${id}`, err);

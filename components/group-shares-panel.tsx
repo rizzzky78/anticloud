@@ -20,6 +20,7 @@ import {
   type FileGroupGrant,
   type GroupSummary,
 } from "@/actions/groups";
+import { unwrap } from "@/lib/result";
 
 type ShareRole = "VIEWER" | "EDITOR" | "ADMIN";
 
@@ -58,8 +59,8 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
   const load = useCallback(async () => {
     try {
       const [g, all] = await Promise.all([
-        getFileGroupPermissions({ fileId }),
-        canManage ? listGroups() : Promise.resolve([]),
+        getFileGroupPermissions({ fileId }).then(unwrap),
+        canManage ? listGroups().then(unwrap) : Promise.resolve([]),
       ]);
       setGrants(g);
       setGroups(all);
@@ -76,7 +77,7 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
   const share = (targetGroupId: string, targetRole: ShareRole, expiresAt: string | null) =>
     startTransition(async () => {
       try {
-        await grantGroupRole({ fileId, groupId: targetGroupId, role: targetRole, expiresAt });
+        unwrap(await grantGroupRole({ fileId, groupId: targetGroupId, role: targetRole, expiresAt }));
         toast.success("Group access updated");
         setGroupId("");
         await load();
@@ -89,7 +90,7 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
   const revoke = (grant: FileGroupGrant) =>
     startTransition(async () => {
       try {
-        await revokeGroupRole({ fileId, groupId: grant.groupId });
+        unwrap(await revokeGroupRole({ fileId, groupId: grant.groupId }));
         toast.success(`Stopped sharing with ${grant.groupName}`);
         await load();
         onChanged?.();

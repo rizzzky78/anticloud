@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { formatBytes, formatRelativeDate } from "@/lib/format";
 import { deleteVersion, getFileVersions, restoreVersion } from "@/actions/versions";
+import { unwrap } from "@/lib/result";
 import type { FileVersionEntry } from "@/lib/versions";
 
 interface FileVersionsPanelProps {
@@ -51,7 +52,7 @@ export function FileVersionsPanel({
   const load = useCallback(async () => {
     try {
       setError(null);
-      setVersions(await getFileVersions({ fileId }));
+      setVersions(unwrap(await getFileVersions({ fileId })));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load versions");
     }
@@ -67,11 +68,11 @@ export function FileVersionsPanel({
     startTransition(async () => {
       try {
         if (kind === "restore") {
-          await restoreVersion({ versionId: version.id });
+          unwrap(await restoreVersion({ versionId: version.id }));
           toast.success(`Restored version ${version.version}`);
           onChanged();
         } else {
-          await deleteVersion({ versionId: version.id });
+          unwrap(await deleteVersion({ versionId: version.id }));
           toast.success(`Deleted version ${version.version}`);
         }
         setPending(null);

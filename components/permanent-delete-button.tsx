@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { deleteFilePermanently } from "@/actions/file-config";
+import { unwrap } from "@/lib/result";
 
 interface PermanentDeleteButtonProps {
   fileId: string;
@@ -34,7 +35,7 @@ export function PermanentDeleteButton({
   const handleConfirm = () => {
     startTransition(async () => {
       try {
-        await deleteFilePermanently({ fileId });
+        unwrap(await deleteFilePermanently({ fileId }));
         toast.success(`Permanently deleted "${displayName}"`);
         setOpen(false);
         onDeleted(fileId);

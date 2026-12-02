@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, Copy, Fingerprint, Files } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getFileIntegrity } from "@/actions/duplicates";
+import { unwrap } from "@/lib/result";
 import type { DuplicateFile } from "@/lib/duplicates";
 
 /** SHA-256 checksum and identical-content files the viewer can open. */
@@ -15,7 +16,7 @@ export function FileIntegrity({ fileId, version }: { fileId: string; version: nu
 
   useEffect(() => {
     let cancelled = false;
-    getFileIntegrity({ fileId })
+    getFileIntegrity({ fileId }).then(unwrap)
       .then((res) => {
         if (cancelled) return;
         setSha256(res.sha256);

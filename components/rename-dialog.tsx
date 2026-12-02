@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { renameFile } from "@/actions/files";
+import { unwrap } from "@/lib/result";
 import { toast } from "sonner";
 
 interface RenameDialogProps {
@@ -44,7 +45,7 @@ export function RenameDialog({
 
     startTransition(async () => {
       try {
-        await renameFile({ fileId, displayName: name.trim() });
+        unwrap(await renameFile({ fileId, displayName: name.trim() }));
         toast.success("File renamed successfully");
         onOpenChange(false);
         onSuccess();

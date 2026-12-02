@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { setVisibility } from "@/actions/files";
+import { unwrap } from "@/lib/result";
 import { toast } from "sonner";
 
 interface VisibilityDialogProps {
@@ -49,7 +50,7 @@ export function VisibilityDialog({
 
     startTransition(async () => {
       try {
-        await setVisibility({ fileId, visibility });
+        unwrap(await setVisibility({ fileId, visibility }));
         toast.success("File visibility updated");
         onOpenChange(false);
         onSuccess();

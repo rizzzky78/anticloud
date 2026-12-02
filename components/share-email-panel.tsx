@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getShareEmailEnabled, shareByEmail } from "@/actions/share-links";
+import { unwrap } from "@/lib/result";
 import {
   LinkControlsFields,
   controlsToPayload,
@@ -62,7 +63,7 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    getShareEmailEnabled()
+    getShareEmailEnabled().then(unwrap)
       .then(setEnabled)
       .catch(() => setEnabled(false));
   }, []);
@@ -111,12 +112,12 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
           target.kind === "FILE"
             ? { ...payload, kind: "FILE", fileId: target.fileId }
             : { ...payload, kind: mode, folderPath: target.folderPath };
-        const res = await shareByEmail({
+        const res = unwrap(await shareByEmail({
           link,
           emails: list.slice(0, MAX_RECIPIENTS),
           message: message.trim() || undefined,
           requireOtp,
-        });
+        }));
         if (res.sent.length) {
           toast.success(`Sent to ${res.sent.length} recipient${res.sent.length === 1 ? "" : "s"}`);
         }

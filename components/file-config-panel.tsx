@@ -26,6 +26,7 @@ import {
   revokePermanentToken,
   setFilePassword,
 } from "@/actions/file-config";
+import { unwrap } from "@/lib/result";
 import { Input } from "@/components/ui/input";
 import {
   CalendarIcon,
@@ -110,10 +111,10 @@ export function FileConfigPanel({
     setExpiryDate(date);
     startTransition(async () => {
       try {
-        await setTTL({
+        unwrap(await setTTL({
           fileId: file.id,
           expiresAt: date ? date.toISOString() : null,
-        });
+        }));
         toast.success(date ? "Expiration date updated" : "Expiration cleared");
         onSuccess();
       } catch (err: any) {
@@ -128,7 +129,7 @@ export function FileConfigPanel({
     setIsReadOnlyState(checked);
     startTransition(async () => {
       try {
-        await setReadOnly({ fileId: file.id, isReadOnly: checked });
+        unwrap(await setReadOnly({ fileId: file.id, isReadOnly: checked }));
         toast.success(
           checked ? "File set to read-only" : "File read-only flag lifted",
         );
@@ -144,10 +145,10 @@ export function FileConfigPanel({
     setIsMentionRestrictedState(checked);
     startTransition(async () => {
       try {
-        await setMentionRestricted({
+        unwrap(await setMentionRestricted({
           fileId: file.id,
           isMentionRestricted: checked,
-        });
+        }));
         toast.success(
           checked
             ? "File access gated by mentions"
@@ -167,7 +168,7 @@ export function FileConfigPanel({
   const handlePasswordChange = (password: string | null) => {
     startTransition(async () => {
       try {
-        await setFilePassword({ fileId: file.id, password });
+        unwrap(await setFilePassword({ fileId: file.id, password }));
         setHasPassword(!!password);
         setNewPassword("");
         toast.success(password ? "Access password saved" : "Access password removed");
@@ -181,7 +182,7 @@ export function FileConfigPanel({
   const handleGenerateLink = () => {
     startTransition(async () => {
       try {
-        const res = await generatePermanentToken({ fileId: file.id });
+        const res = unwrap(await generatePermanentToken({ fileId: file.id }));
         setPermanentToken(res.token);
         setPermanentUrl(res.url);
         toast.success("Permanent link generated");
@@ -195,7 +196,7 @@ export function FileConfigPanel({
   const handleRevokeLink = () => {
     startTransition(async () => {
       try {
-        await revokePermanentToken({ fileId: file.id });
+        unwrap(await revokePermanentToken({ fileId: file.id }));
         setPermanentToken(null);
         setPermanentUrl(null);
         toast.success("Permanent link revoked");

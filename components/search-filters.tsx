@@ -24,6 +24,7 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { searchUsers } from "@/actions/users";
+import { unwrap } from "@/lib/result";
 import {
   CalendarIcon,
   Tag,
@@ -130,7 +131,7 @@ export function SearchFilters({ className }: SearchFiltersProps) {
     const delayDebounce = setTimeout(async () => {
       setSearchingUsers(true);
       try {
-        const users = await searchUsers(userQuery.trim());
+        const users = unwrap(await searchUsers(userQuery.trim()));
         setUserResults(users || []);
       } catch (err) {
         console.error("User search failed:", err);
@@ -151,7 +152,7 @@ export function SearchFilters({ className }: SearchFiltersProps) {
     // We can run a small search or just use a placeholder
     const fetchUploaderName = async () => {
       try {
-        const users = await searchUsers(uploaderParam);
+        const users = unwrap(await searchUsers(uploaderParam));
         const match = users.find((u) => u.id === uploaderParam);
         if (match) {
           setUploaderName(match.name);

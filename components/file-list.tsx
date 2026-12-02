@@ -37,6 +37,7 @@ import { UploadDialog } from "@/components/upload-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useJobs } from "@/components/jobs-context";
 import { bulkSoftDeleteFiles } from "@/actions/file-config";
+import { unwrap } from "@/lib/result";
 import { canManage } from "@/lib/ui-access";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -167,9 +168,9 @@ export function FileList({
     );
 
     try {
-      const { deleted, failed } = await bulkSoftDeleteFiles({
+      const { deleted, failed } = unwrap(await bulkSoftDeleteFiles({
         fileIds: manageableSelectedIds,
-      });
+      }));
 
       if (deleted.length > 0 && failed.length === 0) {
         toast.success(

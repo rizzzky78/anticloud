@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/select";
 import { FolderShareDialog } from "@/components/folder-share-dialog";
 import { createFolder, deleteFolder, moveFolder, renameFolder } from "@/actions/folders";
+import { unwrap } from "@/lib/result";
 
 interface FolderToolbarProps {
   currentFolderPath: string;
@@ -122,7 +123,7 @@ export function FolderToolbar({
 
   const submitCreate = () =>
     run(async () => {
-      const { path } = await createFolder({ parentPath: currentFolderPath, name });
+      const { path } = unwrap(await createFolder({ parentPath: currentFolderPath, name }));
       toast.success(`Folder "${lastSegment(path)}" created`);
       setDialog(null);
       goTo(path);
@@ -130,7 +131,7 @@ export function FolderToolbar({
 
   const submitRename = () =>
     run(async () => {
-      const { path } = await renameFolder({ path: currentFolderPath, name });
+      const { path } = unwrap(await renameFolder({ path: currentFolderPath, name }));
       toast.success("Folder renamed");
       setDialog(null);
       goTo(path);
@@ -138,7 +139,7 @@ export function FolderToolbar({
 
   const submitMove = () =>
     run(async () => {
-      const { path } = await moveFolder({ path: currentFolderPath, newParentPath: moveTarget });
+      const { path } = unwrap(await moveFolder({ path: currentFolderPath, newParentPath: moveTarget }));
       toast.success("Folder moved");
       setDialog(null);
       goTo(path);
@@ -146,7 +147,7 @@ export function FolderToolbar({
 
   const submitDelete = () =>
     run(async () => {
-      const { filesTrashed } = await deleteFolder({ path: currentFolderPath });
+      const { filesTrashed } = unwrap(await deleteFolder({ path: currentFolderPath }));
       toast.success(
         `Folder deleted${filesTrashed ? ` · ${filesTrashed} file(s) moved to the Recycle Bin` : ""}`,
       );

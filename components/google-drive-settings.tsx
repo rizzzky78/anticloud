@@ -31,6 +31,7 @@ import {
   retryFailedDriveSyncs,
   type DriveStatus,
 } from "@/actions/google-drive";
+import { unwrap } from "@/lib/result";
 
 /** Google Drive connection (consent) card. Renders nothing when not configured. */
 export function GoogleDriveSettings() {
@@ -40,7 +41,7 @@ export function GoogleDriveSettings() {
   const [removeCopies, setRemoveCopies] = useState(false);
 
   const load = useCallback(() => {
-    getDriveStatus().then(setStatus).catch(() => setStatus(null));
+    getDriveStatus().then(unwrap).then(setStatus).catch(() => setStatus(null));
   }, []);
 
   useEffect(() => {
@@ -77,7 +78,7 @@ export function GoogleDriveSettings() {
   const disconnect = async () => {
     setBusy(true);
     try {
-      const res = await disconnectGoogleDrive({ removeCopies });
+      const res = unwrap(await disconnectGoogleDrive({ removeCopies }));
       toast.success(
         removeCopies
           ? `Google Drive disconnected. ${res.removed} cop${res.removed === 1 ? "y" : "ies"} removed from Drive${res.failed ? `, ${res.failed} could not be removed` : ""}.`
@@ -96,7 +97,7 @@ export function GoogleDriveSettings() {
   const retry = async () => {
     setBusy(true);
     try {
-      const { queued } = await retryFailedDriveSyncs();
+      const { queued } = unwrap(await retryFailedDriveSyncs());
       toast.success(`Retrying ${queued} file${queued === 1 ? "" : "s"}`);
       load();
     } catch (err: any) {

@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createUserAccount } from "@/actions/admin-users";
+import { unwrap } from "@/lib/result";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 type NewRole = "SUPERADMIN" | "ADMIN" | "VIEWER" | "GUEST";
@@ -50,13 +51,13 @@ export function AdminCreateUserDialog({ canCreateSuperadmin }: { canCreateSupera
     e.preventDefault();
     startTransition(async () => {
       try {
-        await createUserAccount({
+        unwrap(await createUserAccount({
           name,
           email,
           username: username || undefined,
           password,
           role,
-        });
+        }));
         toast.success(`Account created for ${name}`);
         setOpen(false);
         reset();

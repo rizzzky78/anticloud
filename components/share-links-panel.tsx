@@ -61,6 +61,7 @@ import {
   type ShareActivityItem,
   type ShareLinkItem,
 } from "@/actions/share-links";
+import { unwrap } from "@/lib/result";
 import {
   LinkControlsFields,
   controlsToPayload,
@@ -121,7 +122,7 @@ const EVENT_LABEL: Record<ShareActivityItem["event"], { label: string; Icon: typ
 function ActivityList({ linkId }: { linkId: string }) {
   const [items, setItems] = useState<ShareActivityItem[] | null>(null);
   useEffect(() => {
-    getShareLinkActivity({ linkId })
+    getShareLinkActivity({ linkId }).then(unwrap)
       .then(setItems)
       .catch(() => setItems([]));
   }, [linkId]);
@@ -188,11 +189,11 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
   const load = useCallback(async () => {
     try {
       setLinks(
-        await listShareLinks(
+        unwrap(await listShareLinks(
           target.kind === "FILE"
             ? { fileId: target.fileId }
             : { folderPath: target.folderPath, kind: target.kind },
-        ),
+        )),
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load links");
@@ -220,11 +221,11 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
   const handleCreate = () =>
     run(async () => {
       const payload = controlsToPayload(form, kind);
-      const link = await createShareLink(
+      const link = unwrap(await createShareLink(
         target.kind === "FILE"
           ? { ...payload, kind: "FILE", fileId: target.fileId }
           : { ...payload, kind: target.kind, folderPath: target.folderPath },
-      );
+      ));
       setLinks((prev) => [link, ...(prev ?? [])]);
       setForm(emptyControls(kind));
       setShowForm(false);
@@ -235,10 +236,10 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
   const handleEdit = () =>
     run(async () => {
       if (!editing) return;
-      const link = await updateShareLink({
+      const link = unwrap(await updateShareLink({
         linkId: editing.id,
         ...controlsToPayload(editForm, editing.kind, true),
-      });
+      }));
       replace(link);
       setEditing(null);
       toast.success("Link updated");
@@ -247,7 +248,7 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
   const handleRegenerate = () =>
     run(async () => {
       if (!regenTarget) return;
-      const link = await regenerateShareLink({ linkId: regenTarget.id });
+      const link = unwrap(await regenerateShareLink({ linkId: regenTarget.id }));
       replace(link);
       setRegenTarget(null);
       await copy(link.id, link.url);
@@ -257,7 +258,7 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
   const handleRevoke = () =>
     run(async () => {
       if (!revokeTarget) return;
-      await revokeShareLink({ linkId: revokeTarget.id });
+      unwrap(await revokeShareLink({ linkId: revokeTarget.id }));
       setRevokeTarget(null);
       toast.success("Link revoked");
       await load();
@@ -265,7 +266,7 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
 
   const handleResend = (link: ShareLinkItem) =>
     run(async () => {
-      await resendShareEmail({ linkId: link.id });
+      unwrap(await resendShareEmail({ linkId: link.id }));
       toast.success(`Email sent again to ${link.recipientEmail}`);
     }, "Failed to send email");
 

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { setStarred } from "@/actions/stars";
+import { unwrap } from "@/lib/result";
 
 interface StarButtonProps {
   fileId: string;
@@ -27,7 +28,7 @@ export function StarButton({ fileId, initialStarred, onChange, className }: Star
     setStarredState(next);
     startTransition(async () => {
       try {
-        await setStarred({ fileId, starred: next });
+        unwrap(await setStarred({ fileId, starred: next }));
         onChange?.(next);
       } catch (err) {
         setStarredState(!next);

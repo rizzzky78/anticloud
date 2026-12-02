@@ -35,6 +35,7 @@ import {
   setUserDisabled,
   signOutUserEverywhere,
 } from "@/actions/admin-users";
+import { unwrap } from "@/lib/result";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 interface AdminUserActionsProps {
@@ -90,13 +91,13 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
             <KeyRound className="size-4 mr-2" /> Reset password
           </DropdownMenuItem>
           <DropdownMenuItem
-            onClick={() => run(() => signOutUserEverywhere({ userId: user.id }), `${user.name} was signed out everywhere`)}
+            onClick={() => run(() => signOutUserEverywhere({ userId: user.id }).then(unwrap), `${user.name} was signed out everywhere`)}
           >
             <LogOut className="size-4 mr-2" /> Sign out everywhere
           </DropdownMenuItem>
           {disabled ? (
             <DropdownMenuItem
-              onClick={() => run(() => setUserDisabled({ userId: user.id, disabled: false }), `${user.name} can sign in again`)}
+              onClick={() => run(() => setUserDisabled({ userId: user.id, disabled: false }).then(unwrap), `${user.name} can sign in again`)}
             >
               <CheckCircle2 className="size-4 mr-2" /> Enable account
             </DropdownMenuItem>
@@ -140,7 +141,7 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialog(null)} disabled={isPending}>Cancel</Button>
                 <Button
-                  onClick={() => run(() => resetUserPassword({ userId: user.id, password }), "Password reset")}
+                  onClick={() => run(() => resetUserPassword({ userId: user.id, password }).then(unwrap), "Password reset")}
                   disabled={isPending || password.length < PASSWORD_MIN_LENGTH}
                 >
                   {isPending ? <Loader2 className="size-4 animate-spin" /> : "Reset password"}
@@ -174,7 +175,7 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
                   className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                   onClick={() =>
                     run(
-                      () => setUserDisabled({ userId: user.id, disabled: true, reason: reason || undefined }),
+                      () => setUserDisabled({ userId: user.id, disabled: true, reason: reason || undefined }).then(unwrap),
                       `${user.name} was disabled`,
                     )
                   }
@@ -221,7 +222,7 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
                         deleteUserAccount({
                           userId: user.id,
                           transferToUserId: transferTo === "none" ? null : transferTo,
-                        }),
+                        }).then(unwrap),
                       `${user.name} was deleted`,
                     )
                   }

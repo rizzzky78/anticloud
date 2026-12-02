@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { moveFile } from "@/actions/files";
+import { unwrap } from "@/lib/result";
 import { toast } from "sonner";
 
 interface MoveDialogProps {
@@ -78,7 +79,7 @@ export function MoveDialog({
 
     startTransition(async () => {
       try {
-        await moveFile({ fileId, folderPath: targetPath });
+        unwrap(await moveFile({ fileId, folderPath: targetPath }));
         toast.success(`File moved to ${targetPath}`);
         onOpenChange(false);
         onSuccess();

@@ -27,6 +27,7 @@ import {
   shareFolder,
   type FolderShareItem,
 } from "@/actions/folders";
+import { unwrap } from "@/lib/result";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ShareLinksPanel } from "@/components/share-links-panel";
 import { ShareEmailPanel } from "@/components/share-email-panel";
@@ -86,7 +87,7 @@ function FolderPeoplePanel({
 
   const load = useCallback(async () => {
     try {
-      const [s, g] = await Promise.all([listFolderShares({ path }), listGroups()]);
+      const [s, g] = await Promise.all([listFolderShares({ path }).then(unwrap), listGroups().then(unwrap)]);
       setShares(s);
       setGroups(g);
     } catch (err) {
@@ -107,7 +108,7 @@ function FolderPeoplePanel({
     }
     const t = setTimeout(async () => {
       try {
-        setHits((await searchUsers(q)) as UserHit[]);
+        setHits(unwrap(await searchUsers(q)) as UserHit[]);
       } catch {
         setHits([]);
       }
@@ -118,7 +119,7 @@ function FolderPeoplePanel({
   const submit = (t: Target, r: ShareRole, expiresAt: string | null) =>
     startTransition(async () => {
       try {
-        await shareFolder({ path, targetType: t.type, targetId: t.id, role: r, expiresAt });
+        unwrap(await shareFolder({ path, targetType: t.type, targetId: t.id, role: r, expiresAt }));
         toast.success(`Shared with ${t.name}`);
         setTarget(null);
         setQuery("");
@@ -131,7 +132,7 @@ function FolderPeoplePanel({
   const revoke = (share: FolderShareItem) =>
     startTransition(async () => {
       try {
-        await revokeFolderShare({ shareId: share.id });
+        unwrap(await revokeFolderShare({ shareId: share.id }));
         toast.success(`Stopped sharing with ${share.name}`);
         await load();
       } catch (err) {

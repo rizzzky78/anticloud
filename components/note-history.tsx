@@ -9,6 +9,7 @@ import {
   DialogDescription,
 } from "@/components/responsive-dialog";
 import { getNoteHistory, type NoteSnapshot } from "@/actions/notes";
+import { unwrap } from "@/lib/result";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -37,14 +38,14 @@ export function NoteHistoryDialog({
     if (isOpen && canView) {
       setLoading(true);
       setError(false);
-      getNoteHistory({ fileId, limit: 50 })
+      getNoteHistory({ fileId, limit: 50 }).then(unwrap)
         .then((data) => {
           setHistory(data);
         })
         .catch((err) => {
           console.error("Failed to load note history", err);
           setError(true);
-          toast.error("Failed to load note history");
+          toast.error(err.message || "Failed to load note history");
         })
         .finally(() => {
           setLoading(false);

@@ -7,6 +7,7 @@ import {
   revokeFileRole,
 } from "@/actions/roles";
 import { searchUsers } from "@/actions/users";
+import { unwrap } from "@/lib/result";
 import { canManage } from "@/lib/ui-access";
 import { GroupSharesPanel } from "@/components/group-shares-panel";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -163,7 +164,7 @@ export function FileSharingPanel({
   const fetchPermissions = async () => {
     try {
       setLoading(true);
-      const res = await getFilePermissions({ fileId });
+      const res = unwrap(await getFilePermissions({ fileId }));
       // Map/cast to local type safely
       setPermissions(res as any);
     } catch (err: any) {
@@ -187,7 +188,7 @@ export function FileSharingPanel({
     const delayDebounce = setTimeout(async () => {
       setSearchingUsers(true);
       try {
-        const users = await searchUsers(userQuery.trim());
+        const users = unwrap(await searchUsers(userQuery.trim()));
         // Filter out file owner and users who already have explicit permission
         const filtered = (users as ShareGrantUser[]).filter(
           (u) =>
@@ -210,7 +211,7 @@ export function FileSharingPanel({
 
     startTransition(async () => {
       try {
-        await grantFileRole({
+        unwrap(await grantFileRole({
           fileId,
           targetUserId: selectedUser.id,
           role: selectedRole,
@@ -220,7 +221,7 @@ export function FileSharingPanel({
               : new Date(
                   Date.now() + Number(selectedExpiry) * 24 * 60 * 60 * 1000,
                 ).toISOString(),
-        });
+        }));
         toast.success(
           `Shared with ${selectedUser.name} as ${roleLabel(selectedRole)}`,
         );
@@ -239,12 +240,12 @@ export function FileSharingPanel({
     if (grant.role === role) return;
     startTransition(async () => {
       try {
-        await grantFileRole({
+        unwrap(await grantFileRole({
           fileId,
           targetUserId: grant.userId,
           role,
           expiresAt: grant.expiresAt ? new Date(grant.expiresAt).toISOString() : null,
-        });
+        }));
         toast.success(`${grant.user.name} is now ${roleLabel(role)}`);
         fetchPermissions();
         if (onSuccess) onSuccess();
@@ -259,10 +260,10 @@ export function FileSharingPanel({
 
     startTransition(async () => {
       try {
-        await revokeFileRole({
+        unwrap(await revokeFileRole({
           fileId,
           targetUserId: revokeTarget.userId,
-        });
+        }));
         toast.success(`Revoked access for ${revokeTarget.user.name}`);
         setRevokeTarget(null);
         fetchPermissions();

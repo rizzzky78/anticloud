@@ -80,6 +80,7 @@ import { FileIntegrity } from "@/components/file-integrity";
 import { FileDrivePanel } from "@/components/file-drive-panel";
 import { softDeleteFile, recoverFile } from "@/actions/file-config";
 import { compress, promoteDerivative } from "@/actions/compress";
+import { unwrap } from "@/lib/result";
 import { useJobs } from "@/components/jobs-context";
 import { FileMetaRecord } from "@/lib/file-meta";
 import { toast } from "sonner";
@@ -188,7 +189,7 @@ export function FileDetailClient({
   const handleDelete = () => {
     startTransition(async () => {
       try {
-        await softDeleteFile({ fileId: file.id });
+        unwrap(await softDeleteFile({ fileId: file.id }));
         toast.success("File moved to recycle bin");
         setIsDeleteOpen(false);
         router.push("/files");
@@ -201,7 +202,7 @@ export function FileDetailClient({
   const handleRecover = () => {
     startTransition(async () => {
       try {
-        await recoverFile({ fileId: file.id });
+        unwrap(await recoverFile({ fileId: file.id }));
         toast.success("File recovered successfully");
         router.refresh();
       } catch (err: any) {
@@ -214,7 +215,7 @@ export function FileDetailClient({
     setIsCompressing(true);
     const toastId = toast.loading("Queueing compression job...");
     try {
-      const { jobId } = await compress({ fileId: file.id });
+      const { jobId } = unwrap(await compress({ fileId: file.id }));
       addJob(jobId);
       toast.success("Compression job enqueued!", {
         id: toastId,
@@ -233,7 +234,7 @@ export function FileDetailClient({
     setIsPromoting(derivativeId);
     const toastId = toast.loading("Swapping files to make canonical...");
     try {
-      await promoteDerivative({ derivativeId });
+      unwrap(await promoteDerivative({ derivativeId }));
       toast.success("File promoted to canonical!", { id: toastId });
       router.refresh();
     } catch (err: any) {

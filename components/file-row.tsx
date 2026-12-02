@@ -57,6 +57,7 @@ import { ReplaceFileDialog } from "@/components/replace-file-dialog";
 import { FileShareDialog } from "@/components/file-share-dialog";
 import { StarButton } from "@/components/star-button";
 import { softDeleteFile } from "@/actions/file-config";
+import { unwrap } from "@/lib/result";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -97,7 +98,7 @@ export function FileRow({
   const handleDelete = () => {
     startTransition(async () => {
       try {
-        await softDeleteFile({ fileId: file.id });
+        unwrap(await softDeleteFile({ fileId: file.id }));
         toast.success("File moved to recycle bin");
         setIsDeleteOpen(false);
         onSuccess();

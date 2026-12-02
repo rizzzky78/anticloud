@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { openShareLink, sendShareOtp } from "@/actions/share-links";
+import { unwrap } from "@/lib/result";
 
 interface ShareGateProps {
   token: string;
@@ -36,7 +37,7 @@ export function ShareGate({ token, needsPassword, otpEmail, opensLeft }: ShareGa
     setError(null);
     startSending(async () => {
       try {
-        const res = await sendShareOtp({ token });
+        const res = unwrap(await sendShareOtp({ token }));
         if (res.ok) setCodeNotice(res.message);
         else setError(res.message);
       } catch {
@@ -50,11 +51,11 @@ export function ShareGate({ token, needsPassword, otpEmail, opensLeft }: ShareGa
     setError(null);
     startTransition(async () => {
       try {
-        const res = await openShareLink({
+        const res = unwrap(await openShareLink({
           token,
           password: needsPassword ? password : undefined,
           code: otpEmail ? code : undefined,
-        });
+        }));
         if (res.ok) router.refresh();
         else setError(res.message ?? "Unable to open this link.");
       } catch {

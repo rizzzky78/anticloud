@@ -17,6 +17,7 @@ import {
   markAllRead,
   getUnreadCount,
 } from "@/actions/notifications";
+import { unwrap } from "@/lib/result";
 
 interface NotificationItem {
   id: string;
@@ -42,7 +43,7 @@ export function NotificationsPopover() {
   // Load unread count
   const loadUnreadCount = useCallback(async () => {
     try {
-      const count = await getUnreadCount();
+      const count = unwrap(await getUnreadCount());
       setUnreadCount(count);
     } catch (err) {
       console.error("Failed to load unread count", err);
@@ -53,7 +54,7 @@ export function NotificationsPopover() {
   const loadNotifications = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getNotifications({ limit: 10 });
+      const data = unwrap(await getNotifications({ limit: 10 }));
       // Map Date objects to string if they are serialized
       setNotifications(data.notifications as any);
     } catch (err) {
@@ -128,7 +129,7 @@ export function NotificationsPopover() {
 
   const handleMarkAsRead = async (id: string, fileId?: string) => {
     try {
-      await markAsRead({ notificationId: id });
+      unwrap(await markAsRead({ notificationId: id }));
       
       // Update local state
       setNotifications((prev) =>
@@ -150,7 +151,7 @@ export function NotificationsPopover() {
   const handleMarkAllRead = () => {
     startTransition(async () => {
       try {
-        await markAllRead();
+        unwrap(await markAllRead());
         setNotifications((prev) =>
           prev.map((n) => ({ ...n, readAt: new Date() }))
         );

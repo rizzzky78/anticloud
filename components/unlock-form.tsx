@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { unlockFile } from "@/actions/file-config";
+import { unwrap } from "@/lib/result";
 
 /** Password prompt for a password-protected file. */
 export function UnlockForm({ fileId }: { fileId: string }) {
@@ -20,7 +21,7 @@ export function UnlockForm({ fileId }: { fileId: string }) {
     setError(null);
     startTransition(async () => {
       try {
-        const res = await unlockFile({ fileId, password });
+        const res = unwrap(await unlockFile({ fileId, password }));
         if (res.ok) {
           router.refresh();
         } else {

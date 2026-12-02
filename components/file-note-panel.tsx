@@ -8,6 +8,7 @@ import {
   getNoteHistory,
   type NoteSnapshot,
 } from "@/actions/notes";
+import { unwrap } from "@/lib/result";
 import {
   Card,
   CardContent,
@@ -124,13 +125,13 @@ export function FileNotePanel({
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    getCurrentNote({ fileId })
+    getCurrentNote({ fileId }).then(unwrap)
       .then((note) => {
         if (cancelled) return;
         setCurrentNote(note);
         setDraftBody(note?.body ?? "");
       })
-      .catch(() => toast.error("Failed to load note"))
+      .catch((err) => toast.error(err.message || "Failed to load note"))
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -144,13 +145,13 @@ export function FileNotePanel({
     if (tab !== "history" || historyLoaded) return;
     let cancelled = false;
     setHistoryLoading(true);
-    getNoteHistory({ fileId })
+    getNoteHistory({ fileId }).then(unwrap)
       .then((rows) => {
         if (cancelled) return;
         setHistory(rows);
         setHistoryLoaded(true);
       })
-      .catch(() => toast.error("Failed to load history"))
+      .catch((err) => toast.error(err.message || "Failed to load history"))
       .finally(() => {
         if (!cancelled) setHistoryLoading(false);
       });
@@ -164,14 +165,14 @@ export function FileNotePanel({
     if (saving || isReadOnly || !isDirty) return;
     setSaving(true);
     try {
-      const saved = await saveNote({ fileId, body: draftBody });
+      const saved = unwrap(await saveNote({ fileId, body: draftBody }));
       setCurrentNote(saved);
       setDraftBody(saved.body);
       // Invalidate history cache so next visit re-fetches.
       setHistoryLoaded(false);
       toast.success(`Note saved (v${saved.version})`);
-    } catch {
-      toast.error("Failed to save note");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save note");
     } finally {
       setSaving(false);
     }

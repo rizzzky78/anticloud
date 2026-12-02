@@ -36,6 +36,7 @@ import {
   unlinkFileFromDrive,
   type FileDriveState,
 } from "@/actions/google-drive";
+import { unwrap } from "@/lib/result";
 
 const POLL_MS = 3000;
 
@@ -52,7 +53,7 @@ export function FileDrivePanel({ fileId, version, name }: { fileId: string; vers
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(
-    () => getFileDriveState({ fileId }).then(setState).catch(() => setState(null)),
+    () => getFileDriveState({ fileId }).then(unwrap).then(setState).catch(() => setState(null)),
     [fileId],
   );
 
@@ -156,7 +157,7 @@ export function FileDrivePanel({ fileId, version, name }: { fileId: string; vers
               disabled={busy}
               onClick={() =>
                 run(
-                  () => linkFileToDrive({ fileId, sharing: publicLink && !state.hasPassword ? "PUBLIC" : "PRIVATE" }),
+                  () => linkFileToDrive({ fileId, sharing: publicLink && !state.hasPassword ? "PUBLIC" : "PRIVATE" }).then(unwrap),
                   "Uploading to Google Drive…",
                 )
               }
@@ -207,7 +208,7 @@ export function FileDrivePanel({ fileId, version, name }: { fileId: string; vers
               checked={link.sharing === "PUBLIC"}
               onCheckedChange={(on) =>
                 run(
-                  () => setDriveSharing({ fileId, sharing: on ? "PUBLIC" : "PRIVATE" }),
+                  () => setDriveSharing({ fileId, sharing: on ? "PUBLIC" : "PRIVATE" }).then(unwrap),
                   on ? "Drive copy is now shared by link" : "Drive copy is now private",
                 )
               }
@@ -226,7 +227,7 @@ export function FileDrivePanel({ fileId, version, name }: { fileId: string; vers
                 variant="outline"
                 className="flex-1"
                 disabled={busy}
-                onClick={() => run(() => retryDriveSync({ fileId }), "Retrying sync")}
+                onClick={() => run(() => retryDriveSync({ fileId }).then(unwrap), "Retrying sync")}
               >
                 <RefreshCw className="size-3.5" /> Retry
               </Button>
@@ -269,7 +270,7 @@ export function FileDrivePanel({ fileId, version, name }: { fileId: string; vers
                   onClick={(e) => {
                     e.preventDefault();
                     run(
-                      () => unlinkFileFromDrive({ fileId, removeCopy: removeCopy && !!link.webViewLink }),
+                      () => unlinkFileFromDrive({ fileId, removeCopy: removeCopy && !!link.webViewLink }).then(unwrap),
                       "Unlinked from Google Drive",
                     ).then(() => setUnlinkOpen(false));
                   }}

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/command";
 import { addMention, removeMention } from "@/actions/mentions";
 import { searchUsers } from "@/actions/users";
+import { unwrap } from "@/lib/result";
 import { AtSign, Plus, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -67,7 +68,7 @@ export function FileMentions({
     const delayDebounce = setTimeout(async () => {
       setLoading(true);
       try {
-        const users = await searchUsers(query.trim());
+        const users = unwrap(await searchUsers(query.trim()));
         // Filter out already mentioned users
         const filtered = users.filter(
           (u) => !mentions.some((m) => m.id === u.id),
@@ -86,7 +87,7 @@ export function FileMentions({
   const handleAddMention = (user: MentionedUser) => {
     startTransition(async () => {
       try {
-        await addMention({ fileId, mentionedUserId: user.id });
+        unwrap(await addMention({ fileId, mentionedUserId: user.id }));
         setMentions((prev) => [...prev, user]);
         toast.success(`Mentioned ${user.name}`);
         setQuery("");
@@ -100,7 +101,7 @@ export function FileMentions({
   const handleRemoveMention = (userId: string, userName: string) => {
     startTransition(async () => {
       try {
-        await removeMention({ fileId, mentionedUserId: userId });
+        unwrap(await removeMention({ fileId, mentionedUserId: userId }));
         setMentions((prev) => prev.filter((m) => m.id !== userId));
         toast.success(`Removed mention for ${userName}`);
       } catch (err: any) {
