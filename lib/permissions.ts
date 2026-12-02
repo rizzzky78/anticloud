@@ -83,6 +83,24 @@ export function resolveAccess(
 }
 
 const PERM_TTL_SECONDS = 60 * 5; // 5 minutes cache TTL
+/**
+ * Invalidation epochs. Cached decisions embed the current global, per-user and
+ * per-file epoch in their key; invalidating sets a fresh epoch value instead
+ * of SCANning the keyspace. Epochs outlive every entry keyed under them (TTL >
+ * PERM_TTL) and are never reused, so an expired epoch can't resurrect a stale
+ * decision.
+ */
+const EPOCH_TTL_SECONDS = 60 * 60;
+const globalEpochKey = redisKey(NS.perm, "epoch");
+const userEpochKey = (userId: string) => redisKey(NS.perm, "epoch", "u", userId);
+const fileEpochKey = (fileId: string) => redisKey(NS.perm, "epoch", "f", fileId);
+
+async function permCacheKey(userId: string | null, fileId: string): Promise<string> {
+  const keys = [globalEpochKey, fileEpochKey(fileId)];
+  if (userId) keys.push(userEpochKey(userId));
+  const epochs = await redis.mget(...keys);
+  return redisKey(NS.perm, userId ?? "guest", fileId, ...epochs.map((e) => e ?? "0"));
+}
 
 /**
  * Resolves and caches the access level for a user-file pair. Does not check
@@ -93,7 +111,7 @@ export async function getCachedAccess(
   user: UserWithRole | null,
   fileId: string,
 ): Promise<AccessLevel | null> {
-  const cacheKey = redisKey(NS.perm, user ? user.id : "guest", fileId);
+  const cacheKey = await permCacheKey(user?.id ?? null, fileId);
   const cached = await redis.get(cacheKey);
   if (cached) {
     if (cached === "NONE") return null;
@@ -204,17 +222,14 @@ export async function requireContributor(
 }
 
 /**
- * Invalidates the permission cache for a given user or file.
- * Passing null for a parameter treats it as a wildcard.
+ * Invalidates cached permission decisions for a user, a file, both, or (both
+ * null) everything. O(1): bumps the matching epoch rather than scanning keys.
  */
 export async function invalidatePermCache(userId: string | null, fileId: string | null) {
-  const pattern = redisKey(NS.perm, userId || "*", fileId || "*");
-  let cursor = "0";
-  do {
-    const [next, keys] = await redis.scan(cursor, "MATCH", pattern, "COUNT", 200);
-    cursor = next;
-    if (keys.length > 0) await redis.unlink(...keys);
-  } while (cursor !== "0");
+  // ponytail: user+file bumps the whole file's epoch; a per-pair epoch isn't worth a 4th key.
+  const key = fileId ? fileEpochKey(fileId) : userId ? userEpochKey(userId) : globalEpochKey;
+  const epoch = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  await redis.set(key, epoch, "EX", EPOCH_TTL_SECONDS);
 }
 
 type ListUser = { id: string; role: string } | null;
