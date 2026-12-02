@@ -128,15 +128,15 @@ export function FileTags({
           <Badge
             key={tag}
             variant="secondary"
-            className="group/tag flex items-center gap-1 text-xs px-2 py-0.5"
+            className="group/tag flex max-w-full items-center gap-1 px-2 py-0.5 text-xs"
           >
-            #{tag}
+            <span className="truncate">#{tag}</span>
             {showAddControl && (
               <button
                 type="button"
                 onClick={() => handleRemoveTag(tag)}
                 disabled={isPending}
-                className="text-muted-foreground hover:text-foreground rounded-full hover:bg-muted/80 p-0.5 transition-colors"
+                className="relative shrink-0 rounded-full p-0.5 text-muted-foreground transition-colors after:absolute after:-inset-2 after:content-[''] hover:bg-muted/80 hover:text-foreground"
                 aria-label={`Remove tag ${tag}`}
               >
                 <X className="size-3" />

@@ -158,7 +158,8 @@ export function FolderToolbar({
     <div className="flex flex-wrap items-center gap-2">
       {!isRoot && ownerName && !isOwner && (
         <Badge variant="outline" className="max-w-full gap-1 font-normal">
-          <UserRound className="size-3" /> Owned by {ownerName}
+          <UserRound className="size-3 shrink-0" />
+          <span className="truncate">Owned by {ownerName}</span>
         </Badge>
       )}
 
