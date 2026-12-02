@@ -84,26 +84,29 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center relative max-w-sm">
+      <div className="relative flex w-full max-w-sm items-center">
         <Search className="absolute left-3 size-4 text-muted-foreground" />
         <Input
-          placeholder="Search deleted files by name..."
+          placeholder="Search deleted files…"
+          aria-label="Search deleted files"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="pl-9"
         />
       </div>
 
-      <Card className="border border-border/80 shadow-md py-0">
+      <Card className="overflow-hidden border border-border/80 py-0 shadow-xs">
         <CardContent className="p-0">
-          <Table>
-            <TableHeader className="">
+          <Table className="table-fixed">
+            <TableHeader>
               <TableRow>
-                <TableHead className="w-[320px]">File Name</TableHead>
-                <TableHead className="hidden sm:table-cell">Size</TableHead>
-                <TableHead className="hidden md:table-cell">Deleted</TableHead>
-                <TableHead>Time Remaining</TableHead>
-                <TableHead className="text-right w-[200px]">Actions</TableHead>
+                <TableHead>File name</TableHead>
+                <TableHead className="hidden w-24 sm:table-cell">Size</TableHead>
+                <TableHead className="hidden w-36 lg:table-cell">Deleted</TableHead>
+                <TableHead className="hidden w-36 md:table-cell">Time left</TableHead>
+                <TableHead className="w-28 text-right sm:w-52">
+                  <span className="sr-only sm:not-sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -134,16 +137,19 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
                   return (
                     <TableRow key={file.id}>
                       <TableCell className="font-medium">
-                        <div className="flex items-center gap-3">
-                          <div className="p-2 bg-muted/60 rounded border border-border/40">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="hidden shrink-0 rounded border border-border/40 bg-muted/60 p-2 sm:block">
                             <FileIconComponent className="size-4 text-muted-foreground" />
                           </div>
-                          <div className="flex flex-col min-w-0">
+                          <div className="flex min-w-0 flex-col">
                             <span className="truncate" title={file.displayName}>
                               {file.displayName}
                             </span>
-                            <span className="text-[10px] text-muted-foreground truncate font-mono">
+                            <span className="truncate font-mono text-xs font-normal text-muted-foreground">
                               {file.folderPath}
+                            </span>
+                            <span className="truncate text-xs font-normal text-muted-foreground md:hidden">
+                              {formatBytes(file.size)} · {remaining.text}
                             </span>
                           </div>
                         </div>
@@ -151,19 +157,20 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
                       <TableCell className="hidden sm:table-cell text-sm">
                         {formatBytes(file.size)}
                       </TableCell>
-                      <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
+                      <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                         {formatDate(file.deletedAt)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden md:table-cell">
                         <Badge
                           variant={remaining.variant}
-                          className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5"
+                          className="gap-1 py-0.5 text-xs font-medium"
                         >
                           <Clock className="size-3" />
                           {remaining.text}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right whitespace-nowrap space-x-1">
+                      <TableCell className="text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1">
                         <PermanentDeleteButton
                           fileId={file.id}
                           displayName={file.displayName}
@@ -178,15 +185,17 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
                             handleRestore(file.id, file.displayName)
                           }
                           disabled={isPending}
-                          className="h-8 gap-1.5 cursor-pointer text-primary border-primary/20 hover:bg-primary/5 hover:text-primary"
+                          aria-label={`Restore ${file.displayName}`}
+                          className="h-10 min-w-10 cursor-pointer gap-1.5 border-primary/20 px-2.5 text-primary hover:bg-primary/5 hover:text-primary sm:h-8"
                         >
                           {isRestoring ? (
                             <Loader2 className="size-3.5 animate-spin" />
                           ) : (
                             <RotateCcw className="size-3.5" />
                           )}
-                          Restore
+                          <span className="hidden sm:inline">Restore</span>
                         </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

@@ -51,10 +51,11 @@ export function PermanentDeleteButton({
         size="xs"
         onClick={() => setOpen(true)}
         disabled={isPending}
-        className="h-8 gap-1.5 cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
+        aria-label={`Delete ${displayName} permanently`}
+        className="h-10 min-w-10 cursor-pointer gap-1.5 px-2.5 text-destructive hover:bg-destructive/10 hover:text-destructive sm:h-8"
       >
         <Trash2 className="size-3.5" />
-        Delete
+        <span className="hidden sm:inline">Delete</span>
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
