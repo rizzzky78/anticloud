@@ -6,6 +6,7 @@ import { bustFileMeta } from "@/lib/file-meta";
 import { invalidatePermCache } from "@/lib/permissions";
 import { invalidateUserSearchCache } from "@/lib/search";
 import { versionObjectKeys } from "@/lib/versions";
+import { queueDriveDelete, queueDriveSync } from "@/lib/google-drive";
 
 /** Soft-deleted files stay restorable from the recycle bin for this long. */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -27,6 +28,8 @@ export async function hardDeleteFile(fileId: string): Promise<void> {
   });
   if (!file) return;
 
+  // Capture the Drive copy before the link row cascades away.
+  await queueDriveDelete(fileId);
   const historyKeys = await versionObjectKeys(fileId);
   await removeObjects([
     file.objectKey,
@@ -44,6 +47,8 @@ export async function expireFiles(now = new Date()): Promise<number> {
     where: { expiresAt: { lte: now }, deletedAt: null },
     data: { deletedAt: now },
   });
+  // Mirror the move to the recycle bin (trash the Drive copies).
+  if (count > 0) await queueDriveSync({ file: { deletedAt: now } });
   return count;
 }
 

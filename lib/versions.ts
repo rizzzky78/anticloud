@@ -4,6 +4,7 @@ import { AppError } from "@/lib/result";
 import { removeObjects } from "@/lib/storage";
 import { bustFileMeta } from "@/lib/file-meta";
 import { queueThumbnail } from "@/lib/thumbnails";
+import { queueDriveSyncFiles } from "@/lib/google-drive";
 
 /**
  * File version history (plan/phase-13).
@@ -34,6 +35,8 @@ async function afterContentChange(
   await queueThumbnail(file).catch((err) =>
     console.error(`[versions] Failed to queue thumbnail for ${file.id}:`, err),
   );
+  // Upload the new content as a Drive revision.
+  await queueDriveSyncFiles(file.id);
 }
 
 /** Resolve a user id only if the account still exists (FK safety). */

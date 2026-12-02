@@ -100,6 +100,9 @@ export async function promoteDerivative(payload: unknown) {
   }
   await bustFileMeta(originalId);
   await bustFileMeta(derivativeId);
+  // Both files swapped content (and the derivative was renamed).
+  const { queueDriveSyncFiles } = await import("@/lib/google-drive");
+  await queueDriveSyncFiles(originalId, derivativeId);
 
   // Invalidate search vector and caches for the swap
   const { updateSearchVector, invalidateUserSearchCache } = await import("@/lib/search");

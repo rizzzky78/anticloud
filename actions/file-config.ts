@@ -23,6 +23,7 @@ import { getRequestOrigin } from "@/lib/request-origin";
 import { recordAudit } from "@/lib/audit";
 import { TRASH_RETENTION_MS, hardDeleteFile } from "@/lib/maintenance";
 import { invalidateUserSearchCache } from "@/lib/search";
+import { queueDriveSyncFiles } from "@/lib/google-drive";
 
 // Recovery window for soft-deleted files (the maintenance pass hard-deletes after this).
 const GRACE_WINDOW_MS = TRASH_RETENTION_MS;
@@ -87,6 +88,7 @@ export async function softDeleteFile(payload: unknown) {
   });
 
   await bustFileMeta(fileId);
+  await queueDriveSyncFiles(fileId);
   // Evict all permission decisions — the file is now inaccessible.
   await invalidatePermCache(null, fileId);
   await recordAudit({
@@ -131,6 +133,7 @@ export async function bulkSoftDeleteFiles(payload: unknown) {
 
       await bustFileMeta(fileId);
       await invalidatePermCache(null, fileId);
+      await queueDriveSyncFiles(fileId);
       await recordAudit({
         action: "file.soft_delete",
         targetType: "file",
@@ -183,6 +186,7 @@ export async function recoverFile(payload: unknown) {
   });
 
   await bustFileMeta(fileId);
+  await queueDriveSyncFiles(fileId);
   await recordAudit({
     action: "file.recover",
     targetType: "file",
@@ -229,6 +233,7 @@ export async function restoreFile(payload: unknown) {
   await bustFileMeta(fileId);
   // Re-evaluate access now that the file is live again.
   await invalidatePermCache(null, fileId);
+  await queueDriveSyncFiles(fileId);
   await recordAudit({
     action: "file.restore",
     targetType: "file",

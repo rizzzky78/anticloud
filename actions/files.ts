@@ -11,6 +11,7 @@ import { invalidatePermCache } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
 import { displayNameSchema, folderPathSchema } from "@/lib/paths";
 import { assertCanUpload } from "@/lib/folders";
+import { queueDriveSyncFiles } from "@/lib/google-drive";
 import type { Role } from "@prisma/client";
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
@@ -44,7 +45,8 @@ export async function renameFile(payload: unknown) {
   });
 
   await bustFileMeta(fileId);
-  
+  await queueDriveSyncFiles(fileId);
+
   // Phase 8 Search refresh
   const { updateSearchVector, invalidateUserSearchCache } = await import("@/lib/search");
   await updateSearchVector(fileId);
@@ -85,6 +87,7 @@ export async function moveFile(payload: unknown) {
   });
 
   await bustFileMeta(fileId);
+  await queueDriveSyncFiles(fileId);
   // Folder grants are inherited, so a move can change who has access.
   await invalidatePermCache(null, fileId);
   const { invalidateUserSearchCache } = await import("@/lib/search");

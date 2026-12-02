@@ -12,6 +12,7 @@ import { invalidateUserSearchCache } from "@/lib/search";
 import { recordAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { folderPathSchema, sanitizeDisplayName } from "@/lib/paths";
+import { queueDriveSyncSubtree } from "@/lib/google-drive";
 import {
   assertCanUpload,
   folderName,
@@ -152,6 +153,7 @@ async function relocate(user: SessionUser, from: string, to: string, action: str
   ]);
 
   await afterTreeChange();
+  await queueDriveSyncSubtree(to);
   await recordAudit({
     actorId: user.id,
     action,
@@ -204,6 +206,7 @@ export async function deleteFolder(payload: unknown) {
   ]);
 
   await afterTreeChange();
+  await queueDriveSyncSubtree(path);
   await recordAudit({
     actorId: session.user.id,
     action: "folder.delete",
