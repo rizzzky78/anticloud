@@ -114,8 +114,16 @@ A few design rules fall out of this:
   a file or folder with a whole group in one step.
 - **Shared folders** — share a folder and everything in it (including files added
   later) with people or groups; the folder owner manages its contents.
-- **Public share links** — anyone-with-the-link downloads with optional expiry,
-  password and download limit, each revocable and counted.
+- **Public share links** — links to a file or a whole folder (browsable, with
+  ZIP download) with expiry presets, password, open and download limits,
+  view-only mode, QR code, copy and native share, edit, regenerate and revoke.
+  Tokens are stored hashed. Each link keeps a coarse access log (views,
+  downloads, network and browser), and the owner is notified when it is opened.
+- **Share by email** — personal magic links to any address (no account needed),
+  single-use or limited-use, optionally verified with a one-time emailed code.
+- **File requests** — upload links into a folder for people without an account,
+  with expiry, upload count, per-file size cap and allowed file types; the owner
+  is notified of every upload.
 - **Google Drive (optional)** — when the maintainer configures a Google OAuth
   client, users link their Google account in Settings and mirror their own files
   to their Drive (an `Anticloud` folder, `drive.file` scope only), shared
@@ -216,7 +224,7 @@ roles.
 | Groups                | `/groups`               | Teams and their members                                       | —                                                               |
 | Storage               | `/storage`              | Usage vs quota, breakdown, largest files, duplicates          | —                                                               |
 | File Detail           | `/files/[id]`           | Preview, sharing, versions, tags, mentions, notes, checksum   | [README](<app/(app)/files/[id]/README.md>)                      |
-| Shared link           | `/s/[token]`            | Public download page for a share link (no account needed)     | —                                                               |
+| Shared link           | `/s/[token]`            | Public file, folder or upload-request page (no account)       | —                                                               |
 | Two-factor check      | `/two-factor`           | Second sign-in step for accounts with 2FA                     | —                                                               |
 | Search                | `/search`               | Full-text search by name, tag, or file type                  | [README](<app/(app)/search/README.md>)                          |
 | Notifications         | `/notifications`        | Mentions and collaborator activity feed                      | [README](<app/(app)/notifications/README.md>)                   |
@@ -385,6 +393,7 @@ readable error.
 | `ALLOW_SIGNUP`                          |    –     | `false` lets only admins create accounts (default `true`).               |
 | `TRUSTED_ORIGINS`                       |    –     | Other origins the app answers on (e.g. LAN IP + Cloudflare tunnel).      |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | –    | Enable the Google Drive integration (set both; see SETUP §5).           |
+| `EMAIL_FROM` + `RESEND_API_KEY` or `SMTP_URL` | –  | Enable share-by-email and emailed one-time codes (Resend or any SMTP).  |
 | `SUPERADMIN_*`                          |    –     | Optional non-interactive bootstrap for the first admin.                  |
 
 ### Switching a service between local and cloud
