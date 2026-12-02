@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { delByPrefix } from "@/lib/cache";
 import { redisKey, NS } from "@/lib/redis";
 import { invalidatePermCache } from "@/lib/permissions";
@@ -93,15 +93,15 @@ async function pathOccupied(path: string): Promise<boolean> {
 export type FolderInfo = FolderAccess;
 
 /** What the caller may do with a folder (drives the folder toolbar). */
-export async function getFolderInfo(payload: unknown): Promise<FolderInfo> {
+export const getFolderInfo = safeAction(async (payload: unknown): Promise<FolderInfo> => {
   const session = await requireSession();
   const { path } = pathInput.parse(payload);
   return getFolderAccess(asAccessUser(session.user), path);
-}
+});
 
 // ─── Create / rename / move / delete ─────────────────────────────────────────
 
-export async function createFolder(payload: unknown) {
+export const createFolder = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { parentPath: parent, name } = z
     .object({ parentPath: folderPathSchema, name: folderNameSchema })
@@ -123,7 +123,7 @@ export async function createFolder(payload: unknown) {
     targetId: path,
   });
   return { path };
-}
+});
 
 async function relocate(user: SessionUser, from: string, to: string, action: string) {
   if (to === from) return { path: from };
@@ -166,15 +166,15 @@ async function relocate(user: SessionUser, from: string, to: string, action: str
   return { path: to };
 }
 
-export async function renameFolder(payload: unknown) {
+export const renameFolder = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { path, name } = z.object({ path: folderPathSchema, name: folderNameSchema }).parse(payload);
   const parent = parentPath(path);
   const to = parent === "/" ? `/${name}` : `${parent}/${name}`;
   return relocate(session.user, path, to, "folder.rename");
-}
+});
 
-export async function moveFolder(payload: unknown) {
+export const moveFolder = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { path, newParentPath } = z
     .object({ path: folderPathSchema, newParentPath: folderPathSchema })
@@ -184,13 +184,13 @@ export async function moveFolder(payload: unknown) {
   const name = folderName(path);
   const to = newParentPath === "/" ? `/${name}` : `${newParentPath}/${name}`;
   return relocate(session.user, path, to, "folder.move");
-}
+});
 
 /**
  * Delete a folder: every live file in its subtree goes to the recycle bin and
  * the folder rows are removed. Restored files reappear at their old path.
  */
-export async function deleteFolder(payload: unknown) {
+export const deleteFolder = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { path } = pathInput.parse(payload);
   await requireFolderManager(session.user, path);
@@ -217,7 +217,7 @@ export async function deleteFolder(payload: unknown) {
     metadata: { filesTrashed: trashed },
   });
   return { path, filesTrashed: trashed };
-}
+});
 
 // ─── Folder sharing ──────────────────────────────────────────────────────────
 
@@ -240,7 +240,7 @@ export interface FolderShareItem {
 }
 
 /** Shares on a folder (anyone who can manage it). */
-export async function listFolderShares(payload: unknown): Promise<FolderShareItem[]> {
+export const listFolderShares = safeAction(async (payload: unknown): Promise<FolderShareItem[]> => {
   const session = await requireSession();
   const { path } = pathInput.parse(payload);
   await requireFolderManager(session.user, path);
@@ -284,7 +284,7 @@ export async function listFolderShares(payload: unknown): Promise<FolderShareIte
           grantedBy: p.grantedBy?.name ?? null,
         },
   );
-}
+});
 
 const shareFolderSchema = z.object({
   path: folderPathSchema,
@@ -301,7 +301,7 @@ const shareFolderSchema = z.object({
 });
 
 /** Share a folder (and everything in it) with a user or a group. */
-export async function shareFolder(payload: unknown) {
+export const shareFolder = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const input = shareFolderSchema.parse(payload);
   const access = await requireFolderManager(session.user, input.path);
@@ -386,10 +386,10 @@ export async function shareFolder(payload: unknown) {
     },
   });
   return { success: true };
-}
+});
 
 /** Remove one folder share. */
-export async function revokeFolderShare(payload: unknown) {
+export const revokeFolderShare = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { shareId } = z.object({ shareId: z.string().min(1) }).parse(payload);
 
@@ -411,4 +411,4 @@ export async function revokeFolderShare(payload: unknown) {
     metadata: { shareId },
   });
   return { success: true };
-}
+});

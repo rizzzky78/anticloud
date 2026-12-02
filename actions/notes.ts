@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { redis, redisKey } from "@/lib/redis";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { getCachedAccess, requireAccess, requireContributor } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
 import { notifyFileOwner } from "@/lib/notify";
@@ -64,9 +64,9 @@ async function bustNoteCache(fileId: string): Promise<void> {
  * - Returns `null` if no note has been written yet.
  * - Hot path: served from Redis when cached.
  */
-export async function getCurrentNote(
+export const getCurrentNote = safeAction(async (
   payload: z.infer<typeof fileIdSchema>,
-): Promise<NoteSnapshot | null> {
+): Promise<NoteSnapshot | null> => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -112,7 +112,7 @@ export async function getCurrentNote(
 
   await cacheNote(fileId, snapshot);
   return snapshot;
-}
+});
 
 /**
  * 7.2 / 7.3 — Save a new note version.
@@ -123,9 +123,9 @@ export async function getCurrentNote(
  * - Requires at least VIEWER access.
  * - Rejects if the file is `isReadOnly`.
  */
-export async function saveNote(
+export const saveNote = safeAction(async (
   payload: z.infer<typeof saveNoteSchema>,
-): Promise<NoteSnapshot> {
+): Promise<NoteSnapshot> => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -204,7 +204,7 @@ export async function saveNote(
   });
 
   return snapshot;
-}
+});
 
 /**
  * 7.4 — Retrieve the full version history for a file's note.
@@ -212,9 +212,9 @@ export async function saveNote(
  * Restricted to the file owner and ADMIN+ users; plain VIEWER access is
  * insufficient (history may contain sensitive authorship data).
  */
-export async function getNoteHistory(
+export const getNoteHistory = safeAction(async (
   payload: z.input<typeof historySchema>,
-): Promise<NoteSnapshot[]> {
+): Promise<NoteSnapshot[]> => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -245,4 +245,4 @@ export async function getNoteHistory(
     authorName: r.author?.name ?? null,
     createdAt: r.createdAt,
   }));
-}
+});

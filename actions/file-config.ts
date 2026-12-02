@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { assertWriteAccess, assertNotReadOnly } from "@/lib/file-access";
 import { bustFileMeta } from "@/lib/file-meta";
 import { cookies } from "next/headers";
@@ -45,7 +45,7 @@ const setTTLSchema = z.object({
  * cron will soft-delete it and later hard-delete it after the grace window.
  * This config op is not blocked by isReadOnly.
  */
-export async function setTTL(payload: unknown) {
+export const setTTL = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -65,7 +65,7 @@ export async function setTTL(payload: unknown) {
     metadata: { expiresAt },
   });
   return { fileId };
-}
+});
 
 const fileIdSchema = z.object({ fileId: z.string().min(1) });
 
@@ -75,7 +75,7 @@ const fileIdSchema = z.object({ fileId: z.string().min(1) });
  * cron hard-deletes it after the grace window.
  * Blocked by isReadOnly unless caller is SUPERADMIN.
  */
-export async function softDeleteFile(payload: unknown) {
+export const softDeleteFile = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -98,7 +98,7 @@ export async function softDeleteFile(payload: unknown) {
     targetId: fileId,
   });
   return { fileId };
-}
+});
 
 const bulkFileIdsSchema = z.object({
   fileIds: z.array(z.string().min(1)).min(1).max(200),
@@ -111,7 +111,7 @@ const bulkFileIdsSchema = z.object({
  * ones that failed (with a reason) so the UI can report partial results.
  * Blocked by isReadOnly per-file unless caller is SUPERADMIN.
  */
-export async function bulkSoftDeleteFiles(payload: unknown) {
+export const bulkSoftDeleteFiles = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -150,12 +150,12 @@ export async function bulkSoftDeleteFiles(payload: unknown) {
   }
 
   return { deleted, failed };
-}
+});
 
 /**
  * Recover a soft-deleted file. SUPERADMIN only, within the 30-day grace window.
  */
-export async function recoverFile(payload: unknown) {
+export const recoverFile = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
   if ((session.user.role as string) !== "SUPERADMIN") throw AppError.forbidden();
@@ -194,14 +194,14 @@ export async function recoverFile(payload: unknown) {
     targetId: fileId,
   });
   return { fileId };
-}
+});
 
 /**
  * Restore a soft-deleted file the caller owns (or holds an ADMIN/SUPERADMIN
  * grant on), within the 30-day grace window. This is the user-facing recycle
  * bin counterpart to `recoverFile` (which is SUPERADMIN-only and unscoped).
  */
-export async function restoreFile(payload: unknown) {
+export const restoreFile = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -241,7 +241,7 @@ export async function restoreFile(payload: unknown) {
     targetId: fileId,
   });
   return { fileId };
-}
+});
 
 // ─── 5.2 — Permanent presigned URL token ─────────────────────────────────────
 
@@ -251,7 +251,7 @@ export async function restoreFile(payload: unknown) {
  * The URL only serves content while the file is PUBLIC — changing visibility to
  * PRIVATE makes the URL return 404 even though the token is unchanged.
  */
-export async function generatePermanentToken(payload: unknown) {
+export const generatePermanentToken = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -275,13 +275,13 @@ export async function generatePermanentToken(payload: unknown) {
 
   const url = `${await getRequestOrigin()}/api/files/p/${token}`;
   return { fileId, token, url };
-}
+});
 
 /**
  * Revoke a file's permanent URL token. Any existing permanent URL immediately
  * stops serving, even before the token value is regenerated.
  */
-export async function revokePermanentToken(payload: unknown) {
+export const revokePermanentToken = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -300,7 +300,7 @@ export async function revokePermanentToken(payload: unknown) {
     targetId: fileId,
   });
   return { fileId };
-}
+});
 
 // ─── 5.3 — Read-only mode ─────────────────────────────────────────────────────
 
@@ -316,7 +316,7 @@ const setReadOnlySchema = z.object({
  * setReadOnly itself is not blocked by the current flag — an owner can always
  * toggle it (including lifting it).
  */
-export async function setReadOnly(payload: unknown) {
+export const setReadOnly = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -336,7 +336,7 @@ export async function setReadOnly(payload: unknown) {
     metadata: { isReadOnly },
   });
   return { fileId };
-}
+});
 
 // ─── 5.4 — Mention-restricted access ─────────────────────────────────────────
 
@@ -353,7 +353,7 @@ const setMentionRestrictedSchema = z.object({
  * additive, applied only after RBAC in the resolution order).
  * Changing this setting invalidates the permission cache for the file.
  */
-export async function setMentionRestricted(payload: unknown) {
+export const setMentionRestricted = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -375,7 +375,7 @@ export async function setMentionRestricted(payload: unknown) {
     metadata: { isMentionRestricted },
   });
   return { fileId };
-}
+});
 
 // ─── Permanent deletion from the recycle bin ─────────────────────────────────
 
@@ -384,7 +384,7 @@ export async function setMentionRestricted(payload: unknown) {
  * binary (and every derived storage object) and the database row. Requires
  * manage access; read-only files can only be purged by a SUPERADMIN.
  */
-export async function deleteFilePermanently(payload: unknown) {
+export const deleteFilePermanently = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -406,7 +406,7 @@ export async function deleteFilePermanently(payload: unknown) {
     metadata: { displayName: file.displayName },
   });
   return { fileId };
-}
+});
 
 // ─── Access password ─────────────────────────────────────────────────────────
 
@@ -421,7 +421,7 @@ const setPasswordSchema = z.object({
  * the hash invalidates every outstanding unlock cookie. Not blocked by
  * isReadOnly (it is access config, not content).
  */
-export async function setFilePassword(payload: unknown) {
+export const setFilePassword = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -449,14 +449,14 @@ export async function setFilePassword(payload: unknown) {
     targetId: fileId,
   });
   return { fileId, hasPassword: !!password };
-}
+});
 
 /**
  * Unlock a password-protected file for this browser. Works without a session
  * (anonymous visitors of PUBLIC files); the caller must already be able to
  * read the file. Rate-limited per file and client IP against guessing.
  */
-export async function unlockFile(payload: unknown): Promise<{ ok: boolean; message?: string }> {
+export const unlockFile = safeAction(async (payload: unknown): Promise<{ ok: boolean; message?: string }> => {
   const { fileId, password } = z
     .object({ fileId: z.string().min(1).max(64), password: z.string().min(1).max(64) })
     .parse(payload);
@@ -504,4 +504,4 @@ export async function unlockFile(payload: unknown): Promise<{ ok: boolean; messa
     maxAge: FILE_UNLOCK_MAX_AGE,
   });
   return { ok: true };
-}
+});

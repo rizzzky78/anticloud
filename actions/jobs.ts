@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { getJobStatus, retryJob } from "@/lib/jobs";
 import { recordAudit } from "@/lib/audit";
 
@@ -14,7 +14,7 @@ const getJobSchema = z.object({
  * Retrieve a background job's status.
  * Restricted to the user who enqueued it, or admins/superadmins.
  */
-export async function getJob(payload: unknown) {
+export const getJob = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -54,7 +54,7 @@ export async function getJob(payload: unknown) {
     completedAt: job.completedAt?.toISOString() ?? null,
     createdAt: job.createdAt.toISOString(),
   };
-}
+});
 
 /** Strip storage internals (object keys) from a job result before it reaches the client. */
 function publicJobResult(result: unknown) {
@@ -67,7 +67,7 @@ function publicJobResult(result: unknown) {
 /**
  * Re-queue a FAILED or DEAD_LETTER job. SUPERADMIN only.
  */
-export async function retryDeadJob(payload: unknown) {
+export const retryDeadJob = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
   if ((session.user.role as string) !== "SUPERADMIN") throw AppError.forbidden();
@@ -87,4 +87,4 @@ export async function retryDeadJob(payload: unknown) {
     targetId: jobId,
   });
   return { jobId };
-}
+});

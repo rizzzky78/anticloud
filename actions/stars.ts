@@ -4,13 +4,13 @@ import { z } from "zod";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { requireAccess } from "@/lib/permissions";
 
 const starSchema = z.object({ fileId: z.string().min(1), starred: z.boolean() });
 
 /** Star or unstar a file the caller can read. Idempotent. */
-export async function setStarred(payload: unknown) {
+export const setStarred = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -27,10 +27,10 @@ export async function setStarred(payload: unknown) {
     await db.fileStar.deleteMany({ where: { userId: session.user.id, fileId } });
   }
   return { fileId, starred };
-}
+});
 
 /** Whether the caller starred a file. */
-export async function isStarred(payload: unknown): Promise<boolean> {
+export const isStarred = safeAction(async (payload: unknown): Promise<boolean> => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
   const { fileId } = z.object({ fileId: z.string().min(1) }).parse(payload);
@@ -39,4 +39,4 @@ export async function isStarred(payload: unknown): Promise<boolean> {
     select: { fileId: true },
   });
   return !!star;
-}
+});

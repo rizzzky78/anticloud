@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { invalidatePermCache, requireAccess } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -75,7 +75,7 @@ const groupNameSchema = z
 // ─── Queries ─────────────────────────────────────────────────────────────────
 
 /** All groups (for sharing pickers and the groups page), alphabetical. */
-export async function listGroups(): Promise<GroupSummary[]> {
+export const listGroups = safeAction(async (): Promise<GroupSummary[]> => {
   const session = await requireSession();
 
   const groups = await db.group.findMany({
@@ -97,10 +97,10 @@ export async function listGroups(): Promise<GroupSummary[]> {
     isMember: g.members.length > 0,
     isManager: g.members[0]?.isManager ?? false,
   }));
-}
+});
 
 /** One group with its member list. */
-export async function getGroup(payload: unknown): Promise<GroupDetail> {
+export const getGroup = safeAction(async (payload: unknown): Promise<GroupDetail> => {
   const session = await requireSession();
   const { groupId } = z.object({ groupId: z.string().min(1) }).parse(payload);
 
@@ -136,7 +136,7 @@ export async function getGroup(payload: unknown): Promise<GroupDetail> {
       joinedAt: m.createdAt.toISOString(),
     })),
   };
-}
+});
 
 // ─── Group CRUD (system admins) ──────────────────────────────────────────────
 
@@ -145,7 +145,7 @@ const createGroupSchema = z.object({
   description: z.string().trim().max(280).optional().transform((v) => v || null),
 });
 
-export async function createGroup(payload: unknown) {
+export const createGroup = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   if (!isSystemAdmin(session.user)) throw AppError.forbidden("Only administrators can create groups");
 
@@ -164,11 +164,11 @@ export async function createGroup(payload: unknown) {
     metadata: { name },
   });
   return { groupId: group.id };
-}
+});
 
 const updateGroupSchema = createGroupSchema.extend({ groupId: z.string().min(1) });
 
-export async function updateGroup(payload: unknown) {
+export const updateGroup = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { groupId, name, description } = updateGroupSchema.parse(payload);
   await requireGroupManager(session.user, groupId);
@@ -188,9 +188,9 @@ export async function updateGroup(payload: unknown) {
     metadata: { name },
   });
   return { groupId };
-}
+});
 
-export async function deleteGroup(payload: unknown) {
+export const deleteGroup = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   if (!isSystemAdmin(session.user)) throw AppError.forbidden("Only administrators can delete groups");
 
@@ -217,13 +217,13 @@ export async function deleteGroup(payload: unknown) {
     metadata: { name: group.name, members: group.members.length },
   });
   return { groupId };
-}
+});
 
 // ─── Membership (system admins + group managers) ─────────────────────────────
 
 const memberSchema = z.object({ groupId: z.string().min(1), userId: z.string().min(1) });
 
-export async function addGroupMember(payload: unknown) {
+export const addGroupMember = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { groupId, userId } = memberSchema.parse(payload);
   const group = await requireGroupManager(session.user, groupId);
@@ -253,9 +253,9 @@ export async function addGroupMember(payload: unknown) {
     metadata: { userId },
   });
   return { groupId };
-}
+});
 
-export async function removeGroupMember(payload: unknown) {
+export const removeGroupMember = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { groupId, userId } = memberSchema.parse(payload);
 
@@ -274,9 +274,9 @@ export async function removeGroupMember(payload: unknown) {
     });
   }
   return { groupId };
-}
+});
 
-export async function setGroupManager(payload: unknown) {
+export const setGroupManager = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { groupId, userId, isManager } = memberSchema
     .extend({ isManager: z.boolean() })
@@ -297,7 +297,7 @@ export async function setGroupManager(payload: unknown) {
     metadata: { userId, isManager },
   });
   return { groupId };
-}
+});
 
 // ─── File ↔ group sharing (file managers) ────────────────────────────────────
 
@@ -333,7 +333,7 @@ export interface FileGroupGrant {
 }
 
 /** Group shares of a file (anyone who can read the file). */
-export async function getFileGroupPermissions(payload: unknown): Promise<FileGroupGrant[]> {
+export const getFileGroupPermissions = safeAction(async (payload: unknown): Promise<FileGroupGrant[]> => {
   const session = await requireSession();
   const { fileId } = z.object({ fileId: z.string().min(1) }).parse(payload);
   await requireAccess({ id: session.user.id, role: session.user.role as Role }, fileId, "VIEWER");
@@ -355,10 +355,10 @@ export async function getFileGroupPermissions(payload: unknown): Promise<FileGro
     expiresAt: r.expiresAt?.toISOString() ?? null,
     grantedBy: r.grantedBy?.name ?? null,
   }));
-}
+});
 
 /** Share a file with a group, or change the group's level. */
-export async function grantGroupRole(payload: unknown) {
+export const grantGroupRole = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { fileId, groupId, role, expiresAt } = grantGroupSchema.parse(payload);
   await requireAccess({ id: session.user.id, role: session.user.role as Role }, fileId, "ADMIN");
@@ -406,10 +406,10 @@ export async function grantGroupRole(payload: unknown) {
     metadata: { groupId, role, expiresAt: expiry?.toISOString() ?? null },
   });
   return { success: true };
-}
+});
 
 /** Stop sharing a file with a group. */
-export async function revokeGroupRole(payload: unknown) {
+export const revokeGroupRole = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { fileId, groupId } = z
     .object({ fileId: z.string().min(1), groupId: z.string().min(1) })
@@ -429,4 +429,4 @@ export async function revokeGroupRole(payload: unknown) {
     });
   }
   return { success: true };
-}
+});

@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { requireContributor } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
 
@@ -37,7 +37,7 @@ import { bustTagSuggestions } from "@/lib/tags";
  * - Upserts the `Tag` row (by unique value) and the `FileTag` junction.
  * - Invalidates cached tag suggestions and search results.
  */
-export async function addTag(payload: z.infer<typeof addTagSchema>) {
+export const addTag = safeAction(async (payload: z.infer<typeof addTagSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -82,7 +82,7 @@ export async function addTag(payload: z.infer<typeof addTagSchema>) {
   });
 
   return { success: true };
-}
+});
 
 /**
  * Remove a tag from a file.
@@ -92,7 +92,7 @@ export async function addTag(payload: z.infer<typeof addTagSchema>) {
  * - Deletes the `FileTag` junction row (the `Tag` itself is preserved).
  * - Invalidates cached tag suggestions and search results.
  */
-export async function removeTag(payload: z.infer<typeof removeTagSchema>) {
+export const removeTag = safeAction(async (payload: z.infer<typeof removeTagSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -127,4 +127,4 @@ export async function removeTag(payload: z.infer<typeof removeTagSchema>) {
   });
 
   return { success: true };
-}
+});

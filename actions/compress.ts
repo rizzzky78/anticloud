@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { assertWriteAccess } from "@/lib/file-access";
 import { enqueueJob } from "@/lib/jobs";
 import { recordAudit } from "@/lib/audit";
@@ -14,7 +14,7 @@ const compressSchema = z.object({
   fileId: z.string().min(1),
 });
 
-export async function compress(payload: unknown) {
+export const compress = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -40,7 +40,7 @@ export async function compress(payload: unknown) {
   });
 
   return { jobId: job.id };
-}
+});
 
 const promoteSchema = z.object({
   derivativeId: z.string().min(1),
@@ -51,7 +51,7 @@ const promoteSchema = z.object({
  * Swaps binary details (objectKey, mimeType, size) in a transaction,
  * leaving the original uncompressed binary preserved as a derivative.
  */
-export async function promoteDerivative(payload: unknown) {
+export const promoteDerivative = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -118,5 +118,5 @@ export async function promoteDerivative(payload: unknown) {
   });
 
   return { fileId: originalId };
-}
+});
 

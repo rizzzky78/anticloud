@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { z } from "zod";
 import { invalidatePermCache, requireAccess } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
@@ -15,7 +15,7 @@ const setSystemRoleSchema = z.object({
   newRole: z.enum(["SUPERADMIN", "ADMIN", "VIEWER", "GUEST"]),
 });
 
-export async function setSystemRole(payload: unknown) {
+export const setSystemRole = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session || !["SUPERADMIN", "ADMIN"].includes(session.user.role as string)) {
     throw AppError.forbidden();
@@ -55,7 +55,7 @@ export async function setSystemRole(payload: unknown) {
     metadata: { oldRole: targetUser.role, newRole },
   });
   return { success: true };
-}
+});
 
 /** Share tiers a manager can hand out: viewer, editor, manager (ADMIN). */
 const shareRoleSchema = z.enum(["VIEWER", "EDITOR", "ADMIN"]);
@@ -80,7 +80,7 @@ const SHARE_LABEL: Record<z.infer<typeof shareRoleSchema>, string> = {
   ADMIN: "Manager",
 };
 
-export async function grantFileRole(payload: z.input<typeof grantFileRoleSchema>) {
+export const grantFileRole = safeAction(async (payload: z.input<typeof grantFileRoleSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.forbidden();
 
@@ -135,14 +135,14 @@ export async function grantFileRole(payload: z.input<typeof grantFileRoleSchema>
     metadata: { targetUserId, role, expiresAt: expiry?.toISOString() ?? null },
   });
   return { success: true };
-}
+});
 
 const revokeFileRoleSchema = z.object({
   fileId: z.string(),
   targetUserId: z.string(),
 });
 
-export async function revokeFileRole(payload: z.infer<typeof revokeFileRoleSchema>) {
+export const revokeFileRole = safeAction(async (payload: z.infer<typeof revokeFileRoleSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.forbidden();
 
@@ -165,13 +165,13 @@ export async function revokeFileRole(payload: z.infer<typeof revokeFileRoleSchem
     metadata: { targetUserId },
   });
   return { success: true };
-}
+});
 
 const getFilePermissionsSchema = z.object({
   fileId: z.string(),
 });
 
-export async function getFilePermissions(payload: z.infer<typeof getFilePermissionsSchema>) {
+export const getFilePermissions = safeAction(async (payload: z.infer<typeof getFilePermissionsSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -202,7 +202,7 @@ export async function getFilePermissions(payload: z.infer<typeof getFilePermissi
     },
     orderBy: { createdAt: "desc" },
   });
-}
+});
 
 
 const leaveShareSchema = z.object({ fileId: z.string().min(1) });
@@ -210,7 +210,7 @@ const leaveShareSchema = z.object({ fileId: z.string().min(1) });
 /**
  * Remove a file from "Shared with me": the recipient drops their own grant.
  */
-export async function leaveShare(payload: unknown) {
+export const leaveShare = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -230,4 +230,4 @@ export async function leaveShare(payload: unknown) {
     });
   }
   return { success: true };
-}
+});

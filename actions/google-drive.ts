@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { googleDriveEnabled } from "@/lib/env";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { requireAccess } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
 import { enqueueJob } from "@/lib/jobs";
@@ -65,7 +65,7 @@ export interface DriveStatus {
   failedFiles: number;
 }
 
-export async function getDriveStatus(): Promise<DriveStatus> {
+export const getDriveStatus = safeAction(async (): Promise<DriveStatus> => {
   const session = await requireSession();
   if (!googleDriveEnabled) {
     return { enabled: false, connected: false, scopeMissing: false, linkedFiles: 0, failedFiles: 0 };
@@ -83,10 +83,10 @@ export async function getDriveStatus(): Promise<DriveStatus> {
     linkedFiles,
     failedFiles,
   };
-}
+});
 
 /** Re-queue every failed link of the caller (e.g. after reconnecting). */
-export async function retryFailedDriveSyncs() {
+export const retryFailedDriveSyncs = safeAction(async () => {
   const session = await requireSession();
   requireEnabled();
   await requireConnected(session.user.id);
@@ -96,13 +96,13 @@ export async function retryFailedDriveSyncs() {
   });
   if (failed.length) await queueDriveSyncFiles(...failed.map((l) => l.fileId));
   return { queued: failed.length };
-}
+});
 
 /**
  * Disconnect Google Drive: optionally delete the Drive copies, revoke the
  * grant at Google, unlink the account and drop every link.
  */
-export async function disconnectGoogleDrive(payload: unknown) {
+export const disconnectGoogleDrive = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   requireEnabled();
   const { removeCopies } = z.object({ removeCopies: z.boolean() }).parse(payload);
@@ -141,7 +141,7 @@ export async function disconnectGoogleDrive(payload: unknown) {
     metadata: { links: count, copiesRemoved: removed, copiesFailed: failed },
   });
   return { unlinked: count, removed, failed };
-}
+});
 
 // ─── Per file ────────────────────────────────────────────────────────────────
 
@@ -163,7 +163,7 @@ export interface FileDriveState {
 }
 
 /** Drive state of a file for the detail page. Requires read access. */
-export async function getFileDriveState(payload: unknown): Promise<FileDriveState> {
+export const getFileDriveState = safeAction(async (payload: unknown): Promise<FileDriveState> => {
   const session = await requireSession();
   const { fileId } = fileIdSchema.parse(payload);
   const none: FileDriveState = { enabled: false, canLink: false, connected: false, hasPassword: false, link: null };
@@ -197,7 +197,7 @@ export async function getFileDriveState(payload: unknown): Promise<FileDriveStat
         }
       : null,
   };
-}
+});
 
 /** A public Drive link would bypass the file's access password. */
 function assertSharingAllowed(sharing: "PRIVATE" | "PUBLIC", hasPassword: boolean) {
@@ -207,7 +207,7 @@ function assertSharingAllowed(sharing: "PRIVATE" | "PUBLIC", hasPassword: boolea
 }
 
 /** Mirror one of the caller's files to their Google Drive. */
-export async function linkFileToDrive(payload: unknown) {
+export const linkFileToDrive = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   requireEnabled();
   const { fileId, sharing } = z
@@ -229,10 +229,10 @@ export async function linkFileToDrive(payload: unknown) {
   await queueDriveSyncFiles(fileId);
   await recordAudit({ action: "drive.link", targetType: "file", targetId: fileId, metadata: { sharing } });
   return { fileId };
-}
+});
 
 /** Switch the Drive copy between private and public-link sharing. */
-export async function setDriveSharing(payload: unknown) {
+export const setDriveSharing = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   requireEnabled();
   const { fileId, sharing } = z
@@ -248,10 +248,10 @@ export async function setDriveSharing(payload: unknown) {
     await recordAudit({ action: "drive.sharing", targetType: "file", targetId: fileId, metadata: { sharing } });
   }
   return { fileId };
-}
+});
 
 /** Re-run the sync for a link (after an error). */
-export async function retryDriveSync(payload: unknown) {
+export const retryDriveSync = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   requireEnabled();
   const { fileId } = fileIdSchema.parse(payload);
@@ -260,10 +260,10 @@ export async function retryDriveSync(payload: unknown) {
   await db.driveLink.update({ where: { id: link.id }, data: { status: "PENDING" } });
   await queueDriveSyncFiles(fileId);
   return { fileId };
-}
+});
 
 /** Stop mirroring a file; optionally delete its copy from Google Drive. */
-export async function unlinkFileFromDrive(payload: unknown) {
+export const unlinkFileFromDrive = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   requireEnabled();
   const { fileId, removeCopy } = z
@@ -281,4 +281,4 @@ export async function unlinkFileFromDrive(payload: unknown) {
   }
   await recordAudit({ action: "drive.unlink", targetType: "file", targetId: fileId, metadata: { removeCopy } });
   return { fileId };
-}
+});

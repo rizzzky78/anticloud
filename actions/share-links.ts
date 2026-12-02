@@ -6,7 +6,7 @@ import type { Prisma, Role, ShareLink } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getRequestOrigin } from "@/lib/request-origin";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { requireAccess } from "@/lib/permissions";
 import { assertWriteAccess } from "@/lib/file-access";
 import { checkRateLimit, isThrottled, recordFailure } from "@/lib/rate-limit";
@@ -225,7 +225,7 @@ const listSchema = z.union([
 // ─── Queries ─────────────────────────────────────────────────────────────────
 
 /** Share links of a file or folder (its managers only), newest first. */
-export async function listShareLinks(payload: unknown): Promise<ShareLinkItem[]> {
+export const listShareLinks = safeAction(async (payload: unknown): Promise<ShareLinkItem[]> => {
   const session = await requireSession();
   const input = listSchema.parse(payload);
 
@@ -255,7 +255,7 @@ export async function listShareLinks(payload: unknown): Promise<ShareLinkItem[]>
   });
   const origin = await getRequestOrigin();
   return links.map((l) => toItem(origin, l));
-}
+});
 
 export interface ShareActivityItem {
   id: string;
@@ -267,7 +267,7 @@ export interface ShareActivityItem {
 }
 
 /** Recent access log of one link (newest first) for its managers. */
-export async function getShareLinkActivity(payload: unknown): Promise<ShareActivityItem[]> {
+export const getShareLinkActivity = safeAction(async (payload: unknown): Promise<ShareActivityItem[]> => {
   const session = await requireSession();
   const { linkId } = z.object({ linkId: z.string().min(1) }).parse(payload);
   await loadManagedLink(session.user, linkId);
@@ -285,7 +285,7 @@ export async function getShareLinkActivity(payload: unknown): Promise<ShareActiv
     detail: r.detail,
     createdAt: r.createdAt.toISOString(),
   }));
-}
+});
 
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
@@ -382,11 +382,11 @@ async function createLinkFor(
 }
 
 /** Create a share link for a file, a folder, or a file request into a folder. */
-export async function createShareLink(payload: unknown): Promise<ShareLinkItem> {
+export const createShareLink = safeAction(async (payload: unknown): Promise<ShareLinkItem> => {
   const session = await requireSession();
   const { link } = await createLinkFor(session.user, createSchema.parse(payload));
   return toItem(await getRequestOrigin(), link);
-}
+});
 
 // ─── Share by email (magic links) ────────────────────────────────────────────
 
@@ -442,9 +442,9 @@ async function deliverShareEmail(
  * can be capped, tracked and revoked on its own. Recipients need no account.
  * A link whose email could not be delivered is deleted again.
  */
-export async function shareByEmail(
+export const shareByEmail = safeAction(async (
   payload: unknown,
-): Promise<{ sent: string[]; failed: string[] }> {
+): Promise<{ sent: string[]; failed: string[] }> => {
   const session = await requireSession();
   if (!emailEnabled) throw AppError.badRequest("Email is not configured on this server");
   const input = shareByEmailSchema.parse(payload);
@@ -471,10 +471,10 @@ export async function shareByEmail(
     }
   }
   return { sent, failed };
-}
+});
 
 /** Email an existing magic link to its recipient again (same URL). */
-export async function resendShareEmail(payload: unknown) {
+export const resendShareEmail = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   if (!emailEnabled) throw AppError.badRequest("Email is not configured on this server");
   const { linkId } = z.object({ linkId: z.string().min(1) }).parse(payload);
@@ -499,7 +499,7 @@ export async function resendShareEmail(payload: unknown) {
     await getRequestOrigin(),
   );
   return { linkId: link.id };
-}
+});
 
 const updateSchema = z.object({
   linkId: z.string().min(1),
@@ -514,7 +514,7 @@ const updateSchema = z.object({
  * the password. Changing the password signs out every browser that unlocked
  * the link.
  */
-export async function updateShareLink(payload: unknown): Promise<ShareLinkItem> {
+export const updateShareLink = safeAction(async (payload: unknown): Promise<ShareLinkItem> => {
   const session = await requireSession();
   const input = updateSchema.parse(payload);
   const link = await loadManagedLink(session.user, input.linkId);
@@ -550,10 +550,10 @@ export async function updateShareLink(payload: unknown): Promise<ShareLinkItem> 
     },
   });
   return toItem(await getRequestOrigin(), updated);
-}
+});
 
 /** Replace a link's token: the old URL and every browser grant stop working. */
-export async function regenerateShareLink(payload: unknown): Promise<ShareLinkItem> {
+export const regenerateShareLink = safeAction(async (payload: unknown): Promise<ShareLinkItem> => {
   const session = await requireSession();
   const { linkId } = z.object({ linkId: z.string().min(1) }).parse(payload);
   const link = await loadManagedLink(session.user, linkId);
@@ -572,10 +572,10 @@ export async function regenerateShareLink(payload: unknown): Promise<ShareLinkIt
     metadata: { linkId: link.id },
   });
   return toItem(await getRequestOrigin(), updated);
-}
+});
 
 /** Revoke a share link immediately. */
-export async function revokeShareLink(payload: unknown) {
+export const revokeShareLink = safeAction(async (payload: unknown) => {
   const session = await requireSession();
   const { linkId } = z.object({ linkId: z.string().min(1) }).parse(payload);
   const link = await loadManagedLink(session.user, linkId);
@@ -591,7 +591,7 @@ export async function revokeShareLink(payload: unknown) {
     });
   }
   return { linkId: link.id };
-}
+});
 
 // ─── Public (no session) ─────────────────────────────────────────────────────
 
@@ -607,9 +607,9 @@ const openSchema = z.object({
  * Rate-limited per link and client IP, and per link across all clients
  * (wrong passwords only) since addresses can rotate.
  */
-export async function openShareLink(
+export const openShareLink = safeAction(async (
   payload: unknown,
-): Promise<{ ok: boolean; message?: string }> {
+): Promise<{ ok: boolean; message?: string }> => {
   const parsed = openSchema.safeParse(payload);
   if (!parsed.success) return { ok: false, message: "Invalid request." };
   const { token, password, code } = parsed.data;
@@ -686,14 +686,14 @@ export async function openShareLink(
   });
   await recordShareAccess(link, "VIEW");
   return { ok: true };
-}
+});
 
 /**
  * Email a one-time code to the recipient of an OTP-protected link. Public:
  * the code only ever goes to the address the owner chose, and sending is
  * rate-limited per link and per client.
  */
-export async function sendShareOtp(payload: unknown): Promise<{ ok: boolean; message: string }> {
+export const sendShareOtp = safeAction(async (payload: unknown): Promise<{ ok: boolean; message: string }> => {
   const parsed = z.object({ token: z.string().min(1).max(128) }).safeParse(payload);
   if (!parsed.success) return { ok: false, message: "Invalid request." };
 
@@ -720,10 +720,10 @@ export async function sendShareOtp(payload: unknown): Promise<{ ok: boolean; mes
     return { ok: false, message: "The code could not be sent. Try again later." };
   }
   return { ok: true, message: `We sent a 6-digit code to ${maskEmail(recipient)}.` };
-}
+});
 
 /** Whether this server can send share emails (drives the share dialog). */
-export async function getShareEmailEnabled(): Promise<boolean> {
+export const getShareEmailEnabled = safeAction(async (): Promise<boolean> => {
   await requireSession();
   return emailEnabled;
-}
+});

@@ -120,3 +120,31 @@ export function errorResponse(err: unknown, init?: ResponseInit): Response {
   if (status >= 500) console.error("[api] Unexpected error:", err);
   return Response.json(toApiError(err), { ...init, status });
 }
+
+/** What every server action returns: thrown messages are redacted by Next.js in production, returned ones are not. */
+export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
+
+/**
+ * Wrap a server action body so expected failures (`AppError`, zod) come back as
+ * `{ ok: false, error }` instead of a thrown (and, in production, redacted) error.
+ */
+export function safeAction<A extends unknown[], T>(fn: (...args: A) => Promise<T>) {
+  return async (...args: A): Promise<ActionResult<T>> => {
+    try {
+      return { ok: true, data: await fn(...args) };
+    } catch (err) {
+      // ponytail: Next.js control-flow errors (redirect, notFound, dynamic usage) all carry a
+      // string `digest`; rethrow them like `unstable_rethrow` without importing next/* here
+      // (this file is also loaded by the Bun worker).
+      if (typeof (err as { digest?: unknown } | null)?.digest === "string") throw err;
+      if (statusFor(err) >= 500) console.error("[action] Unexpected error:", err);
+      return { ok: false, error: toApiError(err) };
+    }
+  };
+}
+
+/** Unwrap an `ActionResult`, rethrowing its error as an `AppError` built on this side of the wire. */
+export function unwrap<T>(result: ActionResult<T>): T {
+  if (result.ok) return result.data;
+  throw new AppError(result.error.code, result.error.message);
+}

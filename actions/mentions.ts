@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { invalidatePermCache, requireAccess } from "@/lib/permissions";
 import { recordAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -31,7 +31,7 @@ const removeMentionSchema = z.object({
  * - If the file is `isMentionRestricted`, the mention doubles as the access
  *   grant → invalidates `perm:` cache so the next request re-resolves.
  */
-export async function addMention(payload: z.infer<typeof addMentionSchema>) {
+export const addMention = safeAction(async (payload: z.infer<typeof addMentionSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -101,7 +101,7 @@ export async function addMention(payload: z.infer<typeof addMentionSchema>) {
   });
 
   return { success: true };
-}
+});
 
 /**
  * Remove a mention from a file.
@@ -110,7 +110,7 @@ export async function addMention(payload: z.infer<typeof addMentionSchema>) {
  * - Deletes the `FileMention` row (idempotent if already absent).
  * - Busts `perm:` cache for the affected user (revokes mention-based access).
  */
-export async function removeMention(payload: z.infer<typeof removeMentionSchema>) {
+export const removeMention = safeAction(async (payload: z.infer<typeof removeMentionSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -142,4 +142,4 @@ export async function removeMention(payload: z.infer<typeof removeMentionSchema>
   });
 
   return { success: true };
-}
+});

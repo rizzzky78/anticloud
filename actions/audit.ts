@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { getJSON, setJSON } from "@/lib/cache";
 
 const auditQuerySchema = z.object({
@@ -40,7 +40,7 @@ async function listActionTypes(): Promise<string[]> {
  * Fetch audit logs. Restricted strictly to SUPERADMIN.
  * Composes filters into a single query.
  */
-export async function getAuditLogs(payload: unknown) {
+export const getAuditLogs = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session || session.user.role !== "SUPERADMIN") {
     throw AppError.forbidden("Superadmin access required");
@@ -120,4 +120,4 @@ export async function getAuditLogs(payload: unknown) {
     totalPages: Math.ceil(total / limit),
     actionTypes,
   };
-}
+});

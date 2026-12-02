@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { searchFiles, SearchFilters } from "@/lib/search";
 
 const searchSchema = z.object({
@@ -19,7 +19,7 @@ const searchSchema = z.object({
   cursor: z.string().max(1024).nullish(),
 });
 
-export async function search(payload: unknown) {
+export const search = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -31,4 +31,4 @@ export async function search(payload: unknown) {
     filters as SearchFilters,
     { cursor },
   );
-}
+});

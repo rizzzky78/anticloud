@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { recordAudit } from "@/lib/audit";
 import { invalidatePermCache } from "@/lib/permissions";
 import { invalidateUserSearchCache } from "@/lib/search";
@@ -65,7 +65,7 @@ const createSchema = z.object({
  * Create an account with an initial password (there is no email delivery on
  * the intranet; the admin hands the password over and the user changes it).
  */
-export async function createUserAccount(payload: unknown) {
+export const createUserAccount = safeAction(async (payload: unknown) => {
   const session = await requireAdmin();
   const input = createSchema.parse(payload);
   if (input.role === "SUPERADMIN" && session.user.role !== "SUPERADMIN") {
@@ -116,7 +116,7 @@ export async function createUserAccount(payload: unknown) {
     metadata: { email: input.email, role: input.role },
   });
   return { userId: user.id };
-}
+});
 
 // ─── Disable / enable ────────────────────────────────────────────────────────
 
@@ -127,7 +127,7 @@ const disableSchema = z.object({
 });
 
 /** Disable (sign out everywhere, block sign-in) or re-enable an account. */
-export async function setUserDisabled(payload: unknown) {
+export const setUserDisabled = safeAction(async (payload: unknown) => {
   const session = await requireAdmin();
   const { userId, disabled, reason } = disableSchema.parse(payload);
   await loadTarget(session.user, userId);
@@ -154,12 +154,12 @@ export async function setUserDisabled(payload: unknown) {
     metadata: disabled ? { reason: reason || null } : {},
   });
   return { userId, disabled };
-}
+});
 
 // ─── Sessions & password ─────────────────────────────────────────────────────
 
 /** Sign a user out of every device. */
-export async function signOutUserEverywhere(payload: unknown) {
+export const signOutUserEverywhere = safeAction(async (payload: unknown) => {
   const session = await requireAdmin();
   const { userId } = z.object({ userId: z.string().min(1) }).parse(payload);
   await loadTarget(session.user, userId);
@@ -172,7 +172,7 @@ export async function signOutUserEverywhere(payload: unknown) {
     targetId: userId,
   });
   return { userId };
-}
+});
 
 const resetSchema = z.object({
   userId: z.string().min(1),
@@ -180,7 +180,7 @@ const resetSchema = z.object({
 });
 
 /** Set a new password for a user (and sign them out everywhere). */
-export async function resetUserPassword(payload: unknown) {
+export const resetUserPassword = safeAction(async (payload: unknown) => {
   const session = await requireAdmin();
   const { userId, password } = resetSchema.parse(payload);
   await loadTarget(session.user, userId);
@@ -206,7 +206,7 @@ export async function resetUserPassword(payload: unknown) {
     targetId: userId,
   });
   return { userId };
-}
+});
 
 // ─── Delete ──────────────────────────────────────────────────────────────────
 
@@ -218,7 +218,7 @@ const deleteSchema = z.object({
 });
 
 /** Delete an account, optionally transferring its files and folders first. */
-export async function deleteUserAccount(payload: unknown) {
+export const deleteUserAccount = safeAction(async (payload: unknown) => {
   const session = await requireAdmin();
   const { userId, transferToUserId } = deleteSchema.parse(payload);
   const target = await loadTarget(session.user, userId);
@@ -267,4 +267,4 @@ export async function deleteUserAccount(payload: unknown) {
     },
   });
   return { userId, filesTransferred: files, foldersTransferred: folders };
-}
+});

@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 
 // ─── Schemas ─────────────────────────────────────────────────────────────────
 
@@ -26,9 +26,9 @@ const markAsReadSchema = z.object({
  * - Optionally filter to unread only (`readAt IS NULL`).
  * - Cursor-based pagination via `cursor` (last notification id seen).
  */
-export async function getNotifications(
+export const getNotifications = safeAction(async (
   payload?: Partial<z.infer<typeof getNotificationsSchema>>,
-) {
+) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -64,14 +64,14 @@ export async function getNotifications(
     rows.length > limit ? notifications[notifications.length - 1]?.id : undefined;
 
   return { notifications, nextCursor };
-}
+});
 
 /**
  * Mark a single notification as read.
  *
  * Ownership is enforced — a user can only read their own notifications.
  */
-export async function markAsRead(payload: z.infer<typeof markAsReadSchema>) {
+export const markAsRead = safeAction(async (payload: z.infer<typeof markAsReadSchema>) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -91,12 +91,12 @@ export async function markAsRead(payload: z.infer<typeof markAsReadSchema>) {
   }
 
   return { success: true };
-}
+});
 
 /**
  * Mark ALL unread notifications for the current user as read.
  */
-export async function markAllRead() {
+export const markAllRead = safeAction(async () => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -109,12 +109,12 @@ export async function markAllRead() {
   });
 
   return { success: true };
-}
+});
 
 /**
  * Count unread notifications for the current user (badge helper).
  */
-export async function getUnreadCount(): Promise<number> {
+export const getUnreadCount = safeAction(async (): Promise<number> => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -124,4 +124,4 @@ export async function getUnreadCount(): Promise<number> {
       readAt: null,
     },
   });
-}
+});

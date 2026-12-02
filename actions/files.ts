@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Visibility } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { assertWriteAccess, assertNotReadOnly } from "@/lib/file-access";
 import { bustFileMeta } from "@/lib/file-meta";
 import { invalidatePermCache } from "@/lib/permissions";
@@ -31,7 +31,7 @@ const renameSchema = z.object({
  * Rename a file's user-visible display name.
  * Pure DB write — MinIO is never touched.
  */
-export async function renameFile(payload: unknown) {
+export const renameFile = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -59,7 +59,7 @@ export async function renameFile(payload: unknown) {
     metadata: { oldName: file.displayName, newName: displayName },
   });
   return { fileId };
-}
+});
 
 // ─── moveFile ─────────────────────────────────────────────────────────────────
 
@@ -72,7 +72,7 @@ const moveSchema = z.object({
  * Move a file to a different virtual folder path.
  * Pure DB write — MinIO is never touched.
  */
-export async function moveFile(payload: unknown) {
+export const moveFile = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -99,7 +99,7 @@ export async function moveFile(payload: unknown) {
     metadata: { oldPath: file.folderPath, newPath: folderPath },
   });
   return { fileId };
-}
+});
 
 // ─── setVisibility ────────────────────────────────────────────────────────────
 
@@ -114,7 +114,7 @@ const visibilitySchema = z.object({
  * Changing visibility invalidates the permission cache for the file so that
  * all cached decisions derived from the old visibility are evicted.
  */
-export async function setVisibility(payload: unknown) {
+export const setVisibility = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -139,4 +139,4 @@ export async function setVisibility(payload: unknown) {
     metadata: { visibility },
   });
   return { fileId };
-}
+});

@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { AppError } from "@/lib/result";
+import { AppError, safeAction } from "@/lib/result";
 import { z } from "zod";
 import { recordAudit } from "@/lib/audit";
 import { effectiveQuota, usageByOwner } from "@/lib/quota";
@@ -11,7 +11,7 @@ import { effectiveQuota, usageByOwner } from "@/lib/quota";
  * Search users by name, email, or username.
  * Primarily used by the Mentions Manager and Sharing controls.
  */
-export async function searchUsers(query: string) {
+export const searchUsers = safeAction(async (query: string) => {
   const session = await getCurrentUser();
   if (!session) throw AppError.unauthorized();
 
@@ -38,12 +38,12 @@ export async function searchUsers(query: string) {
     },
     take: 10,
   });
-}
+});
 
 /**
  * List all users. Admin or Superadmin only.
  */
-export async function getUsers() {
+export const getUsers = safeAction(async () => {
   const session = await getCurrentUser();
   if (!session || !["SUPERADMIN", "ADMIN"].includes(session.user.role as string)) {
     throw AppError.forbidden();
@@ -81,7 +81,7 @@ export async function getUsers() {
       storageQuotaEffective: quota === null ? null : quota.toString(),
     };
   });
-}
+});
 
 const setQuotaSchema = z.object({
   userId: z.string().min(1),
@@ -90,7 +90,7 @@ const setQuotaSchema = z.object({
 });
 
 /** Set a user's storage quota. Admin or Superadmin only. */
-export async function setUserQuota(payload: unknown) {
+export const setUserQuota = safeAction(async (payload: unknown) => {
   const session = await getCurrentUser();
   if (!session || !["SUPERADMIN", "ADMIN"].includes(session.user.role as string)) {
     throw AppError.forbidden();
@@ -113,4 +113,4 @@ export async function setUserQuota(payload: unknown) {
     metadata: { quotaMb },
   });
   return { userId };
-}
+});
