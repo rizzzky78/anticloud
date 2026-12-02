@@ -34,6 +34,7 @@ interface PageProps {
     mimeType?: string;
     start?: string;
     end?: string;
+    cursor?: string;
   }>;
 }
 
@@ -50,6 +51,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
     mimeType = "",
     start = "",
     end = "",
+    cursor,
   } = await searchParams;
 
   const user = { id: session.user.id, role: session.user.role as string };
@@ -67,8 +69,8 @@ export default async function SearchPage({ searchParams }: PageProps) {
   }
 
   // 2. Fetch search results, folder paths and uploader name (if uploaderId set)
-  const [results, folderPaths, uploaderUser] = await Promise.all([
-    searchFiles(user, q, filters),
+  const [{ results, nextCursor }, folderPaths, uploaderUser] = await Promise.all([
+    searchFiles(user, q, filters, { cursor }),
     listUserFolderPaths(user),
     uploaderId
       ? db.user.findUnique({
@@ -280,6 +282,22 @@ export default async function SearchPage({ searchParams }: PageProps) {
                 userRole={session.user.role as string}
                 folderPaths={folderPaths}
               />
+              {nextCursor && (
+                <div className="flex justify-center pt-2">
+                  <Button asChild variant="outline" size="sm">
+                    <Link
+                      href={`/search?${new URLSearchParams({
+                        ...Object.fromEntries(
+                          Object.entries({ q, tags, uploaderId, mimeType, start, end }).filter(([, v]) => v),
+                        ),
+                        cursor: nextCursor,
+                      }).toString()}`}
+                    >
+                      More results <ArrowRight />
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>

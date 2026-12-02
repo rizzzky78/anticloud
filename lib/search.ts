@@ -80,22 +80,49 @@ export async function invalidateUserSearchCache(_userId?: string): Promise<void>
   await redis.incr(SEARCH_EPOCH_KEY);
 }
 
+export interface SearchPage {
+  results: SearchResult[];
+  /** Pass back as `cursor` for the next page; null on the last page. */
+  nextCursor: string | null;
+}
+
+/** Keyset position: rank (text search only), createdAt, id. */
+type SearchCursor = { r: number | null; c: string; id: string };
+
+function encodeSearchCursor(c: SearchCursor): string {
+  return Buffer.from(JSON.stringify(c)).toString('base64url');
+}
+
+function decodeSearchCursor(raw: string | null | undefined, ranked: boolean): SearchCursor | null {
+  if (!raw || raw.length > 1024) return null;
+  try {
+    const c = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as SearchCursor;
+    if (typeof c.id !== 'string' || typeof c.c !== 'string' || Number.isNaN(Date.parse(c.c))) return null;
+    if (ranked !== (typeof c.r === 'number' && Number.isFinite(c.r))) return null;
+    return c;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Search files with full-text search, scoped by the central permission
  * predicate (`accessibleFilesSql`) and composed with optional filters.
+ * Results are keyset-paginated on (rank, createdAt, id).
  */
 export async function searchFiles(
   user: { id: string; role: string },
   query: string,
   filters: SearchFilters = {},
-): Promise<SearchResult[]> {
+  options: { cursor?: string | null } = {},
+): Promise<SearchPage> {
   const epoch = await currentSearchEpoch();
   const queryHash = crypto
     .createHash('sha256')
-    .update(JSON.stringify({ query, filters, role: user.role }))
+    .update(JSON.stringify({ query, filters, role: user.role, cursor: options.cursor ?? null }))
     .digest('hex');
   const cacheKey = `search:${user.id}:${epoch}:${queryHash}`;
-  const cached = await getJSON<SearchResult[]>(cacheKey);
+  const cached = await getJSON<SearchPage>(cacheKey);
   if (cached) return cached;
 
   const rawQuery = query.trim();
@@ -108,6 +135,7 @@ export async function searchFiles(
     .filter(Boolean);
   const tsQuery = terms.map((t) => `${t}:*`).join(' & ');
   const ilikePattern = `%${rawQuery.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  const ranked = !!(rawQuery && tsQuery);
 
   const conditions: Prisma.Sql[] = [accessibleFilesSql(user)];
 
@@ -133,31 +161,74 @@ export async function searchFiles(
     )`);
   }
 
-  const orderBy = rawQuery && tsQuery
-    ? Prisma.sql`ORDER BY ts_rank(f."searchVector", to_tsquery('english', ${tsQuery})) DESC, f."createdAt" DESC`
-    : Prisma.sql`ORDER BY f."createdAt" DESC`;
+  const rank = ranked
+    ? Prisma.sql`ts_rank(f."searchVector", to_tsquery('english', ${tsQuery}))`
+    : Prisma.sql`NULL::real`;
+  const cursor = decodeSearchCursor(options.cursor, ranked);
+  if (cursor) {
+    const at = Prisma.sql`(${cursor.c}::timestamptz AT TIME ZONE 'UTC')`;
+    conditions.push(
+      ranked
+        ? Prisma.sql`(${rank}, f."createdAt", f.id) < (${String(cursor.r)}::real, ${at}, ${cursor.id})`
+        : Prisma.sql`(f."createdAt", f.id) < (${at}, ${cursor.id})`,
+    );
+  }
+  const orderBy = ranked
+    ? Prisma.sql`ORDER BY rank DESC, f."createdAt" DESC, f.id DESC`
+    : Prisma.sql`ORDER BY f."createdAt" DESC, f.id DESC`;
 
-  const matches = await db.$queryRaw<{ id: string }[]>`
-    SELECT f.id FROM "file" f
+  // One extra row tells us whether another page exists.
+  const matches = await db.$queryRaw<{ id: string; rank: number | null; created_at: Date }[]>`
+    SELECT f.id, ${rank} AS rank, f."createdAt" AS created_at FROM "file" f
     WHERE ${Prisma.join(conditions, ' AND ')}
     ${orderBy}
-    LIMIT ${SEARCH_LIMIT}
+    LIMIT ${SEARCH_LIMIT + 1}
   `;
-  const matchingIds = matches.map((r) => r.id);
+  const page = matches.slice(0, SEARCH_LIMIT);
+  const last = page[page.length - 1];
+  const nextCursor =
+    matches.length > SEARCH_LIMIT && last
+      ? encodeSearchCursor({
+          r: ranked ? Number(last.rank) : null,
+          c: last.created_at.toISOString(),
+          id: last.id,
+        })
+      : null;
+  const matchingIds = page.map((r) => r.id);
 
   if (matchingIds.length === 0) {
-    await setJSON(cacheKey, [], SEARCH_TTL_SECONDS);
-    return [];
+    const empty: SearchPage = { results: [], nextCursor: null };
+    await setJSON(cacheKey, empty, SEARCH_TTL_SECONDS);
+    return empty;
   }
 
+  // Only the columns a result row shows; storage keys and tokens stay server-side.
   const rawFiles = await db.file.findMany({
     where: { id: { in: matchingIds } },
-    include: {
+    select: {
+      id: true,
+      ownerId: true,
+      displayName: true,
+      mimeType: true,
+      size: true,
+      version: true,
+      contentUpdatedAt: true,
+      visibility: true,
+      folderPath: true,
+      guestAccess: true,
+      isReadOnly: true,
+      isMentionRestricted: true,
+      accessPasswordHash: true,
+      expiresAt: true,
+      deletedAt: true,
+      createdAt: true,
+      updatedAt: true,
       owner: { select: { id: true, name: true, username: true } },
-      tags: { include: { tag: true } },
+      tags: { select: { tag: { select: { value: true } } } },
     },
   });
-  rawFiles.sort((a, b) => matchingIds.indexOf(a.id) - matchingIds.indexOf(b.id));
+  const position = new Map(matchingIds.map((id, i) => [id, i]));
+  rawFiles.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
 
   const results: SearchResult[] = rawFiles.map((file) => ({
     id: file.id,
@@ -181,6 +252,7 @@ export async function searchFiles(
     updatedAt: file.updatedAt.toISOString(),
   }));
 
-  await setJSON(cacheKey, results, SEARCH_TTL_SECONDS);
-  return results;
+  const result: SearchPage = { results, nextCursor };
+  await setJSON(cacheKey, result, SEARCH_TTL_SECONDS);
+  return result;
 }
