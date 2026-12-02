@@ -22,13 +22,19 @@ export async function setSystemRole(payload: unknown) {
   }
   
   const { userId, newRole } = setSystemRoleSchema.parse(payload);
+  // No self-service role changes: blocks self-escalation and stops the last
+  // superadmin from demoting themselves out of the system.
+  if (userId === session.user.id) {
+    throw AppError.forbidden("You cannot change your own role");
+  }
   
   if (newRole === "SUPERADMIN" && session.user.role !== "SUPERADMIN") {
     throw AppError.forbidden("Only superadmin can grant superadmin role");
   }
 
   const targetUser = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (targetUser?.role === "SUPERADMIN" && session.user.role !== "SUPERADMIN") {
+  if (!targetUser) throw AppError.notFound("User not found");
+  if (targetUser.role === "SUPERADMIN" && session.user.role !== "SUPERADMIN") {
     throw AppError.forbidden("Only superadmin can modify a superadmin");
   }
 
@@ -42,10 +48,11 @@ export async function setSystemRole(payload: unknown) {
   await refreshUserSessions(userId);
 
   await recordAudit({
+    actorId: session.user.id,
     action: "role.set_system",
     targetType: "user",
     targetId: userId,
-    metadata: { oldRole: targetUser?.role, newRole },
+    metadata: { oldRole: targetUser.role, newRole },
   });
   return { success: true };
 }
