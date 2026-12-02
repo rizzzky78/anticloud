@@ -47,7 +47,8 @@ export async function getJob(payload: unknown) {
     status: job.status,
     attempts: job.attempts,
     maxAttempts: job.maxAttempts,
-    error: job.error,
+    // Raw worker errors can carry storage/database internals: admins only.
+    error: job.error && !isAdmin ? "The job failed. Please try again." : job.error,
     result: publicJobResult(job.result),
     startedAt: job.startedAt?.toISOString() ?? null,
     completedAt: job.completedAt?.toISOString() ?? null,
