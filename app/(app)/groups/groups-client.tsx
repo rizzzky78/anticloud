@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Crown,
@@ -222,14 +222,25 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
       await loadDetail(detail.id);
     }, "Failed to update member");
 
+  // Below lg the detail card stacks under the list, so bring it into view.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const selectGroup = (id: string) => {
+    setSelectedId(id);
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() =>
+        detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      );
+    }
+  };
+
   const visibleGroups = groups.filter((g) =>
     g.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-3">
       {/* Group list */}
-      <Card className="lg:col-span-1 py-0 overflow-hidden">
+      <Card className="min-w-0 overflow-hidden py-0 lg:col-span-1">
         <CardHeader className="border-b py-4 space-y-3">
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm font-semibold">All groups ({groups.length})</CardTitle>
@@ -244,7 +255,8 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
             <Input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter groups..."
+              placeholder="Filter groups…"
+              aria-label="Filter groups"
               className="pl-9"
             />
           </div>
@@ -257,14 +269,15 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
               {isAdmin && <span className="text-xs">Create one to share files with a team.</span>}
             </div>
           ) : (
-            <ul className="divide-y max-h-[60vh] overflow-y-auto">
+            <ul className="max-h-[40dvh] divide-y overflow-y-auto lg:max-h-[60dvh]">
               {visibleGroups.map((g) => (
                 <li key={g.id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(g.id)}
+                    onClick={() => selectGroup(g.id)}
+                    aria-current={selectedId === g.id ? "true" : undefined}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-muted/40",
+                      "flex min-h-14 w-full items-center justify-between gap-2 px-4 py-3 text-left outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
                       selectedId === g.id && "bg-muted/60",
                     )}
                   >
@@ -275,7 +288,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                       </p>
                     </div>
                     {g.isMember && (
-                      <Badge variant={g.isManager ? "default" : "secondary"} className="text-[10px]">
+                      <Badge variant={g.isManager ? "default" : "secondary"} className="shrink-0 text-xs">
                         {g.isManager ? "Manager" : "Member"}
                       </Badge>
                     )}
@@ -288,7 +301,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
       </Card>
 
       {/* Group detail */}
-      <Card className="lg:col-span-2">
+      <Card ref={detailRef} className="min-w-0 scroll-mt-20 lg:col-span-2">
         {!selectedId ? (
           <CardContent className="flex flex-col items-center gap-2 py-16 text-center text-muted-foreground">
             <UsersRound className="size-10 text-muted-foreground/30" />
@@ -303,7 +316,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
             <CardHeader className="border-b">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1 min-w-0">
-                  <CardTitle className="text-lg">{detail.name}</CardTitle>
+                  <CardTitle className="text-lg break-words">{detail.name}</CardTitle>
                   {detail.description && (
                     <p className="text-sm text-muted-foreground">{detail.description}</p>
                   )}
@@ -347,7 +360,8 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                   <Input
                     value={memberQuery}
                     onChange={(e) => setMemberQuery(e.target.value)}
-                    placeholder="Search people by name, email or username..."
+                    placeholder="Search name, email or username…"
+                    aria-label="Search people to add"
                     disabled={isPending}
                   />
                   {memberHits.length > 0 && (
@@ -358,14 +372,14 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                             type="button"
                             onClick={() => addMember(u)}
                             disabled={isPending}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/40"
+                            className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-left outline-none hover:bg-muted/40 focus-visible:bg-muted/60"
                           >
-                            <Avatar className="size-6">
+                            <Avatar className="size-6 shrink-0">
                               {u.image && <AvatarImage src={u.image} alt={u.name} />}
                               <AvatarFallback className="text-[0.6rem]">{initials(u.name)}</AvatarFallback>
                             </Avatar>
-                            <span className="text-sm font-medium">{u.name}</span>
-                            <span className="text-xs text-muted-foreground truncate">
+                            <span className="truncate text-sm font-medium">{u.name}</span>
+                            <span className="min-w-0 truncate text-xs text-muted-foreground">
                               {u.username ? `@${u.username}` : u.email}
                             </span>
                           </button>
@@ -383,17 +397,17 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                 ) : (
                   <ul className="divide-y rounded-lg border">
                     {detail.members.map((m) => (
-                      <li key={m.userId} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                      <li key={m.userId} className="flex items-center justify-between gap-2 py-2 pr-1.5 pl-3 sm:gap-3 sm:py-2.5 sm:pr-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <Avatar className="size-8">
+                          <Avatar className="size-8 shrink-0">
                             {m.image && <AvatarImage src={m.image} alt={m.name} />}
                             <AvatarFallback className="text-xs">{initials(m.name)}</AvatarFallback>
                           </Avatar>
                           <div className="min-w-0">
-                            <p className="flex items-center gap-2 text-sm font-medium">
+                            <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
                               <span className="truncate">{m.name}</span>
                               {m.isManager && (
-                                <Badge variant="secondary" className="gap-1 text-[10px]">
+                                <Badge variant="secondary" className="shrink-0 gap-1 text-xs">
                                   <Crown className="size-3" /> Manager
                                 </Badge>
                               )}
@@ -408,8 +422,10 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="size-8"
+                              className="size-10 md:size-8"
                               title={m.isManager ? "Remove manager rights" : "Make manager"}
+                              aria-label={m.isManager ? `Remove manager rights from ${m.name}` : `Make ${m.name} a manager`}
+                              aria-pressed={m.isManager}
                               onClick={() => toggleManager(m.userId, !m.isManager)}
                               disabled={isPending}
                             >
@@ -418,8 +434,9 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                              className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
                               title="Remove from group"
+                              aria-label={`Remove ${m.name} from group`}
                               onClick={() => removeMember(m.userId, m.name)}
                               disabled={isPending}
                             >
