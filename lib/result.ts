@@ -84,17 +84,39 @@ export function isAppError(err: unknown): err is AppError {
   return err instanceof AppError;
 }
 
+/** Validation failure from `schema.parse()` (zod), detected structurally. */
+function isValidationError(err: unknown): err is { issues: { message: string }[] } {
+  return (
+    err instanceof Error &&
+    err.name === "ZodError" &&
+    Array.isArray((err as { issues?: unknown }).issues)
+  );
+}
+
 /**
  * Convert any thrown value into a client-safe `ApiError`. Known `AppError`s pass
- * their code/message through; anything else collapses to a generic 500 so raw
+ * their code/message through; zod validation failures become `BAD_REQUEST`
+ * with their issue messages; anything else collapses to a generic 500 so raw
  * errors and stack traces never reach the client.
  */
 export function toApiError(err: unknown): ApiError {
   if (isAppError(err)) return err.toApiError();
+  if (isValidationError(err)) {
+    const message = err.issues.map((i) => i.message).join("; ").slice(0, 500);
+    return { code: "BAD_REQUEST", message: message || "Invalid request" };
+  }
   return { code: "INTERNAL", message: "Internal server error" };
 }
 
-/** HTTP status for any thrown value (defaults to 500 for non-`AppError`s). */
+/** HTTP status for any thrown value (defaults to 500 for unexpected errors). */
 export function statusFor(err: unknown): number {
-  return isAppError(err) ? err.status : 500;
+  if (isAppError(err)) return err.status;
+  return isValidationError(err) ? 400 : 500;
+}
+
+/** JSON error response in the one shape every route returns: `{ code, message }`. */
+export function errorResponse(err: unknown, init?: ResponseInit): Response {
+  const status = statusFor(err);
+  if (status >= 500) console.error("[api] Unexpected error:", err);
+  return Response.json(toApiError(err), { ...init, status });
 }
