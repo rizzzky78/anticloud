@@ -9,7 +9,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { AppError } from "@/lib/result";
 import { requireAccess } from "@/lib/permissions";
 import { assertWriteAccess } from "@/lib/file-access";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, isThrottled, recordFailure } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 import { folderPathSchema } from "@/lib/paths";
 import { folderName, getFolderAccess } from "@/lib/folders";
@@ -467,7 +467,8 @@ const openSchema = z.object({
 /**
  * Open a gated share link (password and/or view cap) in this browser.
  * Verifies every gate, consumes one view and sets the grant cookie.
- * Rate-limited per link and client IP against guessing.
+ * Rate-limited per link and client IP, and per link across all clients
+ * (wrong passwords only) since addresses can rotate.
  */
 export async function openShareLink(
   payload: unknown,
@@ -488,7 +489,19 @@ export async function openShareLink(
   const { link } = access;
 
   if (link.passwordHash) {
+    const failKey = `share-unlock-fail:${link.id}`;
+    if (await isThrottled(failKey, 30, 15 * 60)) {
+      return { ok: false, message: "Too many attempts. Try again in a few minutes." };
+    }
     if (!password || !(await verifySharePassword(password, link.passwordHash))) {
+      await recordFailure(failKey, 15 * 60);
+      await recordAudit({
+        actorId: null,
+        action: "share_link.unlock_failed",
+        targetType: link.fileId ? "file" : "folder",
+        targetId: link.fileId ?? null,
+        metadata: { linkId: link.id },
+      });
       return { ok: false, message: "Incorrect password." };
     }
   }

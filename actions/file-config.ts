@@ -7,10 +7,11 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { AppError } from "@/lib/result";
 import { assertWriteAccess, assertNotReadOnly } from "@/lib/file-access";
 import { bustFileMeta } from "@/lib/file-meta";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import type { Role } from "@prisma/client";
 import { getCachedAccess, invalidatePermCache } from "@/lib/permissions";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, isThrottled, recordFailure } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/client-ip";
 import {
   FILE_UNLOCK_MAX_AGE,
   filePasswordSchema,
@@ -459,13 +460,11 @@ export async function unlockFile(payload: unknown): Promise<{ ok: boolean; messa
     .object({ fileId: z.string().min(1).max(64), password: z.string().min(1).max(64) })
     .parse(payload);
 
-  const reqHeaders = await headers();
-  const ip =
-    reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    reqHeaders.get("x-real-ip") ||
-    "unknown";
+  // Per client and, since the password is only 4-8 characters, per file across
+  // all clients: wrong guesses from rotating addresses still run out.
+  const ip = await getClientIp();
   const limit = await checkRateLimit(`file-unlock:${fileId}:${ip}`, 10, 300);
-  if (!limit.allowed) {
+  if (!limit.allowed || (await isThrottled(`file-unlock-fail:${fileId}`, 30, 15 * 60))) {
     return { ok: false, message: "Too many attempts. Try again in a few minutes." };
   }
 
@@ -486,6 +485,13 @@ export async function unlockFile(payload: unknown): Promise<{ ok: boolean; messa
   }
 
   if (!(await verifyFilePassword(password, file.accessPasswordHash))) {
+    await recordFailure(`file-unlock-fail:${fileId}`, 15 * 60);
+    await recordAudit({
+      actorId: user?.id ?? null,
+      action: "file.unlock_failed",
+      targetType: "file",
+      targetId: fileId,
+    });
     return { ok: false, message: "Incorrect password." };
   }
 

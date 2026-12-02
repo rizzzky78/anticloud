@@ -34,12 +34,9 @@ export async function recordAudit(options: AuditOptions) {
   // Attempt to resolve request IP dynamically if not supplied
   if (!finalIp) {
     try {
-      const { headers } = await import("next/headers");
-      const reqHeaders = await headers();
-      finalIp =
-        reqHeaders.get("x-forwarded-for")?.split(",")[0] ||
-        reqHeaders.get("x-real-ip") ||
-        null;
+      const { getClientIp } = await import("@/lib/client-ip");
+      const ip = await getClientIp();
+      finalIp = ip === "unknown" ? null : ip;
     } catch {
       // Safely ignore when run outside request context
     }

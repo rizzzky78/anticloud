@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { redis } from "@/lib/redis";
 import { notify } from "@/lib/notify";
+import { getClientIp } from "@/lib/client-ip";
 
 /**
  * Public share links (plan/phase-14, extended for seamless sharing).
@@ -242,8 +243,8 @@ export function coarseIp(raw: string | null | undefined): string | null {
 }
 
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  // Trusted address from proxy.ts, never the spoofable left-most XFF entry.
+  return getClientIp();
 }
 
 /** Short, human-readable user agent: browser + OS, never the full string. */
