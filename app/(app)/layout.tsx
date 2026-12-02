@@ -24,10 +24,12 @@ export default async function AppLayout({
     >
       <JobsProvider>
         <AppSidebar user={session.user} />
-        <SidebarInset className="bg-[#f8f9fa] dark:bg-zinc-900 flex flex-col min-h-screen">
+        <SidebarInset className="bg-[#f8f9fa] dark:bg-zinc-900 flex min-h-dvh min-w-0 flex-col">
           <SiteHeader />
-          <div className="flex flex-1 flex-col">
-            <div className="flex-1 flex flex-col p-6">{children}</div>
+          <div
+            className="flex min-w-0 flex-1 flex-col px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+          >
+            {children}
           </div>
         </SidebarInset>
       </JobsProvider>

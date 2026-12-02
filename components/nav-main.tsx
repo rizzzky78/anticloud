@@ -29,6 +29,7 @@ export function NavMain({
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton
                 asChild
+                className="h-11 md:h-9"
                 tooltip={item.title}
                 isActive={pathname === item.url || pathname.startsWith(item.url + "/")}
               >

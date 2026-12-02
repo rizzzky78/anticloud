@@ -31,6 +31,7 @@ export function NavSecondary({
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton
                 asChild
+                className="h-11 md:h-9"
                 isActive={pathname === item.url}
               >
                 <Link href={item.url}>

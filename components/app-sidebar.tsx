@@ -20,6 +20,7 @@ import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarGroupContent,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import {
   FolderIcon,
@@ -57,17 +58,19 @@ const adminNavItems = [
 export function AppSidebar({
   user,
   ...props
-}: React.ComponentProps<typeof Sidebar> & { user?: AppSidebarUser }) {
+}: React.ComponentProps<typeof Sidebar> & { user: AppSidebarUser }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
   const [isUploadOpen, setIsUploadOpen] = React.useState(false);
+  const { isMobile, setOpenMobile } = useSidebar();
 
-  const currentUser = user || {
-    name: "Mock User",
-    email: "mock@example.com",
-    role: "VIEWER",
-  };
+  // The mobile sidebar is an off-canvas sheet: close it once a link navigates.
+  React.useEffect(() => {
+    setOpenMobile(false);
+  }, [pathname, searchParams, setOpenMobile]);
+
+  const currentUser = user;
 
   const isAdmin =
     currentUser.role === "ADMIN" || currentUser.role === "SUPERADMIN";
@@ -89,7 +92,7 @@ export function AppSidebar({
   return (
     <>
       <Sidebar collapsible="offcanvas" {...props}>
-        <SidebarHeader className="gap-4 dark:bg-zinc-900">
+        <SidebarHeader className="gap-4 pt-[max(0.5rem,env(safe-area-inset-top))] dark:bg-zinc-900">
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
@@ -106,8 +109,11 @@ export function AppSidebar({
 
           <div className="px-4 py-1">
             <Button
-              onClick={() => setIsUploadOpen(true)}
-              className="w-full rounded-full shadow-md bg-white hover:bg-zinc-50 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-zinc-200/80 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 h-12 px-5 font-semibold gap-2.5 justify-center text-sm cursor-pointer"
+              onClick={() => {
+                if (isMobile) setOpenMobile(false);
+                setIsUploadOpen(true);
+              }}
+              className="h-12 w-full cursor-pointer justify-center gap-2.5 rounded-full border border-zinc-200/80 bg-white px-5 text-sm font-semibold text-zinc-800 shadow-sm hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               <UploadIcon className="size-4.5" />
               <span>Upload File</span>
@@ -127,6 +133,7 @@ export function AppSidebar({
                     <SidebarMenuItem key={item.title}>
                       <SidebarMenuButton
                         asChild
+                        className="h-11 md:h-9"
                         tooltip={item.title}
                         isActive={
                           pathname === item.url ||
@@ -157,7 +164,7 @@ export function AppSidebar({
           />
         </SidebarContent>
 
-        <SidebarFooter className="dark:bg-zinc-900">
+        <SidebarFooter className="pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:bg-zinc-900">
           <NavUser
             user={{
               name: currentUser.name,

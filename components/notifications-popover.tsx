@@ -3,7 +3,7 @@
 import { useState, useEffect, useTransition, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { BellIcon, CheckIcon, Loader2, Sparkles } from "lucide-react";
+import { BellIcon, CheckIcon, FileIcon, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -166,21 +166,33 @@ export function NotificationsPopover() {
   return (
     <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative cursor-pointer">
-          <BellIcon className="size-5 text-muted-foreground hover:text-foreground transition-colors" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative size-11 cursor-pointer rounded-full text-muted-foreground hover:bg-muted/80 hover:text-foreground md:size-9"
+        >
+          <BellIcon className="size-5" />
           {unreadCount > 0 && (
             <Badge
               variant="destructive"
-              className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 text-[10px] leading-none flex items-center justify-center animate-pulse"
+              className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center px-1 text-[10px] leading-none md:-top-0.5 md:-right-0.5"
               data-notifications-badge
             >
-              {unreadCount}
+              {unreadCount > 99 ? "99+" : unreadCount}
             </Badge>
           )}
-          <span className="sr-only">Notifications</span>
+          <span className="sr-only">
+            {unreadCount > 0
+              ? `Notifications, ${unreadCount} unread`
+              : "Notifications"}
+          </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 sm:w-96 p-0 mr-4 shadow-xl border border-border/80" align="end">
+      <PopoverContent
+        className="w-[calc(100vw-1rem)] max-w-96 border border-border/80 p-0 shadow-lg"
+        align="end"
+        collisionPadding={8}
+      >
         <div className="flex items-center justify-between px-4 py-3 border-b border-border/85 bg-muted/40">
           <div className="flex items-center gap-1.5">
             <span className="font-semibold text-sm">Notifications</span>
@@ -196,7 +208,7 @@ export function NotificationsPopover() {
               size="sm"
               disabled={isPending}
               onClick={handleMarkAllRead}
-              className="h-7 text-xs px-2 text-primary hover:text-primary/95 font-medium flex items-center gap-1"
+              className="flex h-9 items-center gap-1 px-2 text-xs font-medium text-primary hover:text-primary/95 md:h-7"
             >
               {isPending ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -208,16 +220,16 @@ export function NotificationsPopover() {
           )}
         </div>
 
-        <ScrollArea className="h-[320px] w-full">
+        <ScrollArea className="h-[min(320px,55dvh)] w-full">
           {loading ? (
-            <div className="flex flex-col items-center justify-center h-[280px] text-muted-foreground space-y-2">
+            <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 text-muted-foreground" role="status">
               <Loader2 className="size-6 animate-spin text-primary/60" />
-              <span className="text-xs">Loading notifications...</span>
+              <span className="text-xs">Loading notifications…</span>
             </div>
           ) : notifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-[280px] p-6 text-center text-muted-foreground space-y-2">
-              <Sparkles className="size-8 text-muted-foreground/40 stroke-[1.5]" />
-              <span className="text-sm font-medium">All caught up!</span>
+            <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
+              <BellIcon className="size-8 stroke-[1.5] text-muted-foreground/40" />
+              <span className="text-sm font-medium">All caught up</span>
               <span className="text-xs text-muted-foreground/80 max-w-[200px]">
                 You have no recent notifications.
               </span>
@@ -227,11 +239,12 @@ export function NotificationsPopover() {
               {notifications.map((item) => {
                 const isUnread = !item.readAt;
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={item.id}
                     onClick={() => handleMarkAsRead(item.id, item.file?.id)}
                     className={cn(
-                      "flex flex-col gap-1.5 p-4 border-b border-border/40 hover:bg-muted/50 cursor-pointer transition-colors relative group",
+                      "group relative flex w-full cursor-pointer flex-col gap-1.5 border-b border-border/40 p-4 pl-5 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
                       isUnread && "bg-primary/5 hover:bg-primary/10"
                     )}
                   >
@@ -242,14 +255,15 @@ export function NotificationsPopover() {
                       {item.message}
                     </div>
                     {item.file && (
-                      <div className="text-xs font-medium text-primary hover:underline flex items-center gap-1">
-                        📁 {item.file.displayName}
+                      <div className="flex min-w-0 items-center gap-1 text-xs font-medium text-primary group-hover:underline">
+                        <FileIcon className="size-3 shrink-0" />
+                        <span className="truncate">{item.file.displayName}</span>
                       </div>
                     )}
                     <div className="text-[10px] text-muted-foreground">
                       {formatRelativeDate(item.createdAt.toString())}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -259,7 +273,7 @@ export function NotificationsPopover() {
           <Link
             href="/notifications"
             onClick={() => setIsOpen(false)}
-            className="text-xs text-primary font-medium hover:underline block py-1.5 w-full"
+            className="block w-full rounded-md py-2.5 text-xs font-medium text-primary hover:underline md:py-1.5"
           >
             View all notifications
           </Link>
