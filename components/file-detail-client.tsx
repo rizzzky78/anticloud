@@ -73,7 +73,7 @@ import {
   AudioPlayer,
 } from "@/components/file-media-viewer";
 import { NoteHistoryDialog } from "@/components/note-history";
-import { FileSharingPanel } from "@/components/file-sharing-panel";
+import { FileShareTabs } from "@/components/file-share-dialog";
 import { FileVersionsPanel } from "@/components/file-versions-panel";
 import { StarButton } from "@/components/star-button";
 import { FileIntegrity } from "@/components/file-integrity";
@@ -836,7 +836,7 @@ export function FileDetailClient({
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <FileSharingPanel
+                  <FileShareTabs
                     fileId={file.id}
                     file={file}
                     currentUserRole={user.role}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { Loader2, Trash2, User, UsersRound } from "lucide-react";
+import { Loader2, Share2, Trash2, User, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,9 @@ import {
   shareFolder,
   type FolderShareItem,
 } from "@/actions/folders";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ShareLinksPanel } from "@/components/share-links-panel";
+import { ShareEmailPanel } from "@/components/share-email-panel";
 
 type ShareRole = "VIEWER" | "EDITOR" | "ADMIN";
 
@@ -64,8 +67,14 @@ function expiryIso(value: string): string | null {
     : new Date(Date.now() + Number(value) * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** Share a folder (and everything inside it) with people or groups. */
-export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialogProps) {
+/** People and groups with access to a folder (and everything inside it). */
+function FolderPeoplePanel({
+  path,
+  onInviteEmail,
+}: {
+  path: string;
+  onInviteEmail: (email: string) => void;
+}) {
   const [shares, setShares] = useState<FolderShareItem[] | null>(null);
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [query, setQuery] = useState("");
@@ -87,8 +96,8 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
   }, [path]);
 
   useEffect(() => {
-    if (open) load();
-  }, [open, load]);
+    load();
+  }, [load]);
 
   useEffect(() => {
     const q = query.trim();
@@ -130,176 +139,236 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
       }
     });
 
+  const queryIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query.trim());
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Share folder</DialogTitle>
-          <DialogDescription>
-            People and groups you add get access to <span className="font-mono">{path}</span> and
-            everything inside it, including files added later.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-3">
-          <div className="space-y-2">
-            {target ? (
-              <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                  {target.type === "group" ? <UsersRound className="size-4" /> : <User className="size-4" />}
-                  {target.name}
-                </span>
-                <Button variant="ghost" size="sm" onClick={() => setTarget(null)}>
-                  Change
-                </Button>
-              </div>
-            ) : (
-              <>
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search people by name, email or username..."
-                  disabled={isPending}
-                />
-                {hits.length > 0 && (
-                  <ul className="divide-y rounded-lg border max-h-40 overflow-y-auto">
-                    {hits.map((u) => (
-                      <li key={u.id}>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/40"
-                          onClick={() => setTarget({ type: "user", id: u.id, name: u.name })}
-                        >
-                          <span className="font-medium">{u.name}</span>
-                          <span className="text-xs text-muted-foreground truncate">
-                            {u.username ? `@${u.username}` : u.email}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {groups.length > 0 && (
-                  <Select
-                    value=""
-                    onValueChange={(id) => {
-                      const g = groups.find((x) => x.id === id);
-                      if (g) setTarget({ type: "group", id: g.id, name: g.name });
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="…or choose a group" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {groups.map((g) => (
-                        <SelectItem key={g.id} value={g.id}>
-                          {g.name} ({g.memberCount})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </>
-            )}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Select value={role} onValueChange={(v: ShareRole) => setRole(v)} disabled={isPending}>
-              <SelectTrigger className="w-full sm:flex-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SHARE_ROLES.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={expiry} onValueChange={setExpiry} disabled={isPending}>
-              <SelectTrigger className="w-full sm:flex-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {EXPIRY_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              disabled={!target || isPending}
-              onClick={() => target && submit(target, role, expiryIso(expiry))}
-            >
-              {isPending ? <Loader2 className="size-4 animate-spin" /> : "Share"}
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        People and groups you add get access to <span className="font-mono">{path}</span> and
+        everything inside it, including files added later.
+      </p>
+      <div className="space-y-2">
+        {target ? (
+          <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+            <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+              {target.type === "group" ? <UsersRound className="size-4" /> : <User className="size-4" />}
+              {target.name}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setTarget(null)}>
+              Change
             </Button>
           </div>
-
-          <div className="space-y-2 pt-2">
-            <h4 className="text-sm font-semibold">Who has access</h4>
-            {shares === null ? (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Loading…
-              </div>
-            ) : shares.length === 0 ? (
-              <p className="text-xs text-muted-foreground">This folder is not shared yet.</p>
-            ) : (
-              <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
-                {shares.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
-                        {s.kind === "group" ? <UsersRound className="size-3.5" /> : <User className="size-3.5" />}
-                        <span className="truncate">{s.name}</span>
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {s.detail}
-                        {s.expiresAt ? ` · until ${new Date(s.expiresAt).toLocaleDateString()}` : ""}
-                      </p>
-                    </div>
-                    <div className="ml-auto flex shrink-0 items-center gap-1">
-                      <Select
-                        value={s.role}
-                        onValueChange={(v: ShareRole) =>
-                          submit({ type: s.kind, id: s.targetId, name: s.name }, v, s.expiresAt)
-                        }
-                        disabled={isPending}
-                      >
-                        <SelectTrigger className="h-8 w-28 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {SHARE_ROLES.map((r) => (
-                            <SelectItem key={r.value} value={r.value} className="text-xs">
-                              {r.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
-                        onClick={() => revoke(s)}
-                        disabled={isPending}
-                        title={`Stop sharing with ${s.name}`}
-                        aria-label={`Stop sharing with ${s.name}`}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
+        ) : (
+          <>
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search people by name, email or username..."
+              disabled={isPending}
+            />
+            {hits.length === 0 && queryIsEmail && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => onInviteEmail(query.trim())}
+              >
+                No account found · send {query.trim()} a link by email
+              </Button>
+            )}
+            {hits.length > 0 && (
+              <ul className="divide-y rounded-lg border max-h-40 overflow-y-auto">
+                {hits.map((u) => (
+                  <li key={u.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/40"
+                      onClick={() => setTarget({ type: "user", id: u.id, name: u.name })}
+                    >
+                      <span className="font-medium">{u.name}</span>
+                      <span className="text-xs text-muted-foreground truncate">
+                        {u.username ? `@${u.username}` : u.email}
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
+            {groups.length > 0 && (
+              <Select
+                value=""
+                onValueChange={(id) => {
+                  const g = groups.find((x) => x.id === id);
+                  if (g) setTarget({ type: "group", id: g.id, name: g.name });
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="…or choose a group" />
+                </SelectTrigger>
+                <SelectContent>
+                  {groups.map((g) => (
+                    <SelectItem key={g.id} value={g.id}>
+                      {g.name} ({g.memberCount})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-2">
+        <Select value={role} onValueChange={(v: ShareRole) => setRole(v)} disabled={isPending}>
+          <SelectTrigger className="w-full sm:flex-1">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SHARE_ROLES.map((r) => (
+              <SelectItem key={r.value} value={r.value}>
+                {r.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={expiry} onValueChange={setExpiry} disabled={isPending}>
+          <SelectTrigger className="w-full sm:flex-1">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {EXPIRY_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          disabled={!target || isPending}
+          onClick={() => target && submit(target, role, expiryIso(expiry))}
+        >
+          {isPending ? <Loader2 className="size-4 animate-spin" /> : "Share"}
+        </Button>
+      </div>
+
+      <div className="space-y-2 pt-2">
+        <h4 className="text-sm font-semibold">Who has access</h4>
+        {shares === null ? (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" /> Loading…
           </div>
-          <div className="flex justify-start">
-            <p className="text-xs text-muted-foreground">
-              Editors can add files; Managers can also rename, move, delete and share.
-            </p>
-          </div>
-        </div>
+        ) : shares.length === 0 ? (
+          <p className="text-xs text-muted-foreground">This folder is not shared yet.</p>
+        ) : (
+          <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
+            {shares.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+                    {s.kind === "group" ? <UsersRound className="size-3.5" /> : <User className="size-3.5" />}
+                    <span className="truncate">{s.name}</span>
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {s.detail}
+                    {s.expiresAt ? ` · until ${new Date(s.expiresAt).toLocaleDateString()}` : ""}
+                  </p>
+                </div>
+                <div className="ml-auto flex shrink-0 items-center gap-1">
+                  <Select
+                    value={s.role}
+                    onValueChange={(v: ShareRole) =>
+                      submit({ type: s.kind, id: s.targetId, name: s.name }, v, s.expiresAt)
+                    }
+                    disabled={isPending}
+                  >
+                    <SelectTrigger className="h-8 w-28 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SHARE_ROLES.map((r) => (
+                        <SelectItem key={r.value} value={r.value} className="text-xs">
+                          {r.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
+                    onClick={() => revoke(s)}
+                    disabled={isPending}
+                    title={`Stop sharing with ${s.name}`}
+                    aria-label={`Stop sharing with ${s.name}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="flex justify-start">
+        <p className="text-xs text-muted-foreground">
+          Editors can add files; Managers can also rename, move, delete and share.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Share a folder: people and groups, public links, file requests and email. */
+export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialogProps) {
+  const [tab, setTab] = useState("people");
+  const [inviteEmail, setInviteEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setTab("people");
+      setInviteEmail(null);
+    }
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Share2 className="size-4 text-primary" /> Share folder
+          </DialogTitle>
+          <DialogDescription className="break-all font-mono text-xs">{path}</DialogDescription>
+        </DialogHeader>
+        <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+          <TabsList className="grid w-full grid-cols-4">
+            <TabsTrigger value="people">People</TabsTrigger>
+            <TabsTrigger value="links">Links</TabsTrigger>
+            <TabsTrigger value="requests">Requests</TabsTrigger>
+            <TabsTrigger value="email">Email</TabsTrigger>
+          </TabsList>
+          <TabsContent value="people" className="pt-2">
+            <FolderPeoplePanel
+              path={path}
+              onInviteEmail={(email) => {
+                setInviteEmail(email);
+                setTab("email");
+              }}
+            />
+          </TabsContent>
+          <TabsContent value="links" className="pt-2">
+            <ShareLinksPanel target={{ kind: "FOLDER", folderPath: path }} />
+          </TabsContent>
+          <TabsContent value="requests" className="pt-2">
+            <ShareLinksPanel target={{ kind: "REQUEST", folderPath: path }} />
+          </TabsContent>
+          <TabsContent value="email" className="pt-2">
+            <ShareEmailPanel
+              target={{ kind: "FOLDER", folderPath: path }}
+              initialEmail={inviteEmail}
+              onSent={() => setTab("links")}
+            />
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

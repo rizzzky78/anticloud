@@ -8,7 +8,6 @@ import {
 } from "@/actions/roles";
 import { searchUsers } from "@/actions/users";
 import { canManage } from "@/lib/ui-access";
-import { ShareLinksPanel } from "@/components/share-links-panel";
 import { GroupSharesPanel } from "@/components/group-shares-panel";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -121,6 +120,8 @@ interface FileSharingPanelProps {
   onOpenVisibility?: () => void;
   onOpenConfig?: () => void;
   onSuccess?: () => void;
+  /** Called with an email address that matches no user (switch to email sharing). */
+  onInviteEmail?: (email: string) => void;
 }
 
 export function FileSharingPanel({
@@ -132,6 +133,7 @@ export function FileSharingPanel({
   onOpenVisibility,
   onOpenConfig,
   onSuccess,
+  onInviteEmail,
 }: FileSharingPanelProps) {
   const [permissions, setPermissions] = useState<SharePermission[]>([]);
   const [loading, setLoading] = useState(true);
@@ -423,6 +425,19 @@ export function FileSharingPanel({
                         userSearchResults.length === 0 && (
                           <CommandEmpty className="p-3 text-xs text-muted-foreground text-center">
                             No users found
+                            {onInviteEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userQuery.trim()) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="mt-2 w-full"
+                                onClick={() => {
+                                  setIsSearchOpen(false);
+                                  onInviteEmail(userQuery.trim());
+                                }}
+                              >
+                                Send {userQuery.trim()} a link by email
+                              </Button>
+                            )}
                           </CommandEmpty>
                         )}
 
@@ -620,9 +635,6 @@ export function FileSharingPanel({
 
       {/* Group shares */}
       <GroupSharesPanel fileId={fileId} canManage={userCanManage} onChanged={onSuccess} />
-
-      {/* Public share links (managers only; not for mention-restricted files) */}
-      {userCanManage && !file.isMentionRestricted && <ShareLinksPanel fileId={fileId} />}
 
       {/* Revoke confirmation Dialog */}
       <AlertDialog
