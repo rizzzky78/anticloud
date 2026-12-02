@@ -116,7 +116,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5"
+            className="gap-1 py-0.5 text-[11px] font-medium"
           >
             <Clock className="size-3 text-muted-foreground" /> Pending
           </Badge>
@@ -125,7 +125,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 animate-pulse bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+            className="gap-1 py-0.5 text-[11px] font-medium animate-pulse bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
           >
             <Activity className="size-3" /> Running
           </Badge>
@@ -134,7 +134,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 bg-zinc-50 border-zinc-200 text-zinc-700 dark:bg-zinc-900/50 dark:border-zinc-800 dark:text-zinc-300"
+            className="gap-1 py-0.5 text-[11px] font-medium bg-zinc-50 border-zinc-200 text-zinc-700 dark:bg-zinc-900/50 dark:border-zinc-800 dark:text-zinc-300"
           >
             <CheckCircle className="size-3" /> Completed
           </Badge>
@@ -143,7 +143,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-400"
+            className="gap-1 py-0.5 text-[11px] font-medium border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-400"
           >
             <XCircle className="size-3" /> Failed
           </Badge>
@@ -152,7 +152,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 border-zinc-400 text-zinc-800 bg-zinc-100 dark:border-zinc-600 dark:text-zinc-200 dark:bg-zinc-900"
+            className="gap-1 py-0.5 text-[11px] font-medium border-zinc-400 text-zinc-800 bg-zinc-100 dark:border-zinc-600 dark:text-zinc-200 dark:bg-zinc-900"
           >
             <AlertOctagon className="size-3" /> DLQ (Dead)
           </Badge>
@@ -165,7 +165,7 @@ export function JobsClient({
   return (
     <div className="space-y-6">
       {/* Metrics Section */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
         <Card className="border border-border/80 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">
@@ -195,7 +195,7 @@ export function JobsClient({
             <CardTitle className="text-sm font-medium">
               Active Workers
             </CardTitle>
-            <Activity className="size-4 text-zinc-400 dark:text-zinc-500 animate-pulse" />
+            <Activity className="size-4 text-zinc-400 dark:text-zinc-500" />
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold">{runningCount} Running</div>
@@ -235,7 +235,8 @@ export function JobsClient({
           <div className="flex items-center relative w-full sm:max-w-sm">
             <Search className="absolute left-3 size-4 text-muted-foreground" />
             <Input
-              placeholder="Search jobs by ID, type or error..."
+              placeholder="Search by ID, type or error…"
+              aria-label="Search jobs"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9 border-0"
@@ -243,47 +244,47 @@ export function JobsClient({
           </div>
         </div>
 
-        <Card className="border border-border/80 shadow-md">
+        <Card className="overflow-hidden border border-border/80 py-0 shadow-xs">
           <Tabs
             defaultValue="all"
             value={activeTab}
             onValueChange={setActiveTab}
             className="w-full"
           >
-            <CardHeader className="pb-3 border-b border-border/50">
-              <TabsList className="grid grid-cols-6 w-full max-w-[650px] h-9">
-                <TabsTrigger value="all" className="text-[11px]">
+            <CardHeader className="border-b border-border/50 px-3 py-3 sm:px-6">
+              <TabsList className="flex h-10 w-full max-w-full justify-start overflow-x-auto sm:w-fit">
+                <TabsTrigger value="all" className="flex-none px-3 text-xs">
                   All
                 </TabsTrigger>
-                <TabsTrigger value="pending" className="text-[11px]">
+                <TabsTrigger value="pending" className="flex-none px-3 text-xs">
                   Pending
                 </TabsTrigger>
-                <TabsTrigger value="running" className="text-[11px]">
+                <TabsTrigger value="running" className="flex-none px-3 text-xs">
                   Running
                   {runningCount > 0 && (
                     <span className="ml-1 size-1.5 rounded-full bg-zinc-800 dark:bg-zinc-200 animate-pulse" />
                   )}
                 </TabsTrigger>
-                <TabsTrigger value="completed" className="text-[11px]">
+                <TabsTrigger value="completed" className="flex-none px-3 text-xs">
                   Completed
                 </TabsTrigger>
-                <TabsTrigger value="failed" className="text-[11px]">
+                <TabsTrigger value="failed" className="flex-none px-3 text-xs">
                   Failed
                   {failedCount > 0 && (
                     <Badge
                       variant="outline"
-                      className="ml-1 h-4 px-1 text-[9px] border-zinc-400 text-zinc-700 font-bold bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
+                      className="ml-1 h-4 px-1 text-[11px] border-zinc-400 text-zinc-700 font-bold bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
                     >
                       {failedCount}
                     </Badge>
                   )}
                 </TabsTrigger>
-                <TabsTrigger value="dlq" className="text-[11px]">
+                <TabsTrigger value="dlq" className="flex-none px-3 text-xs">
                   DLQ
                   {dlqCount > 0 && (
                     <Badge
                       variant="outline"
-                      className="ml-1 h-4 px-1 text-[9px] border-zinc-400 text-zinc-700 font-bold bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
+                      className="ml-1 h-4 px-1 text-[11px] border-zinc-400 text-zinc-700 font-bold bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
                     >
                       {dlqCount}
                     </Badge>
@@ -292,19 +293,19 @@ export function JobsClient({
               </TabsList>
             </CardHeader>
             <CardContent className="p-0">
-              <Table>
-                <TableHeader className="">
+              <Table className="table-fixed">
+                <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[140px]">Job ID</TableHead>
-                    <TableHead>Job Type</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Attempts</TableHead>
-                    <TableHead className="max-w-[250px]">
-                      Error Message
+                    <TableHead className="hidden w-32 md:table-cell">Job ID</TableHead>
+                    <TableHead>Job type</TableHead>
+                    <TableHead className="hidden w-36 sm:table-cell">Status</TableHead>
+                    <TableHead className="hidden w-24 lg:table-cell">Attempts</TableHead>
+                    <TableHead className="hidden w-64 xl:table-cell">
+                      Error
                     </TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right w-[100px]">
-                      Actions
+                    <TableHead className="hidden w-28 sm:table-cell">Created</TableHead>
+                    <TableHead className="w-24 text-right">
+                      <span className="sr-only">Actions</span>
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -329,14 +330,18 @@ export function JobsClient({
                   ) : (
                     filteredJobs.map((job) => (
                       <TableRow key={job.id}>
-                        <TableCell className="font-mono text-xs font-semibold text-muted-foreground truncate">
-                          {job.id.slice(0, 12)}...
+                        <TableCell className="hidden truncate font-mono text-xs font-semibold text-muted-foreground md:table-cell">
+                          {job.id.slice(0, 12)}…
                         </TableCell>
-                        <TableCell className="text-sm font-semibold tracking-wide">
-                          {job.type}
+                        <TableCell className="text-sm font-semibold">
+                          <span className="block truncate">{job.type}</span>
+                          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground sm:hidden">
+                            {getStatusBadge(job.status)}
+                            {formatRelativeDate(job.createdAt)}
+                          </span>
                         </TableCell>
-                        <TableCell>{getStatusBadge(job.status)}</TableCell>
-                        <TableCell className="text-sm">
+                        <TableCell className="hidden sm:table-cell">{getStatusBadge(job.status)}</TableCell>
+                        <TableCell className="hidden text-sm lg:table-cell">
                           <span
                             className={
                               job.attempts >= job.maxAttempts
@@ -348,14 +353,14 @@ export function JobsClient({
                           </span>{" "}
                           / {job.maxAttempts}
                         </TableCell>
-                        <TableCell className="text-xs text-zinc-600 dark:text-zinc-400 max-w-[250px] truncate font-mono">
+                        <TableCell className="hidden truncate font-mono text-xs text-zinc-600 xl:table-cell dark:text-zinc-400">
                           {job.error || (
                             <span className="text-muted-foreground/50 italic font-sans">
                               —
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
+                        <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
                           {formatRelativeDate(job.createdAt)}
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap">
@@ -365,20 +370,20 @@ export function JobsClient({
                               size="icon"
                               disabled={retryingId === job.id}
                               onClick={() => handleRetry(job.id)}
-                              className="h-8 w-8 cursor-pointer hover:bg-muted text-muted-foreground hover:text-foreground"
+                              className="size-10 cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground md:size-8"
                             >
                               <RotateCcw className="size-4" />
-                              <span className="sr-only">Retry Job</span>
+                              <span className="sr-only">Retry job</span>
                             </Button>
                           )}
                           <Button
                             variant="ghost"
                             size="icon"
                             onClick={() => setSelectedJob(job)}
-                            className="h-8 w-8 cursor-pointer hover:bg-muted text-muted-foreground hover:text-foreground"
+                            className="size-10 cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground md:size-8"
                           >
                             <Eye className="size-4" />
-                            <span className="sr-only">Inspect Job</span>
+                            <span className="sr-only">Inspect job</span>
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -397,28 +402,28 @@ export function JobsClient({
         onOpenChange={(open) => !open && setSelectedJob(null)}
       >
         {selectedJob && (
-          <SheetContent className="sm:max-w-xl overflow-y-auto">
-            <SheetHeader className="space-y-1.5 pb-4 border-b border-border/80">
-              <SheetTitle className="text-lg font-bold flex items-center gap-2">
+          <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader className="space-y-1.5 border-b border-border/80 px-4 pt-6 pb-4 sm:px-8 sm:pt-8">
+              <SheetTitle className="flex items-center gap-2 pr-8 text-lg font-semibold">
                 <Briefcase className="size-5 text-primary" /> Inspect Job
                 Details
               </SheetTitle>
-              <SheetDescription className="font-mono text-xs">
+              <SheetDescription className="font-mono text-xs break-all">
                 ID: {selectedJob.id}
               </SheetDescription>
             </SheetHeader>
 
-            <div className="space-y-5 py-6">
+            <div className="space-y-5 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8">
               {/* Status and Type Grid */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Job Type
                   </span>
                   <p className="text-sm font-semibold">{selectedJob.type}</p>
                 </div>
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Status
                   </span>
                   <div>{getStatusBadge(selectedJob.status)}</div>
@@ -426,9 +431,9 @@ export function JobsClient({
               </div>
 
               {/* Attempts and Timestamps */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Attempts
                   </span>
                   <p className="text-sm">
@@ -437,7 +442,7 @@ export function JobsClient({
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Created At
                   </span>
                   <p className="text-xs text-muted-foreground">
@@ -447,9 +452,9 @@ export function JobsClient({
               </div>
 
               {/* Lifecycle Timings */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Started At
                   </span>
                   <p className="text-xs text-muted-foreground">
@@ -459,7 +464,7 @@ export function JobsClient({
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Completed At
                   </span>
                   <p className="text-xs text-muted-foreground">
@@ -473,7 +478,7 @@ export function JobsClient({
               {/* Error Trace if any */}
               {selectedJob.error && (
                 <div className="space-y-1.5 p-3 rounded bg-zinc-50 border border-zinc-200 text-zinc-600 dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400">
-                  <span className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5 text-xs font-medium">
                     <XCircle className="size-3.5" /> Error Log
                   </span>
                   <p className="text-xs font-mono whitespace-pre-wrap leading-relaxed">
@@ -484,10 +489,10 @@ export function JobsClient({
 
               {/* JSON Payload */}
               <div className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-medium text-muted-foreground">
                   Payload JSON
                 </span>
-                <div className="rounded bg-muted/60 border border-border/60 p-4 overflow-x-auto max-h-[200px]">
+                <div className="max-h-[40dvh] overflow-auto rounded border border-border/60 bg-muted/60 p-3 sm:p-4">
                   <pre className="text-xs font-mono text-foreground leading-normal">
                     {JSON.stringify(selectedJob.payload, null, 2)}
                   </pre>
@@ -497,10 +502,10 @@ export function JobsClient({
               {/* JSON Result */}
               {selectedJob.result && (
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Result JSON
                   </span>
-                  <div className="rounded bg-muted/60 border border-border/60 p-4 overflow-x-auto max-h-[200px]">
+                  <div className="max-h-[40dvh] overflow-auto rounded border border-border/60 bg-muted/60 p-3 sm:p-4">
                     <pre className="text-xs font-mono text-foreground leading-normal">
                       {JSON.stringify(selectedJob.result, null, 2)}
                     </pre>
