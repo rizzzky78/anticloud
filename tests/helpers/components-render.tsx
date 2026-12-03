@@ -1,0 +1,31 @@
+import type { ReactElement } from "react";
+import { render, type RenderOptions } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ActionResult, AppErrorCode } from "@/lib/result";
+
+/** Successful server-action result. */
+export function ok<T>(data: T): ActionResult<T> {
+  return { ok: true, data };
+}
+
+/** Failed server-action result, as `safeAction` returns it. */
+export function fail(code: AppErrorCode, message: string): ActionResult<never> {
+  return { ok: false, error: { code, message } };
+}
+
+/** A promise you resolve later, to observe pending / loading states. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** `render` + a `userEvent` instance bound to it. */
+export function setup(ui: ReactElement, options?: RenderOptions) {
+  const user = userEvent.setup();
+  return { user, ...render(ui, options) };
+}
