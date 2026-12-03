@@ -10,7 +10,15 @@
     "setup:fts": "bun run scripts/setup-fts.ts",
     "create:superadmin": "bun run scripts/create-superadmin.ts",
     "backfill:thumbnails": "bun run scripts/backfill-thumbnails.ts",
-    "backfill:checksums": "bun run scripts/backfill-checksums.ts"
+    "backfill:checksums": "bun run scripts/backfill-checksums.ts",
+    "test": "bun run scripts/test-runner.ts",
+    "test:unit": "bun run scripts/test-runner.ts --only=unit",
+    "test:integration": "bun run scripts/test-runner.ts --only=integration",
+    "test:components": "bun run scripts/test-runner.ts --only=components",
+    "test:e2e": "bun run scripts/test-runner.ts --only=e2e",
+    "test:watch": "vitest",
+    "test:services:up": "docker compose -f docker-compose.test.yml up -d --wait",
+    "test:services:down": "docker compose -f docker-compose.test.yml down -v"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
@@ -58,16 +66,25 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "ignoreScripts": [
     "sharp",

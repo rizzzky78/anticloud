@@ -52,3 +52,9 @@ STACK.md
 !/deploy/nginx/certs/.gitkeep
 /deploy/nginx/acme/*
 !/deploy/nginx/acme/.gitkeep
+# test suite
+.env.test
+/test-results
+/playwright-report
+/blob-report
+/tests/e2e/.auth
