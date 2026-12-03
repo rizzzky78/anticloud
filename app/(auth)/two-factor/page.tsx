@@ -46,7 +46,9 @@ export default function TwoFactorPage() {
     if (error) {
       if (error.status === 429) {
         toast.error("Too many attempts. Please wait a moment and try again.");
-      } else if (error.status === 401) {
+      } else if (error.status === 401 && error.code === "INVALID_TWO_FACTOR_COOKIE") {
+        // Better-Auth answers a wrong code with 401 too; only a missing or
+        // expired pending sign-in means starting over.
         toast.error("Your sign-in expired. Please sign in again.");
         router.push("/sign-in");
       } else {
