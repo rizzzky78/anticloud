@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type { ReactElement } from "react";
 import { render, type RenderOptions } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -28,4 +29,14 @@ export function deferred<T>() {
 export function setup(ui: ReactElement, options?: RenderOptions) {
   const user = userEvent.setup();
   return { user, ...render(ui, options) };
+}
+
+/**
+ * Replace `navigator.clipboard.writeText` with a spy. Call AFTER `setup()`:
+ * `userEvent.setup()` installs its own clipboard stub on `navigator`.
+ */
+export function stubClipboard() {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText, readText: vi.fn() }, configurable: true });
+  return writeText;
 }
