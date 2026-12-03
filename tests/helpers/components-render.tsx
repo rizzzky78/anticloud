@@ -40,3 +40,21 @@ export function stubClipboard() {
   Object.defineProperty(navigator, "clipboard", { value: { writeText, readText: vi.fn() }, configurable: true });
   return writeText;
 }
+
+/**
+ * The Radix select trigger (role "combobox") whose displayed value matches.
+ * Many selects in the app have no accessible label, so they are found by
+ * what they currently show.
+ */
+export function comboboxShowing(text: string | RegExp, root: HTMLElement = document.body): HTMLElement {
+  const all = [...root.querySelectorAll<HTMLElement>('[role="combobox"]')];
+  const match = all.filter((el) =>
+    typeof text === "string" ? el.textContent?.trim() === text : text.test(el.textContent ?? ""),
+  );
+  if (match.length !== 1) {
+    throw new Error(
+      `expected one combobox showing ${String(text)}, found ${match.length} (have: ${all.map((a) => JSON.stringify(a.textContent)).join(", ")})`,
+    );
+  }
+  return match[0];
+}
