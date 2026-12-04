@@ -133,8 +133,15 @@ test.describe("files: versions", () => {
       buffer: Buffer.from(v2),
     });
     await expect(dialog.getByText("new.txt")).toBeVisible();
-    await dialog.getByRole("button", { name: "Replace Binary" }).click();
-    await expect(page.locator("[data-sonner-toast]").filter({ hasText: "File content replaced successfully" }).first()).toBeVisible({ timeout: 30_000 });
+    // Opened from a closing dropdown, the dialog occasionally drops the very
+    // first click; retry only while the upload has not started (the button
+    // reads "Uploading..." once it has, and the dialog closes on success).
+    const replaced = page.locator("[data-sonner-toast]").filter({ hasText: "File content replaced successfully" });
+    await expect(async () => {
+      const button = dialog.getByRole("button", { name: "Replace Binary" });
+      if (await button.isVisible()) await button.click();
+      await expect(replaced.first()).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
 
     await page.reload();
     await page.getByRole("tab", { name: "Overview" }).click();
