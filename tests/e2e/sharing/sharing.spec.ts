@@ -157,6 +157,7 @@ test.describe("sharing: folders", () => {
     await page.getByRole("option", { name: new RegExp(accounts.bob.name) }).or(
       dialog.getByRole("button", { name: new RegExp(accounts.bob.name) }),
     ).first().click();
+    await dialog.getByRole("button", { name: "Share", exact: true }).click();
     await expectToast(page, `Shared with ${accounts.bob.name}`);
     await expect(dialog.getByRole("button", { name: `Stop sharing with ${accounts.bob.name}` })).toBeVisible();
 
