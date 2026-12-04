@@ -128,6 +128,8 @@ describe("<GroupSharesPanel>", () => {
     const { user } = setup(<GroupSharesPanel fileId="f1" canManage onChanged={onChanged} />);
     await user.click(await screen.findByRole("button", { name: "Stop sharing with Finance" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Only managers can change sharing"));
+    // The revoke transition settles after the toast; wait for the picker to re-enable.
+    await waitFor(() => expect(comboboxShowing("Choose a group")).toBeEnabled());
     await user.click(comboboxShowing("Choose a group"));
     await user.click(await screen.findByRole("option", { name: "Legal (5)" }));
     await user.click(screen.getByRole("button", { name: "Share" }));

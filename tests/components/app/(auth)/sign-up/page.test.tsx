@@ -26,7 +26,14 @@ async function fillAndSubmit(values: Partial<typeof valid>) {
   const utils = setup(<SignUpPage />);
   for (const [key, label] of Object.entries(LABELS)) {
     const v = values[key as keyof typeof valid];
-    if (v) await utils.user.type(screen.getByLabelText(label), v);
+    if (!v) continue;
+    // Paste long values: typing 100+ characters key by key is slow under load.
+    if (v.length > 40) {
+      await utils.user.click(screen.getByLabelText(label));
+      await utils.user.paste(v);
+    } else {
+      await utils.user.type(screen.getByLabelText(label), v);
+    }
   }
   await utils.user.click(screen.getByRole("button", { name: "Create account" }));
   return utils;
