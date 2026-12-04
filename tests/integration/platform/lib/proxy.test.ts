@@ -4,6 +4,7 @@ import { proxy } from "@/proxy";
 import { redis } from "@/lib/redis";
 
 const APP = process.env.APP_URL!;
+const TRUSTED = new URL(process.env.TRUSTED_ORIGINS!.split(",")[0].trim()).origin;
 
 function req(path: string, init: { method?: string; headers?: Record<string, string> } = {}) {
   return new NextRequest(new URL(path, APP), { method: init.method ?? "GET", headers: init.headers });
@@ -19,7 +20,7 @@ describe("proxy.ts", () => {
     const ok = await proxy(req("/api/files/upload", { method: "POST", headers: { origin: APP } }));
     expect(ok.status).toBe(200);
     // Trusted secondary origin and non-mutating methods pass; /api/auth is Better-Auth's job.
-    expect((await proxy(req("/api/x", { method: "DELETE", headers: { origin: "http://127.0.0.1:3104" } }))).status).toBe(200);
+    expect((await proxy(req("/api/x", { method: "DELETE", headers: { origin: TRUSTED } }))).status).toBe(200);
     expect((await proxy(req("/api/x"))).status).toBe(200);
     expect((await proxy(req("/api/auth/sign-in/username", { method: "POST" }))).status).toBe(200);
   });

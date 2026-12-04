@@ -235,9 +235,10 @@ describe("lib/request-origin + lib/client-ip + lib/redis keys", () => {
   it("resolves the configured origin the request arrived on, never echoing unknown hosts", async () => {
     actAsAnonymous();
     expect(await getRequestOrigin()).toBe(process.env.APP_URL);
-    setHeader("host", "127.0.0.1:3104");
-    expect(await getRequestOrigin()).toBe("http://127.0.0.1:3104");
-    setHeader("x-forwarded-host", "LOCALHOST:3104, evil.example");
+    const trusted = new URL(process.env.TRUSTED_ORIGINS!.split(",")[0].trim());
+    setHeader("host", trusted.host);
+    expect(await getRequestOrigin()).toBe(trusted.origin);
+    setHeader("x-forwarded-host", `${new URL(process.env.APP_URL!).host.toUpperCase()}, evil.example`);
     expect(await getRequestOrigin()).toBe(process.env.APP_URL);
     setHeader("x-forwarded-host", "evil.example");
     expect(await getRequestOrigin()).toBe(process.env.APP_URL);

@@ -33,6 +33,9 @@ import { auditCount, fileRow, grantFile, objectExists } from "../../../helpers/f
 
 const metaCached = async (id: string) => (await redis.exists(redisKey(NS.filemeta, id))) === 1;
 
+
+// The first trusted secondary origin from .env.test (e.g. http://127.0.0.1:<port>).
+const TRUSTED_ORIGIN = process.env.TRUSTED_ORIGINS!.split(",")[0].trim();
 describe("actions/file-config", () => {
   it("every mutating action rejects anonymous callers", async () => {
     actAsAnonymous();
@@ -216,17 +219,17 @@ describe("actions/file-config", () => {
       const { id } = await uploadFile();
       const first = expectOk(await generatePermanentToken({ fileId: id }));
       expect(first.token).toMatch(/^[A-Za-z0-9_-]{32}$/);
-      expect(first.url).toBe(`http://localhost:3102/api/files/p/${first.token}`);
+      expect(first.url).toBe(`${process.env.APP_URL}/api/files/p/${first.token}`);
       expect((await fileRow(id)).permanentUrlToken).toBe(first.token);
 
       const second = expectOk(await generatePermanentToken({ fileId: id }));
       expect(second.token).not.toBe(first.token);
 
       // A trusted alternate origin is echoed; an unknown Host never is.
-      setHeader("host", "127.0.0.1:3102");
-      expect(expectOk(await generatePermanentToken({ fileId: id })).url).toMatch(/^http:\/\/127\.0\.0\.1:3102\/api\/files\/p\//);
+      setHeader("host", new URL(TRUSTED_ORIGIN).host);
+      expect(expectOk(await generatePermanentToken({ fileId: id })).url.startsWith(`${TRUSTED_ORIGIN}/api/files/p/`)).toBe(true);
       setHeader("host", "evil.example");
-      expect(expectOk(await generatePermanentToken({ fileId: id })).url).toMatch(/^http:\/\/localhost:3102\//);
+      expect(expectOk(await generatePermanentToken({ fileId: id })).url.startsWith(`${process.env.APP_URL}/`)).toBe(true);
 
       expectOk(await revokePermanentToken({ fileId: id }));
       expect((await fileRow(id)).permanentUrlToken).toBeNull();
