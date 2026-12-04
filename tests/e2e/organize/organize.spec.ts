@@ -179,7 +179,7 @@ test.describe("organize: search", () => {
     await page.goto("/files");
     await page.getByRole("button", { name: "Search files" }).click();
     await page.getByRole("dialog").getByRole("combobox").fill(word);
-    await page.getByRole("option", { name: new RegExp(word) }).first().click();
+    await page.getByRole("option").filter({ hasText: `${word}.txt` }).filter({ hasNotText: "See all results" }).click();
     await expect(page).toHaveURL(new RegExp(`/files/${id}`));
   });
 });
