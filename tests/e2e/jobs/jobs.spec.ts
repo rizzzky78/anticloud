@@ -31,7 +31,7 @@ test.describe("jobs: compression", () => {
 
     // The original lists it as a derived version.
     await page.goto(`/files/${id}`);
-    await expect(page.getByText("Derived Versions")).toBeVisible();
+    await expect(page.getByText("Derived Versions").first()).toBeVisible();
   });
 
   test("refuses to compress an already-compressed type", async ({ page }) => {
@@ -134,6 +134,9 @@ test.describe("notifications", () => {
     await bob.getByRole("button", { name: "Mark all read" }).click();
     await expectToast(bob, "All notifications marked as read");
     await expect(bob.getByRole("button", { name: "Mark all read" })).toHaveCount(0);
+    // The header bell keeps its own count until the next load (it is not told
+    // about "Mark all read" on this page).
+    await bob.reload();
     await expect(bob.getByRole("button", { name: /^Notifications$/ })).toBeVisible();
 
     // Clicking a notification opens its file.
