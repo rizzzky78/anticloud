@@ -152,7 +152,7 @@ test.describe("admin: users console", () => {
     expect(over.status()).toBe(400);
     expect((await over.json()).message).toMatch(/^Storage quota exceeded/);
     await p.goto("/storage");
-    await expect(p.getByText(/of 1 MB/)).toBeVisible();
+    await expect(p.getByText(/of 1 MB/).first()).toBeVisible();
     await ctx.close();
   });
 });
@@ -212,7 +212,7 @@ test.describe("admin: audit, jobs, recycle bin", () => {
     await page.goto("/admin/recycle-bin");
     await page.getByLabel("Search deleted files").fill(name);
     const row = page.getByRole("row").filter({ hasText: name });
-    await expect(row.getByText(accounts.alice.name)).toBeVisible();
+    await expect(row).toContainText(accounts.alice.name);
     await row.getByRole("button", { name: `Restore ${name}` }).click();
     await expectToast(page, `Successfully restored "${name}"`);
 
