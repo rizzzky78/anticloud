@@ -129,7 +129,8 @@ describe("<AuditClient>", () => {
     const { user } = renderAudit();
     await user.click(screen.getByRole("button", { name: "Apply filters" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Admins only"));
-    expect(screen.getByText("Ana Lima")).toBeInTheDocument();
+    // The transition settles after the toast; the previous rows come back.
+    expect(await screen.findByText("Ana Lima")).toBeInTheDocument();
   });
 
   it("clears filters and reloads the first page", async () => {
@@ -161,17 +162,22 @@ describe("<AuditClient>", () => {
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
 
     await user.type(screen.getByLabelText("Actor"), "ana");
-    await user.click(screen.getByRole("button", { name: "Next page" }));
+    const next = () => screen.getByRole("button", { name: "Next page" });
+    const prev = () => screen.getByRole("button", { name: "Previous page" });
+    await user.click(next());
     await waitFor(() => expect(screen.getByText("Page 2 of 3")).toBeInTheDocument());
     expect(getAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ actorQuery: "ana", page: 2, limit: 25 }));
     expect(screen.getByText("Showing logs 26 - 50 of 60")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Next page" }));
+    // Wait for the transition to settle (buttons re-enabled) before paging on.
+    await waitFor(() => expect(next()).toBeEnabled());
+    await user.click(next());
     await waitFor(() => expect(screen.getByText("Page 3 of 3")).toBeInTheDocument());
     expect(screen.getByText("Showing logs 51 - 60 of 60")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    await waitFor(() => expect(prev()).toBeEnabled());
+    expect(next()).toBeDisabled();
 
-    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    await user.click(prev());
     await waitFor(() => expect(screen.getByText("Page 2 of 3")).toBeInTheDocument());
   });
 });
