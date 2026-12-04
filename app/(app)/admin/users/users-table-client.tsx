@@ -418,7 +418,7 @@ export function UsersTableClient({
                         <div className="flex items-center justify-end gap-1">
                         {editable ? (
                           <Select
-                            defaultValue={user.role}
+                            value={user.role}
                             onValueChange={(val) =>
                               handleRoleSelect(user.id, val as Role)
                             }
