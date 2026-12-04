@@ -16,9 +16,9 @@ document.elementFromPoint ??= () => null;
 
 beforeEach(() => vi.clearAllMocks());
 
-type AuthResult = { data: unknown; error: { status: number; message?: string } | null };
+type AuthResult = { data: unknown; error: { status: number; message?: string; code?: string } | null };
 const okRes: AuthResult = { data: { token: "t" }, error: null };
-const errRes = (status: number): AuthResult => ({ data: null, error: { status, message: "x" } });
+const errRes = (status: number, code?: string): AuthResult => ({ data: null, error: { status, message: "x", code } });
 
 const verifyButton = () => screen.getByRole("button", { name: "Verify" });
 
@@ -75,11 +75,20 @@ describe("Two-factor page", () => {
   });
 
   it("sends an expired pending session back to sign-in", async () => {
-    vi.mocked(authClient.twoFactor.verifyTotp).mockResolvedValue(errRes(401) as never);
+    vi.mocked(authClient.twoFactor.verifyTotp).mockResolvedValue(errRes(401, "INVALID_TWO_FACTOR_COOKIE") as never);
     const { user } = setup(<TwoFactorPage />);
     await user.type(screen.getByRole("textbox"), "111111");
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Your sign-in expired. Please sign in again."));
     expect(routerMock.push).toHaveBeenCalledWith("/sign-in");
+  });
+
+  it("keeps the user on the page when a wrong code also answers 401", async () => {
+    vi.mocked(authClient.twoFactor.verifyTotp).mockResolvedValue(errRes(401, "INVALID_CODE") as never);
+    const { user } = setup(<TwoFactorPage />);
+    await user.type(screen.getByRole("textbox"), "222222");
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.error).not.toHaveBeenCalledWith("Your sign-in expired. Please sign in again.");
+    expect(routerMock.push).not.toHaveBeenCalled();
   });
 
   describe("backup code", () => {

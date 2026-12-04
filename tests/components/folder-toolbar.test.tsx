@@ -85,7 +85,8 @@ describe("<FolderToolbar>", () => {
     pending.resolve(ok({ path: "/projects/q3/Drafts" }) as never);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Folder "Drafts" created'));
     expect(routerMock.push).toHaveBeenCalledWith("/files?folderPath=%2Fprojects%2Fq3%2FDrafts");
-    expect(routerMock.refresh).toHaveBeenCalled();
+    // A refresh right after push would cancel the navigation (the target page is dynamic anyway).
+    expect(routerMock.refresh).not.toHaveBeenCalled();
   });
 
   it("toasts a failed create", async () => {
