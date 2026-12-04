@@ -72,8 +72,13 @@ export const promoteDerivative = safeAction(async (payload: unknown) => {
   });
   if (!original) throw AppError.notFound("Original file not found");
 
-  // Swap objectKey, mimeType, size
+  // Swap objectKey, mimeType, size. objectKey is unique, so the derivative
+  // releases its key to a temporary placeholder before the original takes it.
   await db.$transaction([
+    db.file.update({
+      where: { id: derivativeId },
+      data: { objectKey: `swap/${derivativeId}` },
+    }),
     db.file.update({
       where: { id: originalId },
       data: {
