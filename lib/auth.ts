@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { createHash } from "node:crypto";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -62,6 +62,62 @@ function auditAction(path: string, failed: boolean, signedIn: boolean): string |
   return failed ? null : (AUDITED_PATHS[path] ?? null);
 }
 
+/** The account behind a sign-in attempt, by the submitted username or email. */
+async function signInSubjectId(body: { username?: unknown; email?: unknown }): Promise<string | null> {
+  const where =
+    typeof body.username === "string"
+      ? { username: body.username.trim().toLowerCase() }
+      : typeof body.email === "string"
+        ? { email: body.email.trim().toLowerCase() }
+        : null;
+  if (!where) return null;
+  const user = await db.user.findUnique({ where, select: { id: true } });
+  return user?.id ?? null;
+}
+
+/**
+ * Failure counting and audit entries. A plugin rather than `hooks.after`:
+ * Better-Auth runs `hooks.after` BEFORE plugin hooks, and the twoFactor
+ * plugin's after hook is what turns a password sign-in into a pending 2FA
+ * challenge (clearing `newSession`). Registered after twoFactor, this sees
+ * the final outcome.
+ */
+const auditPlugin = {
+  id: "anticloud-audit",
+  hooks: {
+    after: [
+      {
+        matcher: () => true,
+        handler: createAuthMiddleware(async (ctx) => {
+          const failed = isAPIError(ctx.context.returned);
+          const throttle = credentialThrottle(ctx);
+          if (throttle && failed) await recordFailure(throttle.key, throttle.window);
+
+          const newSession = ctx.context.newSession;
+          const action = auditAction(ctx.path, failed, !!newSession);
+          if (!action) return;
+          const body = (ctx.body ?? {}) as { username?: unknown; email?: unknown };
+          const actorId =
+            newSession?.user.id ??
+            ctx.context.session?.user.id ??
+            (action === "auth.sign_in_2fa_pending" ? await signInSubjectId(body).catch(() => null) : null);
+          await recordAudit({
+            actorId,
+            action,
+            targetType: "user",
+            targetId: actorId,
+            ip: clientIpFrom(ctx.headers ?? new Headers()),
+            metadata:
+              failed && SIGN_IN_PATHS.has(ctx.path)
+                ? { identifier: String(body.username ?? body.email ?? "").slice(0, 254) }
+                : {},
+          }).catch((err) => console.error("[auth] Failed to record audit entry:", err));
+        }),
+      },
+    ],
+  },
+} satisfies BetterAuthPlugin;
+
 export const auth = betterAuth({
   database: prismaAdapter(db, {
     provider: "postgresql",
@@ -121,33 +177,13 @@ export const auth = betterAuth({
         });
       }
     }),
-    after: createAuthMiddleware(async (ctx) => {
-      const failed = isAPIError(ctx.context.returned);
-      const throttle = credentialThrottle(ctx);
-      if (throttle && failed) await recordFailure(throttle.key, throttle.window);
-
-      const newSession = ctx.context.newSession;
-      const action = auditAction(ctx.path, failed, !!newSession);
-      if (!action) return;
-      const actorId = newSession?.user.id ?? ctx.context.session?.user.id ?? null;
-      const body = (ctx.body ?? {}) as { username?: unknown; email?: unknown };
-      await recordAudit({
-        actorId,
-        action,
-        targetType: "user",
-        targetId: actorId,
-        ip: clientIpFrom(ctx.headers ?? new Headers()),
-        metadata:
-          failed && SIGN_IN_PATHS.has(ctx.path)
-            ? { identifier: String(body.username ?? body.email ?? "").slice(0, 254) }
-            : {},
-      }).catch((err) => console.error("[auth] Failed to record audit entry:", err));
-    }),
   },
   plugins: [
     username(),
     // TOTP two-factor authentication with backup codes (plan/phase-19).
     twoFactor({ issuer: "Anticloud" }),
+    // Must stay after twoFactor: see `auditPlugin`.
+    auditPlugin,
   ],
   secondaryStorage: {
     get: async (key) => {
