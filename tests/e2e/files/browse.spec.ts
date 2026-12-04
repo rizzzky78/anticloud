@@ -1,0 +1,334 @@
+import { test, expect } from "../support/fixtures";
+import type { Page } from "@playwright/test";
+import { apiUpload, expectToast, openRowMenu, uid } from "../support/e2e-helpers";
+
+/** Every test works inside its own folder so listings never mix. */
+function folderOf(prefix: string) {
+  return `/${prefix}-${uid()}`;
+}
+
+async function openFolder(page: Page, folder: string, query = "") {
+  await page.goto(`/files?folderPath=${encodeURIComponent(folder)}${query}`);
+}
+
+const fileLink = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+
+test.describe("files: upload dialog", () => {
+  test("uploads several files at once into the current folder", async ({ page }) => {
+    const folder = folderOf("multi");
+    // Create the folder first so the dialog opens on it.
+    await apiUpload(page.request, test.info(), { name: "seed.txt", folderPath: folder });
+    await openFolder(page, folder);
+
+    await page.getByRole("button", { name: "Upload File" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Upload Files" });
+    await expect(dialog.getByLabel("Destination Folder")).toHaveValue(folder);
+    await dialog.locator('input[type="file"]').first().setInputFiles([
+      { name: "one.txt", mimeType: "text/plain", buffer: Buffer.from(`one ${uid()}`) },
+      { name: "two.md", mimeType: "text/markdown", buffer: Buffer.from(`# two ${uid()}`) },
+    ]);
+    await expect(dialog.getByText("Upload Queue (2 files)")).toBeVisible();
+    await dialog.getByRole("button", { name: "Start Uploading" }).click();
+    await expectToast(page, "All uploads completed");
+    await expect(dialog.getByText("Complete")).toHaveCount(2);
+    await dialog.getByRole("button", { name: "Close" }).first().click();
+
+    await expect(fileLink(page, "one.txt")).toBeVisible();
+    await expect(fileLink(page, "two.md")).toBeVisible();
+  });
+
+  test("uploads a public, password-protected file that expires", async ({ page }) => {
+    const folder = folderOf("opts");
+    await apiUpload(page.request, test.info(), { name: "seed.txt", folderPath: folder });
+    await openFolder(page, folder);
+    const name = `secret-${uid()}.txt`;
+
+    await page.getByRole("button", { name: "Upload File" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Upload Files" });
+    await dialog.getByLabel("Visibility").click();
+    await page.getByRole("option", { name: "Public" }).click();
+    await dialog.getByLabel("Access Password (optional)").fill("ab");
+    await dialog.getByLabel("Auto Expiration (TTL)").click();
+    await page.getByRole("option", { name: "7 days" }).click();
+    await dialog.locator('input[type="file"]').first().setInputFiles({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from("top secret"),
+    });
+
+    // Password must be 4-8 characters.
+    await dialog.getByRole("button", { name: "Start Uploading" }).click();
+    await expectToast(page, "Password must be 4-8 characters, or leave it empty.");
+
+    await dialog.getByLabel("Access Password (optional)").fill("s3cret");
+    await dialog.getByRole("button", { name: "Start Uploading" }).click();
+    await expectToast(page, "All uploads completed");
+    await dialog.getByRole("button", { name: "Close" }).first().click();
+
+    const row = page.getByRole("row").filter({ has: fileLink(page, name) });
+    await expect(row.getByText("Public", { exact: true }).first()).toBeVisible();
+    await expect(row.getByTitle("Password protected")).toBeVisible();
+
+    await fileLink(page, name).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await expect(page.getByText(/Expires: \d/)).toBeVisible();
+  });
+
+  test("rejects a custom expiry without a date", async ({ page }) => {
+    await page.goto("/files");
+    await page.getByRole("button", { name: "Upload File" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Upload Files" });
+    await dialog.getByLabel("Auto Expiration (TTL)").click();
+    await page.getByRole("option", { name: "Custom date…" }).click();
+    await dialog.locator('input[type="file"]').first().setInputFiles({
+      name: "x.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("x"),
+    });
+    await dialog.getByRole("button", { name: "Start Uploading" }).click();
+    await expectToast(page, "Pick a future expiration date, or choose “Never expires”.");
+  });
+
+  test("warns when the uploaded content duplicates an existing file", async ({ page }) => {
+    const folder = folderOf("dup");
+    const content = `identical bytes ${uid()}`;
+    await apiUpload(page.request, test.info(), { name: "original.txt", folderPath: folder, content });
+    await openFolder(page, folder);
+
+    await page.getByRole("button", { name: "Upload File" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Upload Files" });
+    await dialog.locator('input[type="file"]').first().setInputFiles({
+      name: "copy.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(content),
+    });
+    await dialog.getByRole("button", { name: "Start Uploading" }).click();
+    await expectToast(page, `"copy.txt" is identical to "original.txt" in ${folder}.`);
+  });
+});
+
+test.describe("files: listing", () => {
+  test("sorts by name and size, and paginates", async ({ page }) => {
+    const folder = folderOf("sort");
+    await apiUpload(page.request, test.info(), { name: "b-medium.txt", folderPath: folder, content: "x".repeat(200) });
+    await apiUpload(page.request, test.info(), { name: "a-large.txt", folderPath: folder, content: "x".repeat(900) });
+    await apiUpload(page.request, test.info(), { name: "c-small.txt", folderPath: folder, content: "x".repeat(10) });
+
+    const names = async () =>
+      (await page.locator("tbody tr a[href^='/files/']").allTextContents()).map((t) => t.trim());
+
+    await openFolder(page, folder, "&sort=name&dir=asc");
+    await expect.poll(names).toEqual(["a-large.txt", "b-medium.txt", "c-small.txt"]);
+    await openFolder(page, folder, "&sort=name&dir=desc");
+    await expect.poll(names).toEqual(["c-small.txt", "b-medium.txt", "a-large.txt"]);
+    await openFolder(page, folder, "&sort=size&dir=desc");
+    await expect.poll(names).toEqual(["a-large.txt", "b-medium.txt", "c-small.txt"]);
+
+    // The sort control drives the same URL.
+    await openFolder(page, folder);
+    await page.getByRole("combobox", { name: "Sort files" }).click();
+    await page.getByRole("option").filter({ hasText: /name/i }).first().click();
+    await expect(page).toHaveURL(/sort=name/);
+
+    // Two per page: next and previous pages are reachable.
+    await openFolder(page, folder, "&sort=name&dir=asc&pageSize=2");
+    await expect.poll(names).toEqual(["a-large.txt", "b-medium.txt"]);
+    await page.getByRole("link", { name: /next/i }).click();
+    await expect.poll(names).toEqual(["c-small.txt"]);
+    await page.getByRole("link", { name: /previous/i }).click();
+    await expect.poll(names).toEqual(["a-large.txt", "b-medium.txt"]);
+  });
+
+  test("switches between list and grid views", async ({ page }) => {
+    const folder = folderOf("grid");
+    await apiUpload(page.request, test.info(), { name: "tile.txt", folderPath: folder });
+    await openFolder(page, folder);
+    await page.getByRole("button", { name: "Grid view" }).click();
+    await expect(page.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("table")).toHaveCount(0);
+    await expect(fileLink(page, "tile.txt")).toBeVisible();
+    await page.getByRole("button", { name: "List view" }).click();
+    await expect(page.locator("table")).toHaveCount(1);
+  });
+
+  test("shows an empty folder state", async ({ page }) => {
+    const folder = folderOf("empty");
+    await openFolder(page, folder);
+    await expect(page.getByText(`No files in ${folder.slice(1)}`)).toBeVisible();
+  });
+});
+
+test.describe("files: rename, move, delete", () => {
+  test("renames a file from the row menu", async ({ page }) => {
+    const folder = folderOf("ren");
+    await apiUpload(page.request, test.info(), { name: "before.txt", folderPath: folder });
+    await openFolder(page, folder);
+    const menu = await openRowMenu(page, "before.txt");
+    await menu.getByRole("menuitem", { name: "Rename" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename File" });
+    await dialog.getByLabel("New Name").fill("after.txt");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expectToast(page, "File renamed successfully");
+    await expect(fileLink(page, "after.txt")).toBeVisible();
+    await expect(fileLink(page, "before.txt")).toHaveCount(0);
+  });
+
+  test("moves a file into a new folder", async ({ page }) => {
+    const folder = folderOf("mv");
+    const target = `${folder}/inbox`;
+    await apiUpload(page.request, test.info(), { name: "travel.txt", folderPath: folder });
+    await openFolder(page, folder);
+    const menu = await openRowMenu(page, "travel.txt");
+    await menu.getByRole("menuitem", { name: "Move" }).click();
+    const dialog = page.getByRole("dialog", { name: "Move File" });
+    await dialog.getByRole("button", { name: "New Folder" }).click();
+    await dialog.getByLabel("Custom Folder Path").fill(target);
+    await dialog.getByRole("button", { name: "Move" }).click();
+    await expectToast(page, `File moved to ${target}`);
+    await expect(fileLink(page, "travel.txt")).toHaveCount(0);
+
+    await page.getByRole("link", { name: "inbox" }).click();
+    await expect(page).toHaveURL(new RegExp(`folderPath=${encodeURIComponent(target)}`));
+    await expect(fileLink(page, "travel.txt")).toBeVisible();
+  });
+
+  test("moves a file to the recycle bin, restores it, then deletes it permanently", async ({ page }) => {
+    const folder = folderOf("trash");
+    const name = `bin-${uid()}.txt`;
+    const { id } = await apiUpload(page.request, test.info(), { name, folderPath: folder });
+    await openFolder(page, folder);
+
+    let menu = await openRowMenu(page, name);
+    await menu.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Move to Recycle Bin" }).click();
+    await expectToast(page, "File moved to recycle bin");
+    await expect(fileLink(page, name)).toHaveCount(0);
+
+    await page.goto("/trash");
+    await page.getByLabel("Search deleted files").fill(name);
+    await expect(page.getByTitle(name)).toBeVisible();
+    await page.getByRole("button", { name: `Restore ${name}` }).click();
+    await expectToast(page, `Restored "${name}"`);
+
+    await openFolder(page, folder);
+    await expect(fileLink(page, name)).toBeVisible();
+
+    menu = await openRowMenu(page, name);
+    await menu.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Move to Recycle Bin" }).click();
+    await expectToast(page, "File moved to recycle bin");
+
+    await page.goto("/trash");
+    await page.getByLabel("Search deleted files").fill(name);
+    await page.getByRole("button", { name: `Delete ${name} permanently` }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete permanently" }).click();
+    await expectToast(page, `Permanently deleted "${name}"`);
+    await expect(page.getByText("No matching deleted files")).toBeVisible();
+
+    // Gone for good: the file and its content no longer exist.
+    expect((await page.request.get(`/api/files/${id}`)).status()).toBe(404);
+  });
+
+  test("bulk-deletes the selected files", async ({ page }) => {
+    const folder = folderOf("bulk");
+    await apiUpload(page.request, test.info(), { name: "x1.txt", folderPath: folder });
+    await apiUpload(page.request, test.info(), { name: "x2.txt", folderPath: folder });
+    await openFolder(page, folder);
+    await page.getByLabel("Select x1.txt").check();
+    await page.getByLabel("Select x2.txt").check();
+    await page.getByRole("button", { name: "Move selected files to Recycle Bin" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /move|delete/i }).last().click();
+    await expect(page.getByText(`No files in ${folder.slice(1)}`)).toBeVisible();
+  });
+});
+
+test.describe("files: folders", () => {
+  test("creates, renames and deletes a folder", async ({ page }) => {
+    const parent = folderOf("fold");
+    await apiUpload(page.request, test.info(), { name: "seed.txt", folderPath: parent });
+    await openFolder(page, parent);
+
+    await page.getByRole("button", { name: "New folder" }).click();
+    let dialog = page.getByRole("dialog", { name: "New folder" });
+    await dialog.getByLabel("Name").fill("reports");
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await expectToast(page, 'Folder "reports" created');
+    // Creating a folder opens it.
+    await expect(page).toHaveURL(new RegExp(encodeURIComponent(`${parent}/reports`)));
+    await expect(page.getByRole("heading", { level: 1, name: "reports" })).toBeVisible();
+    await page.goto(`/files?folderPath=${encodeURIComponent(parent)}`);
+    await expect(page.getByRole("link", { name: "reports" })).toBeVisible();
+    await page.getByRole("link", { name: "reports" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "reports" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Folder actions" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    dialog = page.getByRole("dialog", { name: "Rename folder" });
+    await dialog.getByLabel("Name").fill("archive");
+    await dialog.getByRole("button", { name: "Rename" }).click();
+    await expectToast(page, "Folder renamed");
+    await expect(page).toHaveURL(new RegExp(encodeURIComponent(`${parent}/archive`)));
+
+    await apiUpload(page.request, test.info(), { name: "inside.txt", folderPath: `${parent}/archive` });
+    await page.reload();
+    await page.getByRole("button", { name: "Folder actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete folder" }).click();
+    await expectToast(page, "Folder deleted · 1 file(s) moved to the Recycle Bin");
+    await expect(page).toHaveURL(new RegExp(`${encodeURIComponent(parent)}$`));
+    await expect(page.getByRole("link", { name: "archive" })).toHaveCount(0);
+
+    // Files inside went to the recycle bin.
+    await page.goto("/trash");
+    await page.getByLabel("Search deleted files").fill("inside.txt");
+    await expect(page.getByText(`${parent}/archive`)).toBeVisible();
+  });
+});
+
+test.describe("files: stars and recent", () => {
+  test("stars a file, lists it on /starred, and unstars it", async ({ page }) => {
+    const name = `star-${uid()}.txt`;
+    const { id } = await apiUpload(page.request, test.info(), { name, folderPath: folderOf("star") });
+    await page.goto(`/files/${id}`);
+    await page.getByTitle("Add to Starred").click();
+    await expect(page.getByTitle("Remove from Starred")).toHaveAttribute("aria-pressed", "true");
+    // The button is disabled while the server action runs.
+    await expect(page.getByTitle("Remove from Starred")).toBeEnabled();
+
+    await page.goto("/starred");
+    await expect(fileLink(page, name)).toBeVisible();
+
+    await page.goto(`/files/${id}`);
+    await page.getByTitle("Remove from Starred").click();
+    await expect(page.getByTitle("Add to Starred")).toBeEnabled();
+    await page.reload();
+    await expect(page.getByTitle("Add to Starred")).toHaveAttribute("aria-pressed", "false");
+    await page.goto("/starred");
+    await expect(fileLink(page, name)).toHaveCount(0);
+  });
+
+  test("lists recently uploaded files on /recent", async ({ page }) => {
+    const name = `recent-${uid()}.txt`;
+    await apiUpload(page.request, test.info(), { name, folderPath: folderOf("recent") });
+    await page.goto("/recent");
+    await expect(page.getByRole("heading", { level: 1, name: "Recent" })).toBeVisible();
+    await expect(fileLink(page, name)).toBeVisible();
+  });
+});
+
+test.describe("files: storage", () => {
+  test("shows the user's usage on /storage", async ({ page }) => {
+    await apiUpload(page.request, test.info(), {
+      name: `big-${uid()}.bin`,
+      folderPath: folderOf("store"),
+      mimeType: "application/octet-stream",
+      content: Buffer.alloc(4096, 7),
+    });
+    await page.goto("/storage");
+    await expect(page.getByRole("heading", { level: 1, name: "Storage" })).toBeVisible();
+    await expect(page.getByText("Your usage")).toBeVisible();
+    await expect(page.getByText("Largest files")).toBeVisible();
+    // Regular members do not see system-wide numbers.
+    await expect(page.getByRole("heading", { name: "System" })).toHaveCount(0);
+  });
+});

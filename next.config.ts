@@ -25,6 +25,10 @@ const nextConfig: NextConfig = {
   // Emit a self-contained build (`.next/standalone`) so the Docker runner image
   // can ship just the server + traced dependencies instead of the whole repo.
   output: "standalone",
+  // Trace from this project, not a parent folder that happens to hold another
+  // lockfile (git worktrees under .claude/worktrees), so server.js always
+  // lands at .next/standalone/server.js.
+  outputFileTracingRoot: process.cwd(),
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

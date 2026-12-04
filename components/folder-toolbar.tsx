@@ -117,8 +117,10 @@ export function FolderToolbar({
     });
 
   const goTo = (path: string) => {
+    // No router.refresh() here: issued right after push it re-renders the
+    // current URL and cancels the navigation. The pushed page is dynamic, so
+    // it is fetched fresh anyway.
     router.push(`/files?folderPath=${encodeURIComponent(path)}`);
-    router.refresh();
   };
 
   const submitCreate = () =>
