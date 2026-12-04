@@ -71,7 +71,7 @@ test.describe("files: upload dialog", () => {
 
     await fileLink(page, name).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    await expect(page.getByText(/^Expires: /)).toBeVisible();
+    await expect(page.getByText(/Expires: \d/)).toBeVisible();
   });
 
   test("rejects a custom expiry without a date", async ({ page }) => {
@@ -292,13 +292,17 @@ test.describe("files: stars and recent", () => {
     await page.goto(`/files/${id}`);
     await page.getByTitle("Add to Starred").click();
     await expect(page.getByTitle("Remove from Starred")).toHaveAttribute("aria-pressed", "true");
+    // The button is disabled while the server action runs.
+    await expect(page.getByTitle("Remove from Starred")).toBeEnabled();
 
     await page.goto("/starred");
     await expect(fileLink(page, name)).toBeVisible();
 
     await page.goto(`/files/${id}`);
     await page.getByTitle("Remove from Starred").click();
-    await expect(page.getByTitle("Add to Starred")).toBeVisible();
+    await expect(page.getByTitle("Add to Starred")).toBeEnabled();
+    await page.reload();
+    await expect(page.getByTitle("Add to Starred")).toHaveAttribute("aria-pressed", "false");
     await page.goto("/starred");
     await expect(fileLink(page, name)).toHaveCount(0);
   });

@@ -132,8 +132,9 @@ test.describe("files: versions", () => {
       mimeType: "text/plain",
       buffer: Buffer.from(v2),
     });
+    await expect(dialog.getByText("new.txt")).toBeVisible();
     await dialog.getByRole("button", { name: "Replace Binary" }).click();
-    await expectToast(page, "File content replaced successfully");
+    await expect(page.locator("[data-sonner-toast]").filter({ hasText: "File content replaced successfully" }).first()).toBeVisible({ timeout: 30_000 });
 
     await page.reload();
     await page.getByRole("tab", { name: "Overview" }).click();
