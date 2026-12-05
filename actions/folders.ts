@@ -13,6 +13,7 @@ import { recordAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { folderPathSchema, sanitizeDisplayName } from "@/lib/paths";
 import { queueDriveSyncSubtree } from "@/lib/google-drive";
+import { listUserFolderPaths } from "@/lib/file-list";
 import {
   assertCanUpload,
   folderName,
@@ -99,12 +100,152 @@ export const getFolderInfo = safeAction(async (payload: unknown): Promise<Folder
   return getFolderAccess(asAccessUser(session.user), path);
 });
 
+/**
+ * Every folder the caller can see, ancestors included, sorted — the choices
+ * offered by the upload destination picker. Cached per user (search epoch).
+ */
+export const listFolderTargets = safeAction(async (): Promise<string[]> => {
+  const session = await requireSession();
+  const paths = await listUserFolderPaths({ id: session.user.id, role: session.user.role as string });
+  const all = new Set<string>(["/"]);
+  for (const p of paths) {
+    let running = "";
+    for (const seg of p.split("/").filter(Boolean)) {
+      running += "/" + seg;
+      all.add(running);
+    }
+  }
+  return [...all].sort((a, b) => a.localeCompare(b));
+});
+
+export interface UploadTargetCheck {
+  path: string;
+  /** The caller may upload here (or, for a new folder, create it here). */
+  ok: boolean;
+  /** Why not, or a heads-up (e.g. the folder is isolated). */
+  message: string | null;
+  /** `newName` was given: the folder would be created by the upload. */
+  willCreate: boolean;
+  isolated: boolean;
+  dedicatedTo: string | null;
+}
+
+/**
+ * Validate an upload destination before the upload starts: an existing path,
+ * or `newName` to be created inside `path`. Never creates anything.
+ */
+export const checkUploadTarget = safeAction(async (payload: unknown): Promise<UploadTargetCheck> => {
+  const session = await requireSession();
+  const { path, newName } = z
+    .object({ path: folderPathSchema, newName: folderNameSchema.optional() })
+    .parse(payload);
+  const user = asAccessUser(session.user);
+  const access = await getFolderAccess(user, path);
+  const flags = {
+    isolated: access.isolated || access.insideIsolated,
+    dedicatedTo: access.dedication?.name ?? null,
+  };
+
+  if (!newName) {
+    return {
+      path,
+      ok: access.canUpload,
+      message: access.canUpload
+        ? null
+        : "You don't have permission to add files to this folder",
+      willCreate: false,
+      ...flags,
+    };
+  }
+
+  const target = path === "/" ? `/${newName}` : `${path}/${newName}`;
+  if (!access.canUpload) {
+    return {
+      path: target,
+      ok: false,
+      message: "You can't create folders here",
+      willCreate: true,
+      ...flags,
+    };
+  }
+  const existing = await db.folder.findUnique({ where: { path: target }, select: { id: true } });
+  if (existing) {
+    return {
+      path: target,
+      ok: false,
+      message: "A folder with this name already exists here",
+      willCreate: true,
+      ...flags,
+    };
+  }
+  return { path: target, ok: true, message: null, willCreate: true, ...flags };
+});
+
 // ─── Create / rename / move / delete ─────────────────────────────────────────
+
+const dedicationRoleSchema = z.enum(["VIEWER", "EDITOR", "ADMIN"]);
+
+/** Dedication / isolation settings, as sent by the folder dialogs. */
+const dedicationSchema = z.object({
+  target: z
+    .object({ type: z.enum(["user", "group"]), id: z.string().min(1).max(64) })
+    .nullable(),
+  role: dedicationRoleSchema.default("EDITOR"),
+  isolated: z.boolean().default(false),
+});
+type DedicationInput = z.infer<typeof dedicationSchema>;
+
+/** Validate the dedication target and return the Folder columns to write. */
+async function resolveDedication(input: DedicationInput, actorId: string) {
+  if (!input.target) {
+    return {
+      data: { dedicatedUserId: null, dedicatedGroupId: null, dedicatedRole: input.role, isolated: input.isolated },
+      label: null as string | null,
+      recipients: [] as string[],
+    };
+  }
+  if (input.target.type === "user") {
+    const user = await db.user.findUnique({
+      where: { id: input.target.id },
+      select: { id: true, name: true },
+    });
+    if (!user) throw AppError.notFound("User not found");
+    return {
+      data: { dedicatedUserId: user.id, dedicatedGroupId: null, dedicatedRole: input.role, isolated: input.isolated },
+      label: user.name,
+      recipients: user.id === actorId ? [] : [user.id],
+    };
+  }
+  const group = await db.group.findUnique({
+    where: { id: input.target.id },
+    select: { id: true, name: true, members: { select: { userId: true }, take: 500 } },
+  });
+  if (!group) throw AppError.notFound("Group not found");
+  return {
+    data: { dedicatedUserId: null, dedicatedGroupId: group.id, dedicatedRole: input.role, isolated: input.isolated },
+    label: group.name,
+    recipients: group.members.map((m) => m.userId).filter((id) => id !== actorId),
+  };
+}
+
+async function notifyDedication(actorName: string, folderName: string, recipients: string[], role: string) {
+  if (recipients.length === 0) return;
+  await notify(recipients, {
+    type: "SHARE",
+    message: `${actorName} assigned you the dedicated folder "${folderName}" as ${
+      SHARE_LABEL[role as keyof typeof SHARE_LABEL] ?? role
+    }.`,
+  });
+}
 
 export const createFolder = safeAction(async (payload: unknown) => {
   const session = await requireSession();
-  const { parentPath: parent, name } = z
-    .object({ parentPath: folderPathSchema, name: folderNameSchema })
+  const { parentPath: parent, name, dedication } = z
+    .object({
+      parentPath: folderPathSchema,
+      name: folderNameSchema,
+      dedication: dedicationSchema.optional(),
+    })
     .parse(payload);
 
   await assertCanUpload(asAccessUser(session.user), parent);
@@ -113,16 +254,77 @@ export const createFolder = safeAction(async (payload: unknown) => {
   const existing = await db.folder.findUnique({ where: { path }, select: { id: true } });
   if (existing) throw AppError.conflict("A folder with this name already exists here");
 
-  await db.folder.create({ data: { path, name, ownerId: session.user.id } });
-  // Folder lists are cached under the search epoch.
+  const resolved = dedication ? await resolveDedication(dedication, session.user.id) : null;
+  await db.folder.create({
+    data: { path, name, ownerId: session.user.id, ...(resolved?.data ?? {}) },
+  });
+  // Folder lists are cached under the search epoch; dedication changes access.
   await invalidateUserSearchCache();
+  if (resolved && (resolved.label || resolved.data.isolated)) await invalidatePermCache(null, null);
   await recordAudit({
     actorId: session.user.id,
     action: "folder.create",
     targetType: "folder",
     targetId: path,
+    metadata: resolved
+      ? { dedicatedTo: resolved.label, role: resolved.data.dedicatedRole, isolated: resolved.data.isolated }
+      : undefined,
   });
+  if (resolved) {
+    await notifyDedication(session.user.name, name, resolved.recipients, resolved.data.dedicatedRole);
+  }
   return { path };
+});
+
+/**
+ * Change a folder's dedication and isolation. Only the folder's owner or a
+ * superadmin may do this — managers granted through a share may not.
+ */
+export const configureFolder = safeAction(async (payload: unknown) => {
+  const session = await requireSession();
+  const { path, ...settings } = dedicationSchema
+    .extend({ path: folderPathSchema })
+    .parse(payload);
+  if (path === "/") throw AppError.badRequest("The root folder cannot be changed");
+
+  const access = await getFolderAccess(asAccessUser(session.user), path);
+  if (!access.canConfigure) {
+    throw AppError.forbidden("Only the folder owner can change its dedicated settings");
+  }
+  const folder = access.exists
+    ? await db.folder.findUniqueOrThrow({
+        where: { path },
+        select: { id: true, name: true, dedicatedUserId: true, dedicatedGroupId: true },
+      })
+    : await ensureFolderRow(path, session.user.id);
+
+  const resolved = await resolveDedication(settings, session.user.id);
+  await db.folder.update({ where: { id: folder.id }, data: resolved.data });
+
+  await invalidatePermCache(null, null);
+  await invalidateUserSearchCache();
+
+  // Notify only people newly assigned.
+  const targetChanged =
+    resolved.data.dedicatedUserId !== folder.dedicatedUserId ||
+    resolved.data.dedicatedGroupId !== folder.dedicatedGroupId;
+  if (targetChanged) {
+    await notifyDedication(session.user.name, folder.name, resolved.recipients, resolved.data.dedicatedRole);
+  }
+
+  await recordAudit({
+    actorId: session.user.id,
+    action: "folder.configure",
+    targetType: "folder",
+    targetId: path,
+    metadata: {
+      dedicatedTo: resolved.label,
+      targetType: settings.target?.type ?? null,
+      role: resolved.data.dedicatedRole,
+      isolated: resolved.data.isolated,
+    },
+  });
+  return { success: true };
 });
 
 async function relocate(user: SessionUser, from: string, to: string, action: string) {

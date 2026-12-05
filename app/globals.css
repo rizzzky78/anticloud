@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -361,3 +362,146 @@
     @apply font-sans;
   }
 }
+
+/* Markdown preview: map typography to the app's tokens (follows light/dark). */
+.markdown-preview {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--primary);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--muted-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--muted-foreground);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-kbd: var(--foreground);
+  --tw-prose-kbd-shadows: color-mix(in oklab, var(--foreground) 15%, transparent);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: var(--muted);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+  color: var(--foreground);
+}
+.markdown-preview :where(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 1rem;
+}
+.markdown-preview :where(:not(pre) > code):not(:where(.not-prose *)) {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.125rem 0.375rem;
+  font-weight: 500;
+}
+.markdown-preview :where(:not(pre) > code)::before,
+.markdown-preview :where(:not(pre) > code)::after {
+  content: none;
+}
+.markdown-preview pre {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+}
+.markdown-preview pre code.hljs {
+  background: transparent;
+  padding: 0;
+}
+.markdown-preview .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+.markdown-preview :where(ul.contains-task-list) {
+  list-style: none;
+  padding-inline-start: 0.25rem;
+}
+.markdown-preview :where(.task-list-item) input[type="checkbox"] {
+  margin: 0 0.5rem 0 0;
+  vertical-align: middle;
+  accent-color: var(--primary);
+}
+.markdown-preview :where(.footnotes) {
+  margin-top: 2rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875em;
+  color: var(--muted-foreground);
+}
+.markdown-preview :where(details) {
+  margin-block: 1em;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+.markdown-preview :where(summary) {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+/* highlight.js tokens (GitHub-like), light then dark. */
+.markdown-preview .hljs-comment,
+.markdown-preview .hljs-quote { color: #6e7781; font-style: italic; }
+.markdown-preview .hljs-keyword,
+.markdown-preview .hljs-selector-tag,
+.markdown-preview .hljs-meta .hljs-keyword,
+.markdown-preview .hljs-doctag,
+.markdown-preview .hljs-type { color: #cf222e; }
+.markdown-preview .hljs-string,
+.markdown-preview .hljs-regexp,
+.markdown-preview .hljs-meta .hljs-string { color: #0a3069; }
+.markdown-preview .hljs-number,
+.markdown-preview .hljs-literal,
+.markdown-preview .hljs-attr,
+.markdown-preview .hljs-attribute,
+.markdown-preview .hljs-variable,
+.markdown-preview .hljs-template-variable,
+.markdown-preview .hljs-selector-attr,
+.markdown-preview .hljs-selector-class,
+.markdown-preview .hljs-selector-id,
+.markdown-preview .hljs-operator { color: #0550ae; }
+.markdown-preview .hljs-title,
+.markdown-preview .hljs-title.function_,
+.markdown-preview .hljs-section { color: #8250df; }
+.markdown-preview .hljs-title.class_,
+.markdown-preview .hljs-built_in,
+.markdown-preview .hljs-symbol { color: #953800; }
+.markdown-preview .hljs-name,
+.markdown-preview .hljs-tag,
+.markdown-preview .hljs-selector-pseudo { color: #116329; }
+.markdown-preview .hljs-meta { color: #6e7781; }
+.markdown-preview .hljs-addition { color: #116329; background: #dafbe1; }
+.markdown-preview .hljs-deletion { color: #82071e; background: #ffebe9; }
+.markdown-preview .hljs-emphasis { font-style: italic; }
+.markdown-preview .hljs-strong { font-weight: 600; }
+
+.dark .markdown-preview .hljs-comment,
+.dark .markdown-preview .hljs-quote,
+.dark .markdown-preview .hljs-meta { color: #8b949e; }
+.dark .markdown-preview .hljs-keyword,
+.dark .markdown-preview .hljs-selector-tag,
+.dark .markdown-preview .hljs-meta .hljs-keyword,
+.dark .markdown-preview .hljs-doctag,
+.dark .markdown-preview .hljs-type { color: #ff7b72; }
+.dark .markdown-preview .hljs-string,
+.dark .markdown-preview .hljs-regexp,
+.dark .markdown-preview .hljs-meta .hljs-string { color: #a5d6ff; }
+.dark .markdown-preview .hljs-number,
+.dark .markdown-preview .hljs-literal,
+.dark .markdown-preview .hljs-attr,
+.dark .markdown-preview .hljs-attribute,
+.dark .markdown-preview .hljs-variable,
+.dark .markdown-preview .hljs-template-variable,
+.dark .markdown-preview .hljs-selector-attr,
+.dark .markdown-preview .hljs-selector-class,
+.dark .markdown-preview .hljs-selector-id,
+.dark .markdown-preview .hljs-operator { color: #79c0ff; }
+.dark .markdown-preview .hljs-title,
+.dark .markdown-preview .hljs-title.function_,
+.dark .markdown-preview .hljs-section { color: #d2a8ff; }
+.dark .markdown-preview .hljs-title.class_,
+.dark .markdown-preview .hljs-built_in,
+.dark .markdown-preview .hljs-symbol { color: #ffa657; }
+.dark .markdown-preview .hljs-name,
+.dark .markdown-preview .hljs-tag,
+.dark .markdown-preview .hljs-selector-pseudo { color: #7ee787; }
+.dark .markdown-preview .hljs-addition { color: #aff5b4; background: #033a16; }
+.dark .markdown-preview .hljs-deletion { color: #ffdcd7; background: #67060c; }

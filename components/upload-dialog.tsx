@@ -37,6 +37,9 @@ import {
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { formatBytes } from "@/lib/format";
+import { FolderPicker, choicePath, type FolderChoice } from "@/components/folder-picker";
+import { createFolder } from "@/actions/folders";
+import { unwrap } from "@/lib/result";
 
 type TtlPreset = "never" | "1h" | "24h" | "7d" | "30d" | "custom";
 
@@ -70,7 +73,14 @@ export function UploadDialog({
   currentFolderPath,
   onSuccess,
 }: UploadDialogProps) {
-  const [folderPath, setFolderPath] = useState(currentFolderPath);
+  const [destination, setDestination] = useState<FolderChoice>({
+    parent: currentFolderPath,
+    newName: null,
+  });
+  const [destinationOk, setDestinationOk] = useState(false);
+  // Resolved at upload start (after creating a new folder); read by the
+  // sequential uploader, which runs outside React's render cycle.
+  const uploadPathRef = useRef(currentFolderPath);
   const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PRIVATE");
   const [password, setPassword] = useState("");
   const [ttlPreset, setTtlPreset] = useState<TtlPreset>("never");
@@ -84,7 +94,7 @@ export function UploadDialog({
 
   useEffect(() => {
     if (isOpen) {
-      setFolderPath(currentFolderPath);
+      setDestination({ parent: currentFolderPath, newName: null });
       setVisibility("PRIVATE");
       setPassword("");
       setTtlPreset("never");
@@ -161,8 +171,12 @@ export function UploadDialog({
     setQueue((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const startUpload = () => {
+  const startUpload = async () => {
     if (queue.length === 0 || isUploading) return;
+    if (!destinationOk) {
+      toast.error("Choose a destination folder you can upload to.");
+      return;
+    }
     if (
       ttlPreset === "custom" &&
       (!customExpiry || customExpiry.getTime() <= Date.now())
@@ -176,6 +190,22 @@ export function UploadDialog({
       return;
     }
     setIsUploading(true);
+    if (destination.newName) {
+      try {
+        const { path } = unwrap(
+          await createFolder({ parentPath: destination.parent, name: destination.newName }),
+        );
+        uploadPathRef.current = path;
+        setDestination({ parent: path, newName: null });
+        toast.success(`Folder "${destination.newName}" created`);
+      } catch (err) {
+        setIsUploading(false);
+        toast.error(err instanceof Error ? err.message : "Could not create the folder");
+        return;
+      }
+    } else {
+      uploadPathRef.current = choicePath(destination);
+    }
     uploadSequentially(0);
   };
 
@@ -212,7 +242,7 @@ export function UploadDialog({
       item.file.type || "application/octet-stream",
     );
 
-    let cleanFolder = folderPath.trim();
+    let cleanFolder = uploadPathRef.current.trim();
     if (!cleanFolder.startsWith("/")) {
       cleanFolder = "/" + cleanFolder;
     }
@@ -339,18 +369,15 @@ export function UploadDialog({
 
         <div className="flex-1 overflow-y-auto space-y-4 pr-1 py-1">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="upload-folder">
-                Destination Folder
-              </FieldLabel>
-              <Input
+            <Field className="md:col-span-2">
+              <FieldLabel htmlFor="upload-folder">Destination folder</FieldLabel>
+              <FolderPicker
                 id="upload-folder"
-                value={folderPath}
-                onChange={(e) => setFolderPath(e.target.value)}
-                placeholder="e.g. /documents"
+                value={destination}
+                onChange={setDestination}
+                onValidityChange={setDestinationOk}
                 disabled={isUploading}
               />
-              <FieldDescription>Virtual folder path</FieldDescription>
             </Field>
 
             <Field>
@@ -593,6 +620,7 @@ export function UploadDialog({
               type="button"
               onClick={startUpload}
               disabled={
+                !destinationOk ||
                 queue.length === 0 ||
                 queue.every((item) => item.status === "success")
               }

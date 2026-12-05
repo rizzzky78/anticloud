@@ -61,12 +61,12 @@ function PaletteGroup({
   const Icon = mode === "light" ? Sun : Moon;
   const title = mode === "light" ? "Light theme" : "Dark theme";
   return (
-    <section className="space-y-2">
+    <section className="space-y-2.5">
       <div className="flex items-center gap-2">
-        <Icon className="size-3.5 text-muted-foreground" />
-        <h3 id={`palette-${mode}`} className="text-xs font-medium">
+        <Icon aria-hidden className="size-4 text-muted-foreground" />
+        <h4 id={`palette-${mode}`} className="text-sm font-medium">
           {title}
-        </h3>
+        </h4>
         {active && (
           <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
             Active
@@ -76,7 +76,7 @@ function PaletteGroup({
       <div
         role="radiogroup"
         aria-labelledby={`palette-${mode}`}
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3 @3xl/main:grid-cols-2 @5xl/main:grid-cols-3"
+        className="grid grid-cols-2 gap-2 @md/main:grid-cols-3 @3xl/main:grid-cols-3 @5xl/main:grid-cols-4"
       >
         {THEME_PALETTES[mode].map((p: ThemePalette) => {
           const checked = selected === p.id;
@@ -141,11 +141,11 @@ export function ThemePalettePicker() {
   const currentMode = mounted ? theme : undefined;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div
         role="radiogroup"
         aria-label="Color mode"
-        className="grid grid-cols-3 gap-2"
+        className="grid grid-cols-3 gap-2 @xl/main:max-w-md"
       >
         {MODES.map(({ value, label, icon: Icon }) => {
           const checked = currentMode === value;

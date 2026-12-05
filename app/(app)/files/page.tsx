@@ -22,19 +22,10 @@ import {
   BreadcrumbList,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
 
 interface PageProps {
   searchParams: Promise<{
     folderPath?: string;
-    cursor?: string;
-    before?: string;
     pageSize?: string;
     sort?: string;
     dir?: string;
@@ -65,15 +56,10 @@ export default async function FilesPage({ searchParams }: PageProps) {
 
   // Fetch data concurrently
   // Subfolders derive from the same path list, so it is fetched once.
-  const [{ buckets, nextCursor, prevCursor }, folderPaths, folderAccess] = await Promise.all([
-    listFilesPage(user, {
-      folderPath,
-      pageSize: limit,
-      sort,
-      dir,
-      cursor: params.cursor,
-      before: params.before,
-    }),
+  // Only the first page renders on the server; FileList pulls the rest from
+  // GET /api/files with the keyset cursor as the user scrolls.
+  const [{ buckets, nextCursor }, folderPaths, folderAccess] = await Promise.all([
+    listFilesPage(user, { folderPath, pageSize: limit, sort, dir }),
     listUserFolderPaths(user),
     getFolderAccess({ id: user.id, role: user.role as Role }, folderPath),
   ]);
@@ -89,10 +75,13 @@ export default async function FilesPage({ searchParams }: PageProps) {
 
   const subfolders = getImmediateSubfolders(folderPath, folderPaths);
 
-  const getPaginationUrl = (cursor: { cursor?: string; before?: string }) => {
-    const qs = new URLSearchParams({ folderPath, pageSize: String(limit), sort, dir, ...cursor });
-    return `/files?${qs.toString()}`;
-  };
+  const pageUrl = `/api/files?${new URLSearchParams({
+    view: "folder",
+    folderPath,
+    pageSize: String(limit),
+    sort,
+    dir,
+  }).toString()}`;
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -139,8 +128,13 @@ export default async function FilesPage({ searchParams }: PageProps) {
 
       {/* File List Grid & Tables */}
       <div className="min-w-0 flex-1">
+        {/* Keyed by query so loaded pages, selection and in-flight requests
+            reset when the folder or sort changes. */}
         <FileList
+          key={pageUrl}
           buckets={buckets}
+          nextCursor={nextCursor}
+          pageUrl={pageUrl}
           subfolders={subfolders}
           folderPaths={folderPaths}
           userId={session.user.id}
@@ -148,26 +142,6 @@ export default async function FilesPage({ searchParams }: PageProps) {
           currentFolderPath={folderPath}
         />
       </div>
-
-      {/* Pagination Footer */}
-      {(prevCursor || nextCursor) && (
-        <div className="flex justify-center border-t pt-4">
-          <Pagination>
-            <PaginationContent>
-              {prevCursor && (
-                <PaginationItem>
-                  <PaginationPrevious href={getPaginationUrl({ before: prevCursor })} />
-                </PaginationItem>
-              )}
-              {nextCursor && (
-                <PaginationItem>
-                  <PaginationNext href={getPaginationUrl({ cursor: nextCursor })} />
-                </PaginationItem>
-              )}
-            </PaginationContent>
-          </Pagination>
-        </div>
-      )}
     </div>
   );
 }

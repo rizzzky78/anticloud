@@ -10,12 +10,13 @@ export type FilePreviewKind =
   | "audio"
   | "pdf"
   | "text"
+  | "markdown"
   | "docx"
   | "sheet"
   | "slides";
 
 const TEXT_EXTENSIONS = new Set([
-  "txt", "md", "markdown", "mdx", "rst", "log", "json", "jsonc", "json5", "xml",
+  "txt", "rst", "log", "json", "jsonc", "json5", "xml",
   "yml", "yaml", "toml", "ini", "cfg", "conf", "env", "properties", "sh", "bash",
   "zsh", "fish", "ps1", "bat", "cmd", "sql", "js", "mjs", "cjs", "ts", "tsx",
   "jsx", "css", "scss", "sass", "less", "html", "htm", "vue", "svelte", "astro",
@@ -25,6 +26,8 @@ const TEXT_EXTENSIONS = new Set([
   "proto", "prisma", "tf", "hcl", "diff", "patch", "lock",
 ]);
 
+const MARKDOWN_EXTENSIONS = new Set(["md", "markdown", "mdx", "mkd"]);
+const MARKDOWN_TYPES = new Set(["text/markdown", "text/x-markdown"]);
 const DOCX_EXTENSIONS = new Set(["docx", "docm", "dotx", "dotm"]);
 const SHEET_EXTENSIONS = new Set(["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"]);
 const SLIDES_EXTENSIONS = new Set(["pptx", "ppsx", "pptm"]);
@@ -71,6 +74,7 @@ export const PREVIEW_MAX_BYTES: Record<FilePreviewKind, number> = {
   audio: Infinity,
   pdf: Infinity,
   text: 5 * 1024 * 1024,
+  markdown: 5 * 1024 * 1024,
   docx: 30 * 1024 * 1024,
   sheet: 20 * 1024 * 1024,
   slides: 50 * 1024 * 1024,
@@ -91,6 +95,7 @@ export function previewKindFor(mimeType: string, name: string): FilePreviewKind 
   if (DOCX_TYPES.has(t) || DOCX_EXTENSIONS.has(ext)) return "docx";
   if (SHEET_TYPES.has(t) || SHEET_EXTENSIONS.has(ext)) return "sheet";
   if (SLIDES_TYPES.has(t) || SLIDES_EXTENSIONS.has(ext)) return "slides";
+  if (MARKDOWN_TYPES.has(t) || MARKDOWN_EXTENSIONS.has(ext)) return "markdown";
   if (TEXT_EXTENSIONS.has(ext)) return "text";
 
   if (IMAGE_TYPES.has(t)) return "image";

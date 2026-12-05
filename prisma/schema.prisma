@@ -130,6 +130,7 @@ model User {
   foldersOwned     Folder[]        @relation("FolderOwner")
   folderGrants     FolderPermission[] @relation("FolderPermissionUser")
   folderGrantsGiven FolderPermission[] @relation("FolderPermissionGrantedBy")
+  foldersDedicated Folder[]        @relation("FolderDedicatedUser")
   starredFiles     FileStar[]
   driveLinks       DriveLink[]
 
@@ -286,8 +287,13 @@ model File {
 
   // Owner usage/quota sums and "my files" filters split on deletedAt.
   @@index([ownerId, deletedAt])
-  // Folder listings: `folderPath = ?` ordered by newest first.
-  @@index([folderPath, createdAt])
+  // Folder listings (lib/file-list.ts keyset pages): `folderPath = ?` ordered
+  // by (createdAt, id) or (size, id), either direction. Name sort orders by
+  // lower("displayName"), an expression index Prisma cannot declare; add it in
+  // a raw-SQL migration:
+  //   CREATE INDEX file_folder_name_idx ON "file" ("folderPath", lower("displayName"), id);
+  @@index([folderPath, createdAt, id])
+  @@index([folderPath, size, id])
   @@index([createdAt])
   @@index([deletedAt])
   // TTL expiry pass: `expiresAt <= now`.
@@ -365,6 +371,7 @@ model Group {
   members     GroupMember[]
   permissions FileGroupPermission[]
   folderPermissions FolderPermission[]
+  foldersDedicated  Folder[]           @relation("FolderDedicatedGroup")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -422,8 +429,8 @@ model FileStar {
 
   @@id([userId, fileId])
   @@index([fileId])
-  // Starred view: newest stars first per user.
-  @@index([userId, createdAt])
+  // Starred view: newest stars first per user, keyset on (createdAt, fileId).
+  @@index([userId, createdAt, fileId])
   @@map("file_star")
 }
 
@@ -442,10 +449,26 @@ model Folder {
   permissions FolderPermission[]
   shareLinks  ShareLink[]
 
+  /// Dedicated folder: a workspace assigned to ONE user or ONE group, who get
+  /// `dedicatedRole` on everything inside. Only the folder owner (or a
+  /// superadmin) may change these settings.
+  dedicatedUserId  String?
+  dedicatedUser    User?   @relation("FolderDedicatedUser", fields: [dedicatedUserId], references: [id], onDelete: SetNull)
+  dedicatedGroupId String?
+  dedicatedGroup   Group?  @relation("FolderDedicatedGroup", fields: [dedicatedGroupId], references: [id], onDelete: SetNull)
+  dedicatedRole    Role    @default(EDITOR)
+  /// Isolated: nothing inside is visible to anyone except superadmins, the
+  /// owner, the dedicated user/group and people the folder itself is shared
+  /// with, whatever the files' own visibility or shares say.
+  isolated         Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([ownerId])
+  @@index([dedicatedUserId])
+  @@index([dedicatedGroupId])
+  @@index([isolated])
   @@map("folder")
 }
 

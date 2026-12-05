@@ -1,0 +1,153 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export interface PageResult<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export type LoadStatus = "idle" | "loading" | "error";
+
+interface InfiniteListOptions<T> {
+  /** Endpoint for further pages; `cursor=` is appended. Null disables paging. */
+  url: string | null;
+  /** `nextCursor` of the server-rendered first page. */
+  initialCursor: string | null;
+  /**
+   * Identity of the server-rendered first page. When it changes (e.g. after
+   * `router.refresh()`), the pages loaded so far are re-fetched in the
+   * background and swapped in, so stale rows never outlive a mutation.
+   */
+  resetToken: unknown;
+  /** Map a JSON response to items + cursor. */
+  parse: (json: unknown) => PageResult<T>;
+}
+
+interface State<T> {
+  items: T[];
+  cursor: string | null;
+  status: LoadStatus;
+  error: string | null;
+}
+
+async function fetchPage<T>(
+  url: string,
+  cursor: string,
+  signal: AbortSignal,
+  parse: (json: unknown) => PageResult<T>,
+): Promise<PageResult<T>> {
+  const sep = url.includes("?") ? "&" : "?";
+  const res = await fetch(`${url}${sep}cursor=${encodeURIComponent(cursor)}`, {
+    signal,
+    cache: "no-store",
+    headers: { accept: "application/json" },
+  });
+  const json: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = (json as { message?: unknown } | null)?.message;
+    throw new Error(typeof message === "string" && message ? message : "Failed to load more files");
+  }
+  return parse(json);
+}
+
+/**
+ * Cursor-paged list that continues a server-rendered first page. Returns only
+ * the rows loaded after it; callers render `[...firstPage, ...items]` and
+ * de-duplicate by id (keyset pages can overlap when rows move between loads).
+ * In-flight requests are aborted on unmount and on reset; remount the
+ * consumer (React `key`) when the query itself (folder, sort, filters) changes.
+ */
+export function useInfiniteList<T>({ url, initialCursor, resetToken, parse }: InfiniteListOptions<T>) {
+  const [state, setState] = useState<State<T>>({
+    items: [],
+    cursor: initialCursor,
+    status: "idle",
+    error: null,
+  });
+  const abortRef = useRef<AbortController | null>(null);
+  const busyRef = useRef(false);
+  const latest = useRef({ url, initialCursor, parse, state });
+  useEffect(() => {
+    latest.current = { url, initialCursor, parse, state };
+  });
+
+  const loadMore = useCallback(async () => {
+    const { url, parse, state } = latest.current;
+    if (!url || !state.cursor || busyRef.current) return;
+    busyRef.current = true;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setState((s) => ({ ...s, status: "loading", error: null }));
+    try {
+      const page = await fetchPage(url, state.cursor, ctrl.signal, parse);
+      if (ctrl.signal.aborted) return;
+      setState((s) => ({
+        items: [...s.items, ...page.items],
+        cursor: page.nextCursor,
+        status: "idle",
+        error: null,
+      }));
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      setState((s) => ({
+        ...s,
+        status: "error",
+        error: err instanceof Error ? err.message : "Failed to load more files",
+      }));
+    } finally {
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        busyRef.current = false;
+      }
+    }
+  }, []);
+
+  // The first page changed under us: re-fetch as many rows as were loaded,
+  // keeping the old ones on screen until the fresh ones arrive.
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    abortRef.current?.abort();
+    const { url, initialCursor, parse, state } = latest.current;
+    const target = state.items.length;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    busyRef.current = true;
+    const finish = (next: State<T>) => {
+      if (ctrl.signal.aborted) return;
+      abortRef.current = null;
+      busyRef.current = false;
+      setState(next);
+    };
+    void (async () => {
+      const items: T[] = [];
+      let cursor = initialCursor;
+      try {
+        while (url && cursor && items.length < target) {
+          const page = await fetchPage(url, cursor, ctrl.signal, parse);
+          items.push(...page.items);
+          cursor = page.nextCursor;
+        }
+        finish({ items, cursor, status: "idle", error: null });
+      } catch {
+        // Fall back to the fresh first page; scrolling loads the rest again.
+        finish({ items: [], cursor: initialCursor, status: "idle", error: null });
+      }
+    })();
+    return () => ctrl.abort();
+  }, [resetToken]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  return {
+    items: state.items,
+    hasMore: !!url && state.cursor !== null,
+    status: state.status,
+    error: state.error,
+    loadMore,
+  };
+}

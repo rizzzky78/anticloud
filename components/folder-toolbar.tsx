@@ -1,16 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ChevronDown,
   FolderInput,
+  FolderLock,
   FolderPlus,
   Loader2,
+  Lock,
   MoreVertical,
   Pencil,
   Share2,
   Trash2,
   UserRound,
+  UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -49,8 +53,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { FolderShareDialog } from "@/components/folder-share-dialog";
-import { createFolder, deleteFolder, moveFolder, renameFolder } from "@/actions/folders";
+import {
+  EMPTY_DEDICATION,
+  FolderDedicationFields,
+  dedicationPayload,
+  type DedicationValue,
+} from "@/components/folder-dedication-fields";
+import {
+  configureFolder,
+  createFolder,
+  deleteFolder,
+  getFolderInfo,
+  moveFolder,
+  renameFolder,
+  type FolderInfo,
+} from "@/actions/folders";
 import { unwrap } from "@/lib/result";
 
 interface FolderToolbarProps {
@@ -84,9 +107,39 @@ export function FolderToolbar({
 }: FolderToolbarProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [dialog, setDialog] = useState<"create" | "rename" | "move" | "delete" | "share" | null>(null);
+  const [dialog, setDialog] = useState<
+    "create" | "rename" | "move" | "delete" | "share" | "configure" | null
+  >(null);
   const [name, setName] = useState("");
   const [moveTarget, setMoveTarget] = useState("/");
+  const [dedication, setDedication] = useState<DedicationValue>(EMPTY_DEDICATION);
+  const [info, setInfo] = useState<FolderInfo | null>(null);
+  const [infoVersion, setInfoVersion] = useState(0);
+
+  // Dedication/isolation details for badges and the owner-only settings.
+  useEffect(() => {
+    if (currentFolderPath === "/") {
+      setInfo(null);
+      return;
+    }
+    let cancelled = false;
+    getFolderInfo({ path: currentFolderPath })
+      .then(unwrap)
+      .then((i) => !cancelled && setInfo(i))
+      .catch(() => !cancelled && setInfo(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [currentFolderPath, infoVersion]);
+
+  const infoToValue = (i: FolderInfo | null): DedicationValue =>
+    i?.dedication
+      ? {
+          target: { type: i.dedication.kind, id: i.dedication.id, name: i.dedication.name },
+          role: i.dedication.role as DedicationValue["role"],
+          isolated: i.isolated,
+        }
+      : { ...EMPTY_DEDICATION, isolated: i?.isolated ?? false };
 
   const isRoot = currentFolderPath === "/";
 
@@ -125,7 +178,14 @@ export function FolderToolbar({
 
   const submitCreate = () =>
     run(async () => {
-      const { path } = unwrap(await createFolder({ parentPath: currentFolderPath, name }));
+      const isDedicated = !!dedication.target || dedication.isolated;
+      const { path } = unwrap(
+        await createFolder({
+          parentPath: currentFolderPath,
+          name,
+          ...(isDedicated ? { dedication: dedicationPayload(dedication) } : {}),
+        }),
+      );
       toast.success(`Folder "${lastSegment(path)}" created`);
       setDialog(null);
       goTo(path);
@@ -147,6 +207,15 @@ export function FolderToolbar({
       goTo(path);
     }, "Failed to move folder");
 
+  const submitConfigure = () =>
+    run(async () => {
+      unwrap(await configureFolder({ path: currentFolderPath, ...dedicationPayload(dedication) }));
+      toast.success("Dedicated folder settings saved");
+      setDialog(null);
+      setInfoVersion((v) => v + 1);
+      router.refresh();
+    }, "Failed to save folder settings");
+
   const submitDelete = () =>
     run(async () => {
       const { filesTrashed } = unwrap(await deleteFolder({ path: currentFolderPath }));
@@ -166,6 +235,26 @@ export function FolderToolbar({
         </Badge>
       )}
 
+      {info?.dedication && (
+        <Badge variant="secondary" className="max-w-full gap-1 font-normal">
+          {info.dedication.kind === "group" ? (
+            <UsersRound className="size-3 shrink-0" />
+          ) : (
+            <UserRound className="size-3 shrink-0" />
+          )}
+          <span className="truncate">Dedicated to {info.dedication.name}</span>
+        </Badge>
+      )}
+      {(info?.isolated || info?.insideIsolated) && (
+        <Badge
+          variant="outline"
+          className="gap-1 font-normal"
+          title="Only members of the isolated folder can see what is inside"
+        >
+          <Lock className="size-3 shrink-0" /> Isolated
+        </Badge>
+      )}
+
       {canUpload && (
         <Button
           variant="outline"
@@ -173,6 +262,7 @@ export function FolderToolbar({
           className="max-md:h-10"
           onClick={() => {
             setName("");
+            setDedication(EMPTY_DEDICATION);
             setDialog("create");
           }}
         >
@@ -204,7 +294,7 @@ export function FolderToolbar({
                 <MoreVertical className="size-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem
                 onClick={() => {
                   setName(lastSegment(currentFolderPath));
@@ -221,6 +311,16 @@ export function FolderToolbar({
               >
                 <FolderInput className="size-4 mr-2" /> Move
               </DropdownMenuItem>
+              {info?.canConfigure && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setDedication(infoToValue(info));
+                    setDialog("configure");
+                  }}
+                >
+                  <FolderLock className="size-4 mr-2" /> Dedicated settings
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-destructive focus:text-destructive"
@@ -261,6 +361,24 @@ export function FolderToolbar({
               }}
             />
           </div>
+          {dialog === "create" && (
+            <Collapsible defaultOpen={false}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="group -ml-2 gap-1.5 text-muted-foreground"
+                >
+                  <FolderLock className="size-4" /> Dedicated folder (optional)
+                  <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-2">
+                <FolderDedicationFields value={dedication} onChange={setDedication} disabled={isPending} />
+              </CollapsibleContent>
+            </Collapsible>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)} disabled={isPending}>
               Cancel
@@ -270,6 +388,27 @@ export function FolderToolbar({
               disabled={isPending || !name.trim()}
             >
               {isPending ? <Loader2 className="size-4 animate-spin" /> : dialog === "create" ? "Create" : "Rename"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === "configure"} onOpenChange={(open) => !open && setDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dedicated folder settings</DialogTitle>
+            <DialogDescription>
+              Assign &quot;{lastSegment(currentFolderPath)}&quot; to a person or group and choose who
+              else can see it. Only the folder owner and superadmins can change this.
+            </DialogDescription>
+          </DialogHeader>
+          <FolderDedicationFields value={dedication} onChange={setDedication} disabled={isPending} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialog(null)} disabled={isPending}>
+              Cancel
+            </Button>
+            <Button onClick={submitConfigure} disabled={isPending}>
+              {isPending ? <Loader2 className="size-4 animate-spin" /> : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>

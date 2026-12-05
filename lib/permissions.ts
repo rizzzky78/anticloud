@@ -2,7 +2,7 @@ import { Prisma, Role, File, User } from "@prisma/client";
 import { AppError } from "@/lib/result";
 import { redis, redisKey, NS } from "@/lib/redis";
 import { db } from "@/lib/db";
-import { folderGrantForPath } from "@/lib/folders";
+import { folderGrantForPath, isIsolatedPath, isolationGateSql } from "@/lib/folders";
 
 export type AccessLevel = Role;
 
@@ -48,7 +48,9 @@ type UserWithRole = Pick<User, "id" | "role">;
  *   6. PUBLIC visibility: global ADMIN → ADMIN (moderation), user → VIEWER,
  *      anonymous → GUEST.
  * A file's access password (lib/file-password.ts) is a separate gate on
- * content, checked after this resolver.
+ * content, checked after this resolver. Folder isolation (lib/folders.ts) is
+ * applied by the callers before this resolver: an isolated subtree yields no
+ * access at all for non-members.
  * The highest level from steps 4 and 6 wins.
  */
 export function resolveAccess(
@@ -132,6 +134,8 @@ export async function getCachedAccess(
   let explicitGrantLevel: Role | null = null;
   let isMentioned = false;
   let ttl = PERM_TTL_SECONDS;
+  // Isolated folders override every other rule, the file owner's included.
+  let isolatedOut = false;
 
   if (user && user.role !== "SUPERADMIN" && file.ownerId !== user.id) {
     const now = new Date();
@@ -150,6 +154,7 @@ export async function getCachedAccess(
       }),
       folderGrantForPath(user, file.folderPath),
     ]);
+    isolatedOut = folderGrant.blocked;
 
     // Highest of the direct grant, every group grant the user inherits, and
     // grants from containing folders (ownership or folder shares).
@@ -176,9 +181,14 @@ export async function getCachedAccess(
       });
       isMentioned = !!mention;
     }
+  } else if (user && user.role !== "SUPERADMIN") {
+    // Owner path above skipped the folder lookup; still honor isolation.
+    isolatedOut = (await folderGrantForPath(user, file.folderPath)).blocked;
+  } else if (!user) {
+    isolatedOut = await isIsolatedPath(file.folderPath);
   }
 
-  const level = resolveAccess(user, file, explicitGrantLevel, isMentioned);
+  const level = isolatedOut ? null : resolveAccess(user, file, explicitGrantLevel, isMentioned);
   await redis.set(cacheKey, level ?? "NONE", "EX", ttl);
   return level;
 }
@@ -242,13 +252,14 @@ export function accessibleFilesSql(user: ListUser): Prisma.Sql {
   const live = Prisma.sql`f."deletedAt" IS NULL AND (f."expiresAt" IS NULL OR f."expiresAt" > NOW())`;
 
   if (!user) {
-    return Prisma.sql`${live} AND f.visibility = 'PUBLIC' AND f."isMentionRestricted" = false`;
+    return Prisma.sql`${live} AND f.visibility = 'PUBLIC' AND f."isMentionRestricted" = false
+      AND ${isolationGateSql(null, Prisma.sql`f."folderPath"`)}`;
   }
   if (user.role === "SUPERADMIN") return live;
 
   const unowned = user.role === "ADMIN" ? Prisma.sql`OR f."ownerId" IS NULL` : Prisma.empty;
 
-  return Prisma.sql`${live} AND (
+  return Prisma.sql`${live} AND ${isolationGateSql(user, Prisma.sql`f."folderPath"`)} AND (
     f."ownerId" = ${user.id}
     ${unowned}
     OR EXISTS (
@@ -267,6 +278,8 @@ export function accessibleFilesSql(user: ListUser): Prisma.Sql {
       WHERE (f."folderPath" = fo.path OR starts_with(f."folderPath", fo.path || '/'))
         AND (
           fo."ownerId" = ${user.id}
+          OR fo."dedicatedUserId" = ${user.id}
+          OR fo."dedicatedGroupId" IN (SELECT gmd."groupId" FROM group_member gmd WHERE gmd."userId" = ${user.id})
           OR EXISTS (
             SELECT 1 FROM folder_permission fop
             WHERE fop."folderId" = fo.id

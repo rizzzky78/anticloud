@@ -131,6 +131,8 @@ export const setVisibility = safeAction(async (payload: unknown) => {
   await bustFileMeta(fileId);
   // Visibility change invalidates ALL cached permission decisions for this file.
   await invalidatePermCache(null, fileId);
+  const { invalidateUserSearchCache } = await import("@/lib/search");
+  await invalidateUserSearchCache();
 
   await recordAudit({
     action: "file.visibility",

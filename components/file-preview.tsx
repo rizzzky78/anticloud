@@ -13,6 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImageViewer, VideoPlayer, AudioPlayer } from "@/components/file-media-viewer";
 import { TextFilePreview } from "@/components/text-file-preview";
+import { MarkdownPreview } from "@/components/markdown-preview";
 import { DocxPreview, SheetPreview, SlidesPreview } from "@/components/office-preview";
 import { PREVIEW_MAX_BYTES, previewKindFor } from "@/lib/preview-kind";
 import { formatBytes } from "@/lib/format";
@@ -90,6 +91,7 @@ export function FilePreview({ fileId, name, mimeType, size, fill }: FilePreviewP
         />
       )}
       {kind === "text" && <TextFilePreview fileId={fileId} fill={fill} />}
+      {kind === "markdown" && <MarkdownPreview src={src} fill={fill} />}
       {kind === "docx" && <DocxPreview src={src} fill={fill} />}
       {kind === "sheet" && <SheetPreview src={src} fill={fill} />}
       {kind === "slides" && <SlidesPreview src={src} fill={fill} />}

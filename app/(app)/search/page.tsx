@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
-import { searchFiles, SearchFilters as ISearchFilters } from "@/lib/search";
+import { parseSearchFilters, searchFiles } from "@/lib/search";
 import { listUserFolderPaths } from "@/lib/file-list";
 import { db } from "@/lib/db";
 import { FileList } from "@/components/file-list";
@@ -24,7 +24,6 @@ import {
   SlidersHorizontal,
   X,
   FileSearch,
-  ArrowRight,
 } from "lucide-react";
 import Link from "next/link";
 import { format } from "date-fns";
@@ -37,7 +36,6 @@ interface PageProps {
     mimeType?: string;
     start?: string;
     end?: string;
-    cursor?: string;
   }>;
 }
 
@@ -54,26 +52,16 @@ export default async function SearchPage({ searchParams }: PageProps) {
     mimeType = "",
     start = "",
     end = "",
-    cursor,
   } = await searchParams;
 
   const user = { id: session.user.id, role: session.user.role as string };
 
   // 1. Build search filters
-  const filters: ISearchFilters = {};
-  if (tags) filters.tags = tags.split(",").map((t) => t.trim().toLowerCase());
-  if (uploaderId) filters.uploaderId = uploaderId;
-  if (mimeType && mimeType !== "all") filters.mimeType = mimeType;
-  if (start || end) {
-    filters.dateRange = {
-      start: start || undefined,
-      end: end || undefined,
-    };
-  }
+  const filters = parseSearchFilters({ tags, uploaderId, mimeType, start, end });
 
   // 2. Fetch search results, folder paths and uploader name (if uploaderId set)
   const [{ results, nextCursor }, folderPaths, uploaderUser] = await Promise.all([
-    searchFiles(user, q, filters, { cursor }),
+    searchFiles(user, q, filters),
     listUserFolderPaths(user),
     uploaderId
       ? db.user.findUnique({
@@ -119,6 +107,15 @@ export default async function SearchPage({ searchParams }: PageProps) {
     !!start ||
     !!end;
   const showResults = !!q || hasActiveFilters;
+
+  // Further result pages stream in from GET /api/files?view=search as the
+  // user scrolls; the same params rebuild the same keyset query there.
+  const pageUrl = `/api/files?${new URLSearchParams({
+    view: "search",
+    ...Object.fromEntries(
+      Object.entries({ q, tags, uploaderId, mimeType, start, end }).filter(([, v]) => v),
+    ),
+  }).toString()}`;
 
   return (
     <div className="flex w-full min-w-0 flex-1 flex-col gap-5 sm:gap-6">
@@ -285,30 +282,15 @@ export default async function SearchPage({ searchParams }: PageProps) {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4">
-              <FileList
-                files={results}
-                userId={session.user.id}
-                userRole={session.user.role as string}
-                folderPaths={folderPaths}
-              />
-              {nextCursor && (
-                <div className="flex justify-center pt-2">
-                  <Button asChild variant="outline" size="sm">
-                    <Link
-                      href={`/search?${new URLSearchParams({
-                        ...Object.fromEntries(
-                          Object.entries({ q, tags, uploaderId, mimeType, start, end }).filter(([, v]) => v),
-                        ),
-                        cursor: nextCursor,
-                      }).toString()}`}
-                    >
-                      More results <ArrowRight />
-                    </Link>
-                  </Button>
-                </div>
-              )}
-            </div>
+            <FileList
+              key={pageUrl}
+              files={results}
+              nextCursor={nextCursor}
+              pageUrl={pageUrl}
+              userId={session.user.id}
+              userRole={session.user.role as string}
+              folderPaths={folderPaths}
+            />
           )}
         </div>
 

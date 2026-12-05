@@ -58,6 +58,8 @@ export const setTTL = safeAction(async (payload: unknown) => {
   });
 
   await bustFileMeta(fileId);
+  // Listings, folder paths and search results key on this epoch.
+  await invalidateUserSearchCache();
   await recordAudit({
     action: "file.set_ttl",
     targetType: "file",
@@ -89,6 +91,8 @@ export const softDeleteFile = safeAction(async (payload: unknown) => {
   });
 
   await bustFileMeta(fileId);
+  // Listings, folder paths and search results key on this epoch.
+  await invalidateUserSearchCache();
   await queueDriveSyncFiles(fileId);
   // Evict all permission decisions — the file is now inaccessible.
   await invalidatePermCache(null, fileId);
@@ -149,6 +153,7 @@ export const bulkSoftDeleteFiles = safeAction(async (payload: unknown) => {
     }
   }
 
+  if (deleted.length > 0) await invalidateUserSearchCache();
   return { deleted, failed };
 });
 
@@ -187,6 +192,8 @@ export const recoverFile = safeAction(async (payload: unknown) => {
   });
 
   await bustFileMeta(fileId);
+  // Listings, folder paths and search results key on this epoch.
+  await invalidateUserSearchCache();
   await queueDriveSyncFiles(fileId);
   await recordAudit({
     action: "file.recover",
@@ -232,6 +239,8 @@ export const restoreFile = safeAction(async (payload: unknown) => {
   });
 
   await bustFileMeta(fileId);
+  // Listings, folder paths and search results key on this epoch.
+  await invalidateUserSearchCache();
   // Re-evaluate access now that the file is live again.
   await invalidatePermCache(null, fileId);
   await queueDriveSyncFiles(fileId);
@@ -329,6 +338,8 @@ export const setReadOnly = safeAction(async (payload: unknown) => {
   });
 
   await bustFileMeta(fileId);
+  // Listings, folder paths and search results key on this epoch.
+  await invalidateUserSearchCache();
   await recordAudit({
     action: "file.set_readonly",
     targetType: "file",
@@ -366,6 +377,8 @@ export const setMentionRestricted = safeAction(async (payload: unknown) => {
   });
 
   await bustFileMeta(fileId);
+  // Listings, folder paths and search results key on this epoch.
+  await invalidateUserSearchCache();
   // Mention-restriction change affects all permission decisions for this file.
   await invalidatePermCache(null, fileId);
   await recordAudit({
@@ -442,6 +455,8 @@ export const setFilePassword = safeAction(async (payload: unknown) => {
   }
 
   await bustFileMeta(fileId);
+  // Listings, folder paths and search results key on this epoch.
+  await invalidateUserSearchCache();
   await recordAudit({
     actorId: session.user.id,
     action: password ? "file.password_set" : "file.password_clear",

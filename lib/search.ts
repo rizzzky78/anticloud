@@ -23,6 +23,25 @@ export type SearchResult = Omit<FileMetaRecord, 'objectKey' | 'permanentUrlToken
   tags: string[];
 };
 
+/** Search filters from the `/search` URL params (shared by the page and the paging API). */
+export function parseSearchFilters(params: {
+  tags?: string | null;
+  uploaderId?: string | null;
+  mimeType?: string | null;
+  start?: string | null;
+  end?: string | null;
+}): SearchFilters {
+  const filters: SearchFilters = {};
+  const tags = (params.tags ?? '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (tags.length) filters.tags = tags.slice(0, 20);
+  if (params.uploaderId) filters.uploaderId = params.uploaderId;
+  if (params.mimeType && params.mimeType !== 'all') filters.mimeType = params.mimeType;
+  const start = params.start && !Number.isNaN(Date.parse(params.start)) ? params.start : undefined;
+  const end = params.end && !Number.isNaN(Date.parse(params.end)) ? params.end : undefined;
+  if (start || end) filters.dateRange = { start, end };
+  return filters;
+}
+
 const SEARCH_EPOCH_KEY = 'search:epoch';
 const SEARCH_TTL_SECONDS = 300;
 const SEARCH_LIMIT = 50;

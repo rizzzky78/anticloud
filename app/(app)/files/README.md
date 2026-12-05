@@ -25,6 +25,8 @@ A breadcrumb trail at the top showing the current folder path, and below it a fi
 
 - Upload new files via the sidebar "Upload File" button (opens an upload dialog).
 - Navigate into subfolders and back up via breadcrumbs.
+- Pick the upload destination from a searchable folder list, or name a new subfolder that is created when the upload starts; the choice is permission-checked before you can submit.
+- Make a folder **dedicated** (New folder → "Dedicated folder", or the folder menu → "Dedicated settings"): assign it to one person or group with Viewer, Editor or Manager access, and optionally **isolate** it so only the owner, the dedicated person/group, people the folder itself is shared with and superadmins can see anything inside — even public files. Only the folder owner or a superadmin can change these settings.
 - Switch between list and grid view.
 - Select one or more files with checkboxes to bulk-download them as a ZIP or bulk soft-delete them.
 - Click into a file to open its [file detail page](../files/[id]/README.md).

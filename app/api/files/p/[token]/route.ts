@@ -5,6 +5,7 @@ import { getObjectStream } from "@/lib/storage";
 import { toApiError, statusFor } from "@/lib/result";
 import { safeContentHeaders } from "@/lib/content-headers";
 import { isFileLocked } from "@/lib/file-password";
+import { isIsolatedPath } from "@/lib/folders";
 
 export const runtime = "nodejs";
 
@@ -22,6 +23,7 @@ export const runtime = "nodejs";
  *   • File visibility is PRIVATE (changing visibility invalidates the URL).
  *   • File is mention-restricted (only mentioned users may access it).
  *   • File has an access password this browser has not unlocked.
+ *   • File lies inside an isolated folder.
  */
 export async function GET(
   request: NextRequest,
@@ -49,6 +51,10 @@ export async function GET(
     }
     // Password-protected files serve only to browsers that unlocked them
     // (on /public/<id>); the URL alone is not enough.
+    // Files inside an isolated folder are never served anonymously.
+    if (await isIsolatedPath(file.folderPath)) {
+      return new Response(null, { status: 404 });
+    }
     if (await isFileLocked(file, "GUEST")) {
       return new Response(null, { status: 404 });
     }

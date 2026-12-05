@@ -2,15 +2,25 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Unplug } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Plug, RefreshCw, Unplug } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,15 +43,26 @@ import {
 } from "@/actions/google-drive";
 import { unwrap } from "@/lib/result";
 
-/** Google Drive connection (consent) card. Renders nothing when not configured. */
+/** Same card treatment as the rest of the settings page. */
+const CARD_CLASS = "border border-border/80 shadow-xs";
+
+/**
+ * Google Drive connection (consent) card. Shows an explanatory empty state
+ * when the server has no Google credentials configured.
+ */
 export function GoogleDriveSettings() {
   const [status, setStatus] = useState<DriveStatus | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [removeCopies, setRemoveCopies] = useState(false);
 
   const load = useCallback(() => {
-    getDriveStatus().then(unwrap).then(setStatus).catch(() => setStatus(null));
+    getDriveStatus()
+      .then(unwrap)
+      .then(setStatus)
+      .catch(() => setStatus(null))
+      .finally(() => setLoaded(true));
   }, []);
 
   useEffect(() => {
@@ -54,19 +75,52 @@ export function GoogleDriveSettings() {
       else toast.error("Google Drive was not connected. Please try again.");
       params.delete("drive");
       params.delete("error");
+      // Stay on the Integrations section once the result param is gone.
+      if (!params.has("tab")) params.set("tab", "integrations");
       const qs = params.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
     }
   }, [load]);
 
-  if (!status?.enabled) return null;
+  if (!loaded) {
+    return (
+      <Card size="sm" className={CARD_CLASS} role="status" aria-label="Loading integrations">
+        <CardHeader>
+          <Skeleton className="h-5 w-32 rounded-md" />
+          <Skeleton className="h-4 w-full max-w-md rounded-md" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-9 w-44 rounded-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!status?.enabled) {
+    return (
+      <Card size="sm" className={`${CARD_CLASS} py-0`}>
+        <Empty className="p-8 sm:p-10">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Plug />
+            </EmptyMedia>
+            <EmptyTitle>No integrations available</EmptyTitle>
+            <EmptyDescription>
+              Google Drive sync hasn&apos;t been set up on this server. Ask an
+              administrator to configure it.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </Card>
+    );
+  }
 
   const connect = async () => {
     setBusy(true);
     const { error } = await authClient.linkSocial({
       provider: "google",
-      callbackURL: "/settings?drive=connected",
-      errorCallbackURL: "/settings?drive=error",
+      callbackURL: "/settings?tab=integrations&drive=connected",
+      errorCallbackURL: "/settings?tab=integrations&drive=error",
     });
     // On success the browser is redirected to Google; only errors return here.
     if (error) {
@@ -110,10 +164,17 @@ export function GoogleDriveSettings() {
   const healthy = status.connected && !status.scopeMissing;
 
   return (
-    <Card className="border shadow-xs">
-      <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
-        <CardTitle className="text-sm font-semibold flex items-center gap-2">
-          Google Drive
+    <Card size="sm" className={CARD_CLASS}>
+      <CardHeader>
+        <CardTitle className="text-base">
+          <h3>Google Drive</h3>
+        </CardTitle>
+        <CardDescription>
+          Mirror your files to your own Google Drive and share them from there. Anticloud can
+          only see files it puts in your Drive (an &quot;Anticloud&quot; folder), never the rest of it.
+          Renames, moves, new versions and deletions are kept in sync.
+        </CardDescription>
+        <CardAction>
           {healthy ? (
             <Badge variant="secondary" className="gap-1 text-xs">
               <CheckCircle2 className="size-3" /> Connected
@@ -123,47 +184,58 @@ export function GoogleDriveSettings() {
           ) : (
             <Badge variant="outline" className="text-xs">Not connected</Badge>
           )}
-        </CardTitle>
-        <CardDescription className="text-xs">
-          Mirror your files to your own Google Drive and share them from there. Anticloud can
-          only see files it puts in your Drive (an &quot;Anticloud&quot; folder), never the rest of it.
-          Renames, moves, new versions and deletions are kept in sync.
-        </CardDescription>
+        </CardAction>
       </CardHeader>
-      <CardContent className="space-y-3 px-4 pt-0 pb-5 sm:px-6">
-        {status.scopeMissing && (
-          <p className="flex items-start gap-1.5 text-xs text-destructive">
-            <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
-            Drive access was not granted on Google&apos;s consent screen. Reconnect and allow
-            &quot;See, edit, create and delete only the specific Google Drive files you use with this app&quot;.
-          </p>
-        )}
-        {status.connected && (
-          <p className="text-xs text-muted-foreground">
-            {status.linkedFiles} file{status.linkedFiles === 1 ? "" : "s"} linked
-            {status.failedFiles > 0 && (
-              <span className="text-destructive"> · {status.failedFiles} failed to sync</span>
-            )}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {!healthy && (
-            <Button size="sm" onClick={connect} disabled={busy}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : status.connected ? "Reconnect" : "Connect Google Drive"}
-            </Button>
-          )}
-          {healthy && status.failedFiles > 0 && (
-            <Button size="sm" variant="outline" onClick={retry} disabled={busy}>
-              <RefreshCw className="size-3.5" /> Retry failed
-            </Button>
+      {(status.scopeMissing || status.connected) && (
+        <CardContent className="flex flex-col gap-3">
+          {status.scopeMissing && (
+            <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+              <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
+              Drive access was not granted on Google&apos;s consent screen. Reconnect and allow
+              &quot;See, edit, create and delete only the specific Google Drive files you use with this app&quot;.
+            </p>
           )}
           {status.connected && (
-            <Button size="sm" variant="outline" onClick={() => setDisconnectOpen(true)} disabled={busy}>
-              <Unplug className="size-3.5" /> Disconnect
-            </Button>
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/80 bg-border/80 @xl/main:max-w-sm">
+              <div className="flex flex-col gap-0.5 bg-card px-3.5 py-2.5">
+                <dt className="text-xs text-muted-foreground">Linked files</dt>
+                <dd className="text-base font-semibold tabular-nums">{status.linkedFiles}</dd>
+              </div>
+              <div className="flex flex-col gap-0.5 bg-card px-3.5 py-2.5">
+                <dt className="text-xs text-muted-foreground">Failed to sync</dt>
+                <dd
+                  className={`text-base font-semibold tabular-nums ${status.failedFiles > 0 ? "text-destructive" : ""}`}
+                >
+                  {status.failedFiles}
+                </dd>
+              </div>
+            </dl>
           )}
-        </div>
-      </CardContent>
+        </CardContent>
+      )}
+      <CardFooter className="flex-wrap justify-end gap-2 border-t border-border/80">
+        {status.connected && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-sm:h-10"
+            onClick={() => setDisconnectOpen(true)}
+            disabled={busy}
+          >
+            <Unplug className="size-3.5" /> Disconnect
+          </Button>
+        )}
+        {healthy && status.failedFiles > 0 && (
+          <Button size="sm" variant="outline" className="max-sm:h-10" onClick={retry} disabled={busy}>
+            <RefreshCw className="size-3.5" /> Retry failed
+          </Button>
+        )}
+        {!healthy && (
+          <Button size="sm" className="max-sm:h-10" onClick={connect} disabled={busy}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : status.connected ? "Reconnect" : "Connect Google Drive"}
+          </Button>
+        )}
+      </CardFooter>
 
       <AlertDialog open={disconnectOpen} onOpenChange={(o) => !busy && setDisconnectOpen(o)}>
         <AlertDialogContent>

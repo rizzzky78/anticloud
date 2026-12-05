@@ -8,36 +8,13 @@ import { listOwnDuplicateGroups } from "@/lib/duplicates";
 import { formatBytes } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { CategoryChart, TopUsersChart, UploadActivityChart, UsageDonut } from "@/components/storage-charts";
 import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
-function pct(part: bigint, whole: bigint): number {
-  if (whole <= BigInt(0)) return 0;
-  return Math.min(100, Number((part * BigInt(10000)) / whole) / 100);
-}
-
-function CategoryList({ rows }: { rows: CategoryUsage[] }) {
-  const total = rows.reduce((acc, r) => acc + r.bytes, BigInt(0));
-  if (rows.length === 0) {
-    return <p className="text-sm text-muted-foreground">No files yet.</p>;
-  }
-  return (
-    <ul className="space-y-3">
-      {rows.map((r) => (
-        <li key={r.category} className="space-y-1">
-          <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="min-w-0 truncate font-medium">{r.category}</span>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
-              {formatBytes(r.bytes.toString())} · {r.files} file{r.files === 1 ? "" : "s"}
-            </span>
-          </div>
-          <Progress value={pct(r.bytes, total)} className="h-1.5" />
-        </li>
-      ))}
-    </ul>
-  );
+function categoryRows(rows: CategoryUsage[]) {
+  return rows.map((r) => ({ label: r.category, bytes: r.bytes.toString(), files: r.files }));
 }
 
 export default async function StoragePage() {
@@ -48,7 +25,7 @@ export default async function StoragePage() {
   const role = session.user.role as string;
   const isAdmin = role === "ADMIN" || role === "SUPERADMIN";
 
-  const [status, categories, largest, duplicateGroups] = await Promise.all([
+  const [status, categories, largest, duplicateGroups, activity] = await Promise.all([
     getQuotaStatus(userId),
     usageByCategory(userId),
     db.file.findMany({
@@ -58,6 +35,21 @@ export default async function StoragePage() {
       select: { id: true, displayName: true, mimeType: true, size: true, folderPath: true },
     }),
     listOwnDuplicateGroups(userId),
+    // Uploads per day over the last 30 days (zero-filled), live files only.
+    db.$queryRaw<{ day: string; files: bigint; bytes: bigint | null }[]>`
+      SELECT
+        to_char(d.day, 'YYYY-MM-DD') AS day,
+        COUNT(f.id) AS files,
+        COALESCE(SUM(f.size), 0) AS bytes
+      FROM generate_series((current_date - 29)::timestamp, current_date::timestamp, interval '1 day') AS d(day)
+      LEFT JOIN "file" f
+        ON f."ownerId" = ${userId}
+        AND f."deletedAt" IS NULL
+        AND f."createdAt" >= d.day
+        AND f."createdAt" < d.day + interval '1 day'
+      GROUP BY d.day
+      ORDER BY d.day
+    `,
   ]);
   const reclaimable = duplicateGroups.reduce((acc, g) => acc + BigInt(g.wasted), BigInt(0));
 
@@ -103,7 +95,7 @@ export default async function StoragePage() {
       />
 
       <div className="grid gap-4 @3xl/main:grid-cols-3">
-        <Card className="min-w-0 @3xl/main:col-span-2">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="text-base">Your usage</CardTitle>
             <CardDescription>
@@ -111,81 +103,79 @@ export default async function StoragePage() {
               {quota !== null ? ` of ${formatBytes(quota.toString())}` : " · no limit"}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {quota !== null && (
-              <Progress value={pct(used, quota)} className={pct(used, quota) > 90 ? "h-2.5 [&>div]:bg-destructive" : "h-2.5"} />
-            )}
-            <div className="grid grid-cols-1 gap-2 text-sm min-[400px]:grid-cols-3 sm:gap-3">
-              <div className="rounded-lg border p-3">
-                <p className="text-xs text-muted-foreground">Files</p>
-                <p className="font-semibold tabular-nums">{formatBytes(status.live.toString())}</p>
-              </div>
-              <div className="rounded-lg border p-3">
-                <p className="text-xs text-muted-foreground">Recycle bin</p>
-                <p className="font-semibold tabular-nums">{formatBytes(status.trash.toString())}</p>
-                {status.trash > BigInt(0) && (
-                  <Link href="/trash" className="-my-1 inline-block py-1 text-xs text-primary hover:underline">
-                    Free up space
-                  </Link>
-                )}
-              </div>
-              <div className="rounded-lg border p-3">
-                <p className="text-xs text-muted-foreground">Versions</p>
-                <p className="font-semibold tabular-nums">{formatBytes(status.versions.toString())}</p>
-              </div>
-            </div>
+          <CardContent>
+            <UsageDonut
+              live={status.live.toString()}
+              trash={status.trash.toString()}
+              versions={status.versions.toString()}
+              quota={quota === null ? null : quota.toString()}
+            />
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0 @3xl/main:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">By type</CardTitle>
             <CardDescription>Your live files</CardDescription>
           </CardHeader>
           <CardContent>
-            <CategoryList rows={categories} />
+            <CategoryChart rows={categoryRows(categories)} ariaLabel="Your storage by file type" />
           </CardContent>
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Largest files</CardTitle>
-          <CardDescription>Your ten biggest files</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {largest.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No files yet.</p>
-          ) : (
-            <ul className="divide-y">
-              {largest.map((f) => {
-                const Icon = getFileIcon(f.mimeType);
-                return (
-                  <li key={f.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
-                    <Link
-                      href={`/files/${f.id}`}
-                      className="group/file flex min-w-0 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <Icon className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
-                        <span className="truncate text-sm font-medium group-hover/file:underline">
-                          {f.displayName}
+      <div className="grid gap-4 @5xl/main:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle className="text-base">Upload activity</CardTitle>
+            <CardDescription>Files you uploaded in the last 30 days</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <UploadActivityChart
+              days={activity.map((d) => ({ day: d.day, files: Number(d.files), bytes: BigInt(d.bytes ?? 0).toString() }))}
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle className="text-base">Largest files</CardTitle>
+            <CardDescription>Your ten biggest files</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {largest.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No files yet.</p>
+            ) : (
+              <ul className="divide-y">
+                {largest.map((f) => {
+                  const Icon = getFileIcon(f.mimeType);
+                  return (
+                    <li key={f.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
+                      <Link
+                        href={`/files/${f.id}`}
+                        className="group/file flex min-w-0 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <Icon className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                          <span className="truncate text-sm font-medium group-hover/file:underline">
+                            {f.displayName}
+                          </span>
+                          <span className="truncate font-mono text-xs text-muted-foreground">
+                            {f.folderPath}
+                          </span>
                         </span>
-                        <span className="truncate font-mono text-xs text-muted-foreground">
-                          {f.folderPath}
-                        </span>
+                      </Link>
+                      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                        {formatBytes(f.size.toString())}
                       </span>
-                    </Link>
-                    <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
-                      {formatBytes(f.size.toString())}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader>
@@ -246,36 +236,22 @@ export default async function StoragePage() {
             </Card>
           </div>
           <div className="grid gap-4 @3xl/main:grid-cols-2">
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle className="text-base">Top users by storage</CardTitle>
                 <CardDescription>Files, recycle bin and versions</CardDescription>
               </CardHeader>
               <CardContent>
-                {admin.top.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No usage yet.</p>
-                ) : (
-                  <ul className="space-y-3">
-                    {admin.top.map((u) => (
-                      <li key={u.id} className="space-y-1">
-                        <div className="flex items-center justify-between gap-3 text-sm">
-                          <span className="min-w-0 truncate font-medium">{u.name}</span>
-                          <span className="shrink-0 text-muted-foreground tabular-nums">{formatBytes(u.bytes.toString())}</span>
-                        </div>
-                        <Progress value={pct(u.bytes, admin.top[0].bytes)} className="h-1.5" />
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <TopUsersChart rows={admin.top.map((u) => ({ label: u.name, bytes: u.bytes.toString() }))} />
               </CardContent>
             </Card>
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle className="text-base">Storage by type</CardTitle>
                 <CardDescription>All live files</CardDescription>
               </CardHeader>
               <CardContent>
-                <CategoryList rows={admin.systemCategories} />
+                <CategoryChart rows={categoryRows(admin.systemCategories)} ariaLabel="System storage by file type" />
               </CardContent>
             </Card>
           </div>

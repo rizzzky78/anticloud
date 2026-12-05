@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Table,
@@ -40,7 +40,9 @@ import { bulkSoftDeleteFiles } from "@/actions/file-config";
 import { unwrap } from "@/lib/result";
 import { canManage } from "@/lib/ui-access";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
+import { LoadMore } from "@/components/load-more";
+import { FileRowsSkeleton } from "@/components/loading-rows";
 
 interface FileListProps {
   buckets?: FileBucket[];
@@ -52,10 +54,48 @@ interface FileListProps {
   files?: any[];
   /** Header label override (e.g. "Starred"); defaults to the folder name. */
   title?: string;
+  /** Cursor for the page after the server-rendered one; null/undefined = last page. */
+  nextCursor?: string | null;
+  /** `GET /api/files?...` URL (without `cursor`) that serves further pages. */
+  pageUrl?: string;
+}
+
+/** A loaded row plus the section it is shown under. */
+type ListedFile = FileListEntry & { groupKey: string; groupLabel: string };
+
+const SEARCH_GROUP = "results";
+const NO_BUCKETS: FileBucket[] = [];
+/** Server limits: bulkSoftDeleteFiles (per call) and /api/files/bulk-download. */
+const BULK_DELETE_CHUNK = 200;
+const BULK_DOWNLOAD_MAX = 1000;
+
+function flattenBuckets(buckets: FileBucket[]): ListedFile[] {
+  return buckets.flatMap((b) =>
+    b.files.map((f) => ({ ...f, groupKey: b.key, groupLabel: b.label })),
+  );
+}
+
+function flattenResults(results: FileListEntry[]): ListedFile[] {
+  return results.map((f) => ({ ...f, groupKey: SEARCH_GROUP, groupLabel: "Search Results" }));
+}
+
+/** Accepts `{ buckets }` (folder/starred/recent views) or `{ results }` (search). */
+function parseFilePage(json: unknown): PageResult<ListedFile> {
+  const data = (json ?? {}) as {
+    buckets?: FileBucket[];
+    results?: FileListEntry[];
+    nextCursor?: string | null;
+  };
+  return {
+    items: data.buckets
+      ? flattenBuckets(data.buckets)
+      : flattenResults(data.results ?? []),
+    nextCursor: data.nextCursor ?? null,
+  };
 }
 
 export function FileList({
-  buckets: propBuckets = [],
+  buckets: propBuckets = NO_BUCKETS,
   subfolders = [],
   folderPaths = [],
   userId = "",
@@ -63,8 +103,16 @@ export function FileList({
   currentFolderPath = "",
   files,
   title,
+  nextCursor = null,
+  pageUrl,
 }: FileListProps) {
   const router = useRouter();
+  const more = useInfiniteList<ListedFile>({
+    url: pageUrl ?? null,
+    initialCursor: nextCursor,
+    resetToken: files ?? propBuckets,
+    parse: parseFilePage,
+  });
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDownloading, setIsDownloading] = useState(false);
@@ -105,6 +153,12 @@ export function FileList({
 
   const handleBulkDownload = async () => {
     if (selectedIds.size === 0) return;
+    if (selectedIds.size > BULK_DOWNLOAD_MAX) {
+      toast.error(
+        `Select at most ${BULK_DOWNLOAD_MAX.toLocaleString()} files to download at once`,
+      );
+      return;
+    }
     setIsDownloading(true);
     const toastId = toast.loading(
       `Preparing bulk download for ${selectedIds.size} files...`,
@@ -168,9 +222,16 @@ export function FileList({
     );
 
     try {
-      const { deleted, failed } = unwrap(await bulkSoftDeleteFiles({
-        fileIds: manageableSelectedIds,
-      }));
+      // The action accepts 200 ids per call; "select all loaded" can exceed that.
+      const deleted: string[] = [];
+      const failed: { fileId: string; reason: string }[] = [];
+      for (let i = 0; i < manageableSelectedIds.length; i += BULK_DELETE_CHUNK) {
+        const res = unwrap(await bulkSoftDeleteFiles({
+          fileIds: manageableSelectedIds.slice(i, i + BULK_DELETE_CHUNK),
+        }));
+        deleted.push(...res.deleted);
+        failed.push(...res.failed);
+      }
 
       if (deleted.length > 0 && failed.length === 0) {
         toast.success(
@@ -195,6 +256,8 @@ export function FileList({
       router.refresh();
     } catch (err: any) {
       toast.error(err?.message || "Failed to delete files", { id: toastId });
+      // Earlier chunks may have succeeded.
+      router.refresh();
     } finally {
       setIsDeleting(false);
     }
@@ -205,28 +268,41 @@ export function FileList({
     return segments[segments.length - 1] || path;
   };
 
-  const buckets = files
-    ? [
-        {
-          key: "results",
-          label: `Search Results (${files.length})`,
-          files: files as any,
-        },
-      ]
-    : propBuckets;
+  // Server-rendered first page + pages loaded since, de-duplicated by id
+  // (keyset pages can overlap when rows change between loads), regrouped in
+  // order so a date section split across pages renders as one section.
+  const { loaded, buckets } = useMemo(() => {
+    const first = files ? flattenResults(files) : flattenBuckets(propBuckets);
+    const seen = new Set<string>();
+    const loaded: ListedFile[] = [];
+    for (const f of [...first, ...more.items]) {
+      if (seen.has(f.id)) continue;
+      seen.add(f.id);
+      loaded.push(f);
+    }
+    const groups = new Map<string, FileBucket>();
+    for (const f of loaded) {
+      let group = groups.get(f.groupKey);
+      if (!group) {
+        group = { key: f.groupKey, label: f.groupLabel, files: [] };
+        groups.set(f.groupKey, group);
+      }
+      group.files.push(f);
+    }
+    return { loaded, buckets: Array.from(groups.values()) };
+  }, [files, propBuckets, more.items]);
 
-  const hasContent =
-    buckets.some((b) => b.files.length > 0) || subfolders.length > 0;
+  const hasContent = loaded.length > 0 || subfolders.length > 0;
+
+  const selectAllLoaded = () => {
+    setSelectedIds(new Set(loaded.map((f) => f.id)));
+  };
 
   // Delete is restricted to files the user owns or can administer. Selection
   // itself stays open so bulk-download still works on any viewable file, but
   // the Delete action only ever targets this manageable subset — mirroring the
   // server-side `assertWriteAccess` check.
-  const fileById = new Map<string, FileListEntry>(
-    buckets.flatMap((b) =>
-      (b.files as FileListEntry[]).map((f) => [f.id, f] as [string, FileListEntry]),
-    ),
-  );
+  const fileById = new Map<string, FileListEntry>(loaded.map((f) => [f.id, f]));
   const manageableSelectedIds = Array.from(selectedIds).filter((id) => {
     const file = fileById.get(id);
     return file ? canManage(file, userId, userRole) : false;
@@ -342,7 +418,9 @@ export function FileList({
         return (
           <div key={bucket.key} className="flex flex-col gap-3">
             <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              {bucket.label}
+              {bucket.key === SEARCH_GROUP
+                ? `${bucket.label} (${bucket.files.length.toLocaleString()}${more.hasMore ? "+" : ""})`
+                : bucket.label}
             </h2>
             {viewMode === "list" ? (
               <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
@@ -361,7 +439,8 @@ export function FileList({
                           onCheckedChange={(checked) =>
                             handleSelectAll(bucket.files, !!checked)
                           }
-                          aria-label="Select all files in this section"
+                          aria-label="Select all loaded files in this section"
+                          title="Select all loaded files in this section"
                         />
                         </div>
                       </TableHead>
@@ -422,6 +501,18 @@ export function FileList({
         );
       })}
 
+      {/* End-of-list note only once something was paged in. */}
+      {pageUrl && (more.hasMore || more.items.length > 0) && (
+        <LoadMore
+          hasMore={more.hasMore}
+          status={more.status}
+          error={more.error}
+          onLoadMore={more.loadMore}
+          loadedCount={loaded.length}
+          skeleton={<FileRowsSkeleton rows={viewMode === "grid" ? 4 : 3} view={viewMode} />}
+        />
+      )}
+
       <UploadDialog
         isOpen={isUploadOpen}
         onOpenChange={setIsUploadOpen}
@@ -446,9 +537,31 @@ export function FileList({
               {selectedIds.size === 1 ? "file" : "files"}
             </span>{" "}
             selected
+            {more.hasMore && (
+              <span className="hidden text-muted-foreground sm:inline">
+                {" "}
+                of {loaded.length.toLocaleString()} loaded
+              </span>
+            )}
           </span>
           <div className="h-4 w-px shrink-0 bg-border" />
           <div className="flex items-center gap-1 sm:gap-2">
+            {selectedIds.size < loaded.length && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={selectAllLoaded}
+                disabled={isDownloading || isDeleting}
+                title={
+                  more.hasMore
+                    ? "Selects the files loaded so far; scroll to load more"
+                    : "Select every file in this list"
+                }
+                className="h-10 cursor-pointer rounded-full px-3 text-xs sm:h-8"
+              >
+                {more.hasMore ? "Select all loaded" : "Select all"}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="sm"

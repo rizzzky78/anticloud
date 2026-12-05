@@ -67,42 +67,50 @@ export function AvatarUploader({ image, name, initials }: AvatarUploaderProps) {
   };
 
   return (
-    <div className="relative shrink-0 group">
-      <Avatar className="size-12 text-base">
+    <div className="flex flex-col gap-4 min-[420px]:flex-row min-[420px]:items-center">
+      <Avatar className="size-16 shrink-0 text-lg ring-1 ring-border">
         <AvatarImage src={preview ?? ""} alt={name} />
-        <AvatarFallback className="bg-primary/10 text-primary font-bold">{initials}</AvatarFallback>
+        <AvatarFallback className="bg-primary/10 font-bold text-primary">{initials}</AvatarFallback>
       </Avatar>
-      <div className="absolute -bottom-1 -right-1 flex gap-0.5">
-        <Button
-          type="button"
-          size="icon"
-          variant="secondary"
-          className="size-6 rounded-full border shadow-xs"
-          onClick={() => inputRef.current?.click()}
-          disabled={busy}
-          title="Change profile picture"
-        >
-          {busy ? <Loader2 className="size-3 animate-spin" /> : <Camera className="size-3" />}
-        </Button>
-        {preview && (
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            size="icon"
-            variant="secondary"
-            className="size-6 rounded-full border shadow-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-            onClick={remove}
+            size="sm"
+            variant="outline"
+            className="gap-1.5 max-sm:h-10"
+            onClick={() => inputRef.current?.click()}
             disabled={busy}
-            title="Remove profile picture"
           >
-            <Trash2 className="size-3" />
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}
+            {preview ? "Change picture" : "Upload picture"}
           </Button>
-        )}
+          {preview && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="gap-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-sm:h-10"
+              onClick={remove}
+              disabled={busy}
+            >
+              <Trash2 className="size-3.5" />
+              Remove
+            </Button>
+          )}
+        </div>
+        <p id="avatar-hint" className="text-xs text-muted-foreground">
+          PNG, JPG, WebP, GIF or AVIF, up to 5 MB.
+        </p>
       </div>
       <input
         ref={inputRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
         className="hidden"
+        aria-label="Profile picture file"
+        aria-describedby="avatar-hint"
+        tabIndex={-1}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";

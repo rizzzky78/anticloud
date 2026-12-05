@@ -22,11 +22,28 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
 import {
   Dialog,
   DialogContent,
@@ -40,6 +57,9 @@ import { formatRelativeDate } from "@/lib/format";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 const MIN_PASSWORD = PASSWORD_MIN_LENGTH;
+
+/** Same card treatment as the rest of the settings page. */
+const CARD_CLASS = "border border-border/80 shadow-xs";
 
 interface SessionRow {
   id: string;
@@ -116,68 +136,81 @@ function PasswordCard() {
   };
 
   return (
-    <Card className="border shadow-xs">
-      <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
-        <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-          <KeyRound className="size-4 text-primary" /> Password
+    <Card size="sm" className={CARD_CLASS}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <KeyRound aria-hidden className="size-4 text-primary" />
+          <h3>Password</h3>
         </CardTitle>
-        <CardDescription className="text-xs">Change the password you sign in with.</CardDescription>
+        <CardDescription>Change the password you sign in with.</CardDescription>
       </CardHeader>
-      <CardContent className="px-4 pb-5 sm:px-6">
-        <form onSubmit={submit} className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="current-password" className="text-xs">Current password</Label>
-            <Input
-              id="current-password"
-              type="password"
-              autoComplete="current-password"
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-              disabled={saving}
-              className="h-9"
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="new-password" className="text-xs">New password</Label>
+      <CardContent>
+        <form id="change-password-form" onSubmit={submit}>
+          <FieldGroup className="gap-5">
+            <Field className="@xl/main:max-w-[calc(50%-0.625rem)]">
+              <FieldLabel htmlFor="current-password">Current password</FieldLabel>
               <Input
-                id="new-password"
+                id="current-password"
                 type="password"
-                autoComplete="new-password"
-                value={next}
-                onChange={(e) => setNext(e.target.value)}
+                autoComplete="current-password"
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
                 disabled={saving}
-                className="h-9"
               />
+            </Field>
+            <div className="grid gap-5 @xl/main:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="new-password">New password</FieldLabel>
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={next}
+                  onChange={(e) => setNext(e.target.value)}
+                  disabled={saving}
+                  aria-describedby="new-password-hint"
+                />
+                <FieldDescription id="new-password-hint" className="text-xs">
+                  At least {MIN_PASSWORD} characters.
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="confirm-password">Confirm new password</FieldLabel>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  disabled={saving}
+                />
+              </Field>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="confirm-password" className="text-xs">Confirm new password</Label>
-              <Input
-                id="confirm-password"
-                type="password"
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
+            <Field orientation="horizontal">
+              <Checkbox
+                id="revoke-others"
+                checked={revokeOthers}
+                onCheckedChange={(v) => setRevokeOthers(!!v)}
                 disabled={saving}
-                className="h-9"
               />
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="revoke-others"
-              checked={revokeOthers}
-              onCheckedChange={(v) => setRevokeOthers(!!v)}
-            />
-            <Label htmlFor="revoke-others" className="text-xs font-normal">
-              Sign out of all other devices
-            </Label>
-          </div>
-          <Button type="submit" size="sm" disabled={saving || !current || !next || !confirm}>
-            {saving ? <Loader2 className="size-4 animate-spin" /> : "Change password"}
-          </Button>
+              <FieldLabel htmlFor="revoke-others" className="font-normal">
+                Sign out of all other devices
+              </FieldLabel>
+            </Field>
+          </FieldGroup>
         </form>
       </CardContent>
+      <CardFooter className="justify-end border-t border-border/80">
+        <Button
+          type="submit"
+          form="change-password-form"
+          size="sm"
+          className="min-w-36 max-sm:h-10 max-sm:flex-1"
+          disabled={saving || !current || !next || !confirm}
+        >
+          {saving ? <Loader2 className="size-4 animate-spin" /> : "Change password"}
+        </Button>
+      </CardFooter>
     </Card>
   );
 }
@@ -318,40 +351,48 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
   );
 
   return (
-    <Card className="border shadow-xs">
-      <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
-        <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-          <ShieldCheck className="size-4 text-primary" /> Two-factor authentication
-          <Badge variant={enabled ? "default" : "outline"} className="ml-1 text-xs">
-            {enabled ? "On" : "Off"}
-          </Badge>
+    <Card size="sm" className={CARD_CLASS}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ShieldCheck aria-hidden className="size-4 text-primary" />
+          <h3>Two-factor authentication</h3>
         </CardTitle>
-        <CardDescription className="text-xs">
+        <CardDescription>
           Require a code from an authenticator app (Google Authenticator, Microsoft
           Authenticator, 1Password…) when you sign in.
         </CardDescription>
+        <CardAction>
+          <Badge variant={enabled ? "default" : "outline"} className="text-xs">
+            {enabled ? "On" : "Off"}
+          </Badge>
+        </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-wrap gap-2 px-4 pb-5 sm:px-6">
+      <CardFooter className="flex-wrap justify-end gap-2 border-t border-border/80">
         {enabled ? (
           <>
-            <Button size="sm" variant="outline" onClick={() => setDialog("regenerate")}>
-              New backup codes
-            </Button>
             <Button
               size="sm"
               variant="ghost"
-              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:h-10"
               onClick={() => setDialog("disable")}
             >
               <ShieldOff className="size-4 mr-1.5" /> Turn off
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-sm:h-10"
+              onClick={() => setDialog("regenerate")}
+            >
+              New backup codes
+            </Button>
           </>
         ) : (
-          <Button size="sm" onClick={() => setDialog("enable")}>
+          <Button size="sm" className="max-sm:h-10 max-sm:flex-1" onClick={() => setDialog("enable")}>
             <ShieldCheck className="size-4 mr-1.5" /> Turn on
           </Button>
         )}
-      </CardContent>
+      </CardFooter>
 
       <Dialog open={dialog !== null} onOpenChange={(open) => !open && close()}>
         <DialogContent className="sm:max-w-md">
@@ -464,63 +505,81 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
   const others = sessions?.filter((s) => s.token !== currentToken) ?? [];
 
   return (
-    <Card className="border shadow-xs @3xl/main:col-span-2">
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0 px-4 pt-5 pb-3 sm:px-6">
-        <div className="space-y-1.5">
-          <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-            <Laptop className="size-4 text-primary" /> Active sessions
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Devices currently signed in to your account.
-          </CardDescription>
-        </div>
+    <Card size="sm" className={CARD_CLASS}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Laptop aria-hidden className="size-4 text-primary" />
+          <h3>Active sessions</h3>
+        </CardTitle>
+        <CardDescription>Devices currently signed in to your account.</CardDescription>
         {others.length > 0 && (
-          <Button size="sm" variant="outline" onClick={revokeOthers} disabled={busy !== null}>
-            {busy === "others" ? <Loader2 className="size-4 animate-spin" /> : "Sign out others"}
-          </Button>
+          <CardAction>
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-sm:h-10"
+              onClick={revokeOthers}
+              disabled={busy !== null}
+            >
+              {busy === "others" ? <Loader2 className="size-4 animate-spin" /> : "Sign out others"}
+            </Button>
+          </CardAction>
         )}
       </CardHeader>
-      <CardContent className="px-4 pb-5 sm:px-6">
+      <CardContent>
         {sessions === null ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> Loading sessions…
           </div>
+        ) : sessions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No active sessions found.</p>
         ) : (
-          <ul className="divide-y rounded-lg border">
+          <ItemGroup className="gap-0 overflow-hidden rounded-lg border border-border/80">
             {sessions.map((s) => {
               const current = s.token === currentToken;
               const Icon = isMobile(s.userAgent) ? Smartphone : Laptop;
               return (
-                <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="size-4 text-muted-foreground shrink-0" />
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-sm font-medium">
-                        <span className="truncate">{describeAgent(s.userAgent)}</span>
-                        {current && <Badge variant="secondary" className="shrink-0 text-xs">This device</Badge>}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {s.ipAddress || "Unknown IP"} · signed in {formatRelativeDate(new Date(s.createdAt).toISOString())}
-                      </p>
-                    </div>
-                  </div>
+                <Item key={s.id} role="listitem" size="sm" className="flex-nowrap rounded-none border-0 border-b border-border/80 last:border-b-0">
+                  <ItemMedia className="size-9 rounded-lg bg-muted text-muted-foreground">
+                    <Icon className="size-4" />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="w-full min-w-0">
+                      <span className="truncate">{describeAgent(s.userAgent)}</span>
+                      {current && (
+                        <Badge variant="secondary" className="shrink-0 text-xs">
+                          This device
+                        </Badge>
+                      )}
+                    </ItemTitle>
+                    <ItemDescription className="truncate text-xs">
+                      {s.ipAddress || "Unknown IP"} · signed in{" "}
+                      {formatRelativeDate(new Date(s.createdAt).toISOString())}
+                    </ItemDescription>
+                  </ItemContent>
                   {!current && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
-                      title="Sign out this device"
-                      aria-label="Sign out this device"
-                      onClick={() => revoke(s.token)}
-                      disabled={busy !== null}
-                    >
-                      {busy === s.token ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />}
-                    </Button>
+                    <ItemActions>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive md:size-8"
+                        title="Sign out this device"
+                        aria-label={`Sign out ${describeAgent(s.userAgent)}`}
+                        onClick={() => revoke(s.token)}
+                        disabled={busy !== null}
+                      >
+                        {busy === s.token ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <LogOut className="size-4" />
+                        )}
+                      </Button>
+                    </ItemActions>
                   )}
-                </li>
+                </Item>
               );
             })}
-          </ul>
+          </ItemGroup>
         )}
       </CardContent>
     </Card>
@@ -535,10 +594,10 @@ interface AccountSecurityProps {
 /** Password, two-factor and session management for the signed-in user. */
 export function AccountSecurity({ twoFactorEnabled, currentSessionToken }: AccountSecurityProps) {
   return (
-    <div className="grid grid-cols-1 @3xl/main:grid-cols-2 gap-4">
+    <>
       <PasswordCard />
       <TwoFactorCard enabled={twoFactorEnabled} />
       <SessionsCard currentToken={currentSessionToken} />
-    </div>
+    </>
   );
 }

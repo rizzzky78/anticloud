@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Search, RotateCcw, Loader2, Trash2, Clock } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -21,10 +21,20 @@ import { unwrap } from "@/lib/result";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { getFileIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate } from "@/lib/format";
-import type { DeletedFileEntry } from "@/lib/file-list";
+import type { DeletedFileEntry, DeletedFilePage } from "@/lib/file-list";
+import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
+import { LoadMore } from "@/components/load-more";
+import { TableCardSkeleton } from "@/components/loading-rows";
 
 interface TrashClientProps {
   initialFiles: DeletedFileEntry[];
+  /** Cursor for the page after `initialFiles`; null on the last page. */
+  initialCursor: string | null;
+}
+
+function parseTrashPage(json: unknown): PageResult<DeletedFileEntry> {
+  const data = (json ?? {}) as Partial<DeletedFilePage>;
+  return { items: data.files ?? [], nextCursor: data.nextCursor ?? null };
 }
 
 const GRACE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -56,9 +66,26 @@ function getRemainingTime(deletedAtStr: string) {
   return { text: "< 1 hour left", variant: "destructive" as const };
 }
 
-export function TrashClient({ initialFiles }: TrashClientProps) {
+export function TrashClient({ initialFiles, initialCursor }: TrashClientProps) {
   const router = useRouter();
-  const [files, setFiles] = useState<DeletedFileEntry[]>(initialFiles);
+  const more = useInfiniteList<DeletedFileEntry>({
+    url: "/api/files?view=trash",
+    initialCursor,
+    resetToken: initialFiles,
+    parse: parseTrashPage,
+  });
+  // Rows restored/purged here vanish at once, before the refresh lands.
+  const [removedIds, setRemovedIds] = useState<Set<string>>(() => new Set());
+  const removeFile = (id: string) =>
+    setRemovedIds((prev) => new Set(prev).add(id));
+  const files = useMemo(() => {
+    const seen = new Set<string>();
+    return [...initialFiles, ...more.items].filter((f) => {
+      if (seen.has(f.id) || removedIds.has(f.id)) return false;
+      seen.add(f.id);
+      return true;
+    });
+  }, [initialFiles, more.items, removedIds]);
   const [searchTerm, setSearchTerm] = useState("");
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -72,7 +99,7 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
     startTransition(async () => {
       try {
         unwrap(await restoreFile({ fileId }));
-        setFiles((prev) => prev.filter((f) => f.id !== fileId));
+        removeFile(fileId);
         toast.success(`Restored "${displayName}"`);
         router.refresh();
       } catch (err: any) {
@@ -88,8 +115,8 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
       <div className="relative flex w-full max-w-sm items-center">
         <Search className="absolute left-3 size-4 text-muted-foreground" />
         <Input
-          placeholder="Search deleted files…"
-          aria-label="Search deleted files"
+          placeholder={more.hasMore ? "Filter loaded files…" : "Search deleted files…"}
+          aria-label={more.hasMore ? "Filter loaded deleted files" : "Search deleted files"}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="pl-9"
@@ -175,9 +202,7 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
                         <PermanentDeleteButton
                           fileId={file.id}
                           displayName={file.displayName}
-                          onDeleted={(id) =>
-                            setFiles((prev) => prev.filter((f) => f.id !== id))
-                          }
+                          onDeleted={removeFile}
                         />
                         <Button
                           variant="outline"
@@ -206,6 +231,22 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
           </Table>
         </CardContent>
       </Card>
+
+      {(more.hasMore || more.items.length > 0) && (
+        <LoadMore
+          hasMore={more.hasMore}
+          status={more.status}
+          error={more.error}
+          onLoadMore={more.loadMore}
+          loadedCount={files.length}
+          skeleton={
+            <TableCardSkeleton
+              rows={3}
+              cols={["hidden w-24 sm:table-cell", "hidden w-36 @3xl/main:table-cell", "hidden w-36 md:table-cell"]}
+            />
+          }
+        />
+      )}
     </div>
   );
 }

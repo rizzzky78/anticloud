@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import Link from "next/link";
 import { FolderIcon, Link2, LogOut, Search, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,20 @@ import { formatBytes, formatDate, formatRelativeDate } from "@/lib/format";
 import { leaveShare } from "@/actions/roles";
 import { unwrap } from "@/lib/result";
 import type { SharedByMeEntry, SharedFolderEntry, SharedWithMeEntry } from "@/lib/shares";
+import { LoadMore } from "@/components/load-more";
+
+/** Rows rendered per step; the rest mount as the user scrolls. */
+const RENDER_STEP = 50;
+
+/**
+ * Incremental rendering for a list already in memory (the share lists are
+ * bounded server-side), so long lists don't mount hundreds of rows at once.
+ */
+function useRenderWindow(total: number) {
+  const [limit, setLimit] = useState(RENDER_STEP);
+  const showMore = useCallback(() => setLimit((l) => l + RENDER_STEP), []);
+  return { limit, hasMore: total > limit, showMore };
+}
 
 const ROLE_LABEL: Record<string, string> = {
   VIEWER: "Viewer",
@@ -94,6 +108,8 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
   const q = query.trim().toLowerCase();
   const filteredIncoming = incoming.filter((f) => f.displayName.toLowerCase().includes(q));
   const filteredOutgoing = byMe.filter((f) => f.displayName.toLowerCase().includes(q));
+  const incomingWindow = useRenderWindow(filteredIncoming.length);
+  const outgoingWindow = useRenderWindow(filteredOutgoing.length);
 
   const handleLeave = (entry: SharedWithMeEntry) => {
     startTransition(async () => {
@@ -176,7 +192,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 {filteredIncoming.length === 0 ? (
                   <EmptyRow colSpan={6} text="Nothing has been shared with you yet." />
                 ) : (
-                  filteredIncoming.map((f) => (
+                  filteredIncoming.slice(0, incomingWindow.limit).map((f) => (
                     <TableRow key={f.fileId}>
                       <TableCell>
                         <FileCell
@@ -240,9 +256,17 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
             </Table>
           </CardContent>
         </Card>
+        {incomingWindow.hasMore && (
+          <LoadMore
+            hasMore
+            status="idle"
+            onLoadMore={incomingWindow.showMore}
+            loadedCount={incomingWindow.limit}
+          />
+        )}
       </TabsContent>
 
-      <TabsContent value="by-me">
+      <TabsContent value="by-me" className="space-y-4">
         <Card className="py-0">
           <CardContent className="p-0">
             <Table className="table-fixed">
@@ -258,7 +282,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 {filteredOutgoing.length === 0 ? (
                   <EmptyRow colSpan={4} text="You are not sharing any files." />
                 ) : (
-                  filteredOutgoing.map((f) => (
+                  filteredOutgoing.slice(0, outgoingWindow.limit).map((f) => (
                     <TableRow key={f.fileId}>
                       <TableCell>
                         <FileCell
@@ -306,6 +330,14 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
             </Table>
           </CardContent>
         </Card>
+        {outgoingWindow.hasMore && (
+          <LoadMore
+            hasMore
+            status="idle"
+            onLoadMore={outgoingWindow.showMore}
+            loadedCount={outgoingWindow.limit}
+          />
+        )}
       </TabsContent>
     </Tabs>
   );

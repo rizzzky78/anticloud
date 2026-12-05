@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ClockIcon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
-import { listRecentFiles, listUserFolderPaths } from "@/lib/file-list";
+import { listRecentFilesPage, listUserFolderPaths } from "@/lib/file-list";
 import { FileList } from "@/components/file-list";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
@@ -13,8 +13,8 @@ export default async function RecentPage() {
   if (!session) redirect("/sign-in");
 
   const user = { id: session.user.id, role: session.user.role as string };
-  const [buckets, folderPaths] = await Promise.all([
-    listRecentFiles(user),
+  const [{ buckets, nextCursor }, folderPaths] = await Promise.all([
+    listRecentFilesPage(user),
     listUserFolderPaths(user),
   ]);
 
@@ -35,6 +35,8 @@ export default async function RecentPage() {
       ) : (
         <FileList
           buckets={buckets}
+          nextCursor={nextCursor}
+          pageUrl="/api/files?view=recent"
           folderPaths={folderPaths}
           userId={user.id}
           userRole={user.role}

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { accessibleFilesSql } from "@/lib/permissions";
+import { isolationGateSql } from "@/lib/folders";
 import { getJSON, setJSON } from "@/lib/cache";
 import { NS, redisKey } from "@/lib/redis";
 import { currentSearchEpoch } from "@/lib/search";
@@ -337,7 +338,12 @@ export interface DeletedFilePage {
 
 const TRASH_PAGE_SIZE = 100;
 
-function decodeTrashCursor(raw: string | null | undefined): { d: Date; id: string } | null {
+/** Opaque (timestamp, id) keyset cursor shared by trash, starred and recent. */
+function encodeTimeCursor(d: Date, id: string): string {
+  return Buffer.from(JSON.stringify({ d: d.toISOString(), id })).toString("base64url");
+}
+
+function decodeTimeCursor(raw: string | null | undefined): { d: Date; id: string } | null {
   if (!raw || raw.length > 512) return null;
   try {
     const c = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as { d?: unknown; id?: unknown };
@@ -362,7 +368,7 @@ export async function listDeletedFilesForUser(
 ): Promise<DeletedFilePage> {
   const pageSize = options.pageSize ?? TRASH_PAGE_SIZE;
   const graceCutoff = new Date(Date.now() - GRACE_WINDOW_MS);
-  const cursor = decodeTrashCursor(options.cursor);
+  const cursor = decodeTimeCursor(options.cursor);
 
   const rows = await db.file.findMany({
     where: {
@@ -406,9 +412,7 @@ export async function listDeletedFilesForUser(
   const page = rows.slice(0, pageSize);
   const last = page[page.length - 1];
   const nextCursor =
-    rows.length > pageSize && last?.deletedAt
-      ? Buffer.from(JSON.stringify({ d: last.deletedAt.toISOString(), id: last.id })).toString("base64url")
-      : null;
+    rows.length > pageSize && last?.deletedAt ? encodeTimeCursor(last.deletedAt, last.id) : null;
 
   return {
     files: page.map((f) => ({
@@ -490,11 +494,14 @@ async function listVisibleFolderRows(user: { id: string; role: string }): Promis
   }
   const rows = await db.$queryRaw<{ path: string }[]>`
     SELECT fo.path FROM folder fo
-    WHERE EXISTS (
+    WHERE ${isolationGateSql(user, Prisma.sql`fo.path`)}
+    AND EXISTS (
       SELECT 1 FROM folder anc
       WHERE (fo.path = anc.path OR starts_with(fo.path, anc.path || '/'))
         AND (
           anc."ownerId" = ${user.id}
+          OR anc."dedicatedUserId" = ${user.id}
+          OR anc."dedicatedGroupId" IN (SELECT gmd."groupId" FROM group_member gmd WHERE gmd."userId" = ${user.id})
           OR EXISTS (
             SELECT 1 FROM folder_permission fop
             WHERE fop."folderId" = anc.id
@@ -510,17 +517,52 @@ async function listVisibleFolderRows(user: { id: string; role: string }): Promis
   return rows.map((r) => r.path);
 }
 
-/** Starred files the user can still read, most recently starred first. */
-export async function listStarredFiles(user: { id: string; role: string }): Promise<FileBucket[]> {
-  const rows = await db.$queryRaw<RawFileRow[]>`
-    SELECT ${selectCols(user.id)}
+/** Default page size for the Starred and Recent views. */
+const SIDE_LIST_PAGE_SIZE = 50;
+
+type TimedRow = RawFileRow & { sort_at: Date };
+
+/** Cursor filter on a (timestamp, id) pair; `ts`/`id` are SQL column expressions. */
+function timeCursorSql(cursor: { d: Date; id: string } | null, ts: Prisma.Sql, id: Prisma.Sql): Prisma.Sql {
+  if (!cursor) return Prisma.empty;
+  return Prisma.sql`AND (${ts}, ${id}) < ((${cursor.d.toISOString()}::timestamptz AT TIME ZONE 'UTC'), ${cursor.id})`;
+}
+
+function sidePage(rows: TimedRow[], pageSize: number, key: string, label: string): FilePage {
+  const page = rows.slice(0, pageSize);
+  const last = page[page.length - 1];
+  return {
+    buckets: page.length === 0 ? [] : [{ key, label, files: page.map(toEntry) }],
+    nextCursor: rows.length > pageSize && last ? encodeTimeCursor(last.sort_at, last.id) : null,
+    prevCursor: null,
+  };
+}
+
+/**
+ * Starred files the user can still read, most recently starred first,
+ * keyset-paginated on (starredAt, fileId).
+ */
+export async function listStarredFilesPage(
+  user: { id: string; role: string },
+  options: { cursor?: string | null; pageSize?: number } = {},
+): Promise<FilePage> {
+  const pageSize = options.pageSize ?? SIDE_LIST_PAGE_SIZE;
+  const cursor = decodeTimeCursor(options.cursor);
+  const rows = await db.$queryRaw<TimedRow[]>`
+    SELECT ${selectCols(user.id)}, s."createdAt" AS sort_at
     FROM "file" f
     JOIN file_star s ON s."fileId" = f.id AND s."userId" = ${user.id}
     WHERE ${accessibleFilesSql(user)}
-    ORDER BY s."createdAt" DESC
-    LIMIT 500
+      ${timeCursorSql(cursor, Prisma.sql`s."createdAt"`, Prisma.sql`s."fileId"`)}
+    ORDER BY s."createdAt" DESC, s."fileId" DESC
+    LIMIT ${pageSize + 1}
   `;
-  return rows.length === 0 ? [] : [{ key: "starred", label: "Starred", files: rows.map(toEntry) }];
+  return sidePage(rows, pageSize, "starred", "Starred");
+}
+
+/** First page of starred files (see `listStarredFilesPage`). */
+export async function listStarredFiles(user: { id: string; role: string }): Promise<FileBucket[]> {
+  return (await listStarredFilesPage(user)).buckets;
 }
 
 /** Audit actions that count as "working on" a file for the Recent view. */
@@ -535,12 +577,23 @@ const RECENT_ACTIONS = [
   "tag.add",
 ];
 
+/** Recent covers at most this many most-recently-touched files. */
+const RECENT_MAX_FILES = 500;
+
 /**
  * Files the user recently uploaded, opened or edited (from the audit trail),
- * newest activity first, limited to files they can still read.
+ * newest activity first, limited to files they can still read and
+ * keyset-paginated on (lastActivity, fileId).
  */
-export async function listRecentFiles(user: { id: string; role: string }): Promise<FileBucket[]> {
-  const rows = await db.$queryRaw<RawFileRow[]>`
+export async function listRecentFilesPage(
+  user: { id: string; role: string },
+  options: { cursor?: string | null; pageSize?: number } = {},
+): Promise<FilePage> {
+  const pageSize = options.pageSize ?? SIDE_LIST_PAGE_SIZE;
+  const cursor = decodeTimeCursor(options.cursor);
+  // ponytail: the CTE re-aggregates the user's 30-day audit rows per page; it is
+  // bounded by (actorId, createdAt) and RECENT_MAX_FILES. Materialize per user if it shows up.
+  const rows = await db.$queryRaw<TimedRow[]>`
     WITH recent AS (
       SELECT a."targetId" AS file_id, MAX(a."createdAt") AS last_at
       FROM audit_log a
@@ -550,14 +603,20 @@ export async function listRecentFiles(user: { id: string; role: string }): Promi
         AND a."createdAt" > NOW() - INTERVAL '30 days'
       GROUP BY a."targetId"
       ORDER BY last_at DESC
-      LIMIT 200
+      LIMIT ${RECENT_MAX_FILES}
     )
-    SELECT ${selectCols(user.id)}
+    SELECT ${selectCols(user.id)}, r.last_at AS sort_at
     FROM recent r
     JOIN "file" f ON f.id = r.file_id
     WHERE ${accessibleFilesSql(user)}
-    ORDER BY r.last_at DESC
-    LIMIT 100
+      ${timeCursorSql(cursor, Prisma.sql`r.last_at`, Prisma.sql`r.file_id`)}
+    ORDER BY r.last_at DESC, r.file_id DESC
+    LIMIT ${pageSize + 1}
   `;
-  return rows.length === 0 ? [] : [{ key: "recent", label: "Recent", files: rows.map(toEntry) }];
+  return sidePage(rows, pageSize, "recent", "Recent");
+}
+
+/** First page of recent files (see `listRecentFilesPage`). */
+export async function listRecentFiles(user: { id: string; role: string }): Promise<FileBucket[]> {
+  return (await listRecentFilesPage(user)).buckets;
 }
