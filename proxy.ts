@@ -117,6 +117,13 @@ export async function proxy(request: NextRequest) {
   // clients (no header) are refused, even with a valid session cookie.
   if (isAppOnlyContent && (request.method === 'GET' || request.method === 'HEAD')) {
     if (request.headers.get('sec-fetch-site') !== 'same-origin') {
+      // A top-level tab on a file's bytes (the browser's own "Open video/image
+      // in new tab", a pasted URL) lands on the gated in-app viewer instead of
+      // an error. The bytes themselves stay app-only.
+      const fileId = /^\/api\/files\/([^/]+)$/.exec(pathname)?.[1];
+      if (fileId && request.headers.get('sec-fetch-dest') === 'document') {
+        return NextResponse.redirect(new URL(`/view/${fileId}`, request.url), 303);
+      }
       return jsonError('FORBIDDEN', 'Files can only be opened from inside Anticloud', 403, {
         'Cache-Control': 'no-store',
       });
