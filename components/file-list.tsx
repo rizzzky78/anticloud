@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Table,
@@ -15,6 +15,7 @@ import {
   Download,
   List,
   LayoutGrid,
+  CalendarDays,
   Trash2,
   Loader2,
 } from "lucide-react";
@@ -43,6 +44,7 @@ import { toast } from "sonner";
 import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
 import { LoadMore } from "@/components/load-more";
 import { FileRowsSkeleton } from "@/components/loading-rows";
+import { useViewPreferences } from "@/lib/view-preferences";
 
 interface FileListProps {
   buckets?: FileBucket[];
@@ -118,7 +120,11 @@ export function FileList({
   const [isDownloading, setIsDownloading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const { viewMode, setViewMode, groupByDate, setGroupByDate } = useViewPreferences();
+  // Saved layout is applied after hydration; the server renders the defaults.
+  useEffect(() => {
+    void useViewPreferences.persist.rehydrate();
+  }, []);
   const { addJob } = useJobs();
 
   const handleSelectChange = (fileId: string, checked: boolean) => {
@@ -271,7 +277,7 @@ export function FileList({
   // Server-rendered first page + pages loaded since, de-duplicated by id
   // (keyset pages can overlap when rows change between loads), regrouped in
   // order so a date section split across pages renders as one section.
-  const { loaded, buckets } = useMemo(() => {
+  const { loaded, buckets: dateBuckets } = useMemo(() => {
     const first = files ? flattenResults(files) : flattenBuckets(propBuckets);
     const seen = new Set<string>();
     const loaded: ListedFile[] = [];
@@ -291,6 +297,14 @@ export function FileList({
     }
     return { loaded, buckets: Array.from(groups.values()) };
   }, [files, propBuckets, more.items]);
+
+  // Merged: one section instead of one per date, for folders whose few files
+  // would otherwise be spread over many near-empty sections.
+  const canMerge = dateBuckets.length > 1;
+  const buckets =
+    canMerge && !groupByDate
+      ? [{ key: "all", label: "All files", files: loaded }]
+      : dateBuckets;
 
   const hasContent = loaded.length > 0 || subfolders.length > 0;
 
@@ -353,9 +367,25 @@ export function FileList({
         </div>
         <div
           role="group"
-          aria-label="View mode"
+          aria-label="Display options"
           className="flex shrink-0 items-center gap-1 rounded-full bg-muted p-1"
         >
+          {canMerge && (
+            <>
+              <Button
+                variant={groupByDate ? "default" : "ghost"}
+                size="icon-sm"
+                onClick={() => setGroupByDate(!groupByDate)}
+                className="size-9 cursor-pointer rounded-full md:size-8"
+                title={groupByDate ? "Merge date sections" : "Group by date"}
+                aria-label="Group by date"
+                aria-pressed={groupByDate}
+              >
+                <CalendarDays className="size-4" />
+              </Button>
+              <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
+            </>
+          )}
           <Button
             variant={viewMode === "list" ? "default" : "ghost"}
             size="icon-sm"
