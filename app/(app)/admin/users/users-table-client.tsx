@@ -167,18 +167,18 @@ export function UsersTableClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 flex items-center w-fit text-[10px] uppercase font-bold tracking-wider border-zinc-400 text-zinc-900 bg-zinc-100 dark:border-zinc-600 dark:text-zinc-200 dark:bg-zinc-900"
+            className="gap-1 flex items-center w-fit text-[10px] uppercase font-bold tracking-wider border-foreground/30 text-foreground bg-muted"
           >
-            <ShieldAlert className="size-3 text-zinc-500" /> Superadmin
+            <ShieldAlert className="size-3 text-muted-foreground" /> Superadmin
           </Badge>
         );
       case "ADMIN":
         return (
           <Badge
             variant="outline"
-            className="gap-1 flex items-center w-fit text-[10px] uppercase font-bold tracking-wider border-zinc-200 text-zinc-700 bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:bg-zinc-900/50"
+            className="gap-1 flex items-center w-fit text-[10px] uppercase font-bold tracking-wider border-border text-foreground bg-muted/50"
           >
-            <ShieldCheck className="size-3 text-zinc-500" /> Admin
+            <ShieldCheck className="size-3 text-muted-foreground" /> Admin
           </Badge>
         );
       case "VIEWER":
@@ -491,7 +491,7 @@ export function UsersTableClient({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
-              <Shield className="size-5 text-zinc-500" />
+              <Shield className="size-5 text-muted-foreground" />
               Confirm Role Change
             </AlertDialogTitle>
             <AlertDialogDescription>

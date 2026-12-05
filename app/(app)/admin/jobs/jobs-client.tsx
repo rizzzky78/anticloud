@@ -127,7 +127,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 py-0.5 text-[11px] font-medium animate-pulse bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+            className="gap-1 py-0.5 text-[11px] font-medium animate-pulse bg-muted text-foreground"
           >
             <Activity className="size-3" /> Running
           </Badge>
@@ -136,7 +136,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 py-0.5 text-[11px] font-medium bg-zinc-50 border-zinc-200 text-zinc-700 dark:bg-zinc-900/50 dark:border-zinc-800 dark:text-zinc-300"
+            className="gap-1 py-0.5 text-[11px] font-medium bg-muted/50 border-border text-foreground"
           >
             <CheckCircle className="size-3" /> Completed
           </Badge>
@@ -145,7 +145,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 py-0.5 text-[11px] font-medium border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-400"
+            className="gap-1 py-0.5 text-[11px] font-medium border-border text-foreground"
           >
             <XCircle className="size-3" /> Failed
           </Badge>
@@ -154,7 +154,7 @@ export function JobsClient({
         return (
           <Badge
             variant="outline"
-            className="gap-1 py-0.5 text-[11px] font-medium border-zinc-400 text-zinc-800 bg-zinc-100 dark:border-zinc-600 dark:text-zinc-200 dark:bg-zinc-900"
+            className="gap-1 py-0.5 text-[11px] font-medium border-foreground/30 text-foreground bg-muted"
           >
             <AlertOctagon className="size-3" /> DLQ (Dead)
           </Badge>
@@ -184,7 +184,7 @@ export function JobsClient({
               </div>
               <div className="text-sm text-muted-foreground font-normal">
                 Cache Hit Rate:{" "}
-                <span className="font-mono font-semibold text-zinc-700 dark:text-zinc-300">
+                <span className="font-mono font-semibold text-foreground">
                   {cacheHitRate.toFixed(1)}%
                 </span>
               </div>
@@ -197,7 +197,7 @@ export function JobsClient({
             <CardTitle className="text-sm font-medium">
               Active Workers
             </CardTitle>
-            <Activity className="size-4 text-zinc-400 dark:text-zinc-500" />
+            <Activity className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold">{runningCount} Running</div>
@@ -215,13 +215,13 @@ export function JobsClient({
             <AlertTriangle
               className={
                 dlqCount > 0
-                  ? "size-4 text-zinc-800 dark:text-zinc-200 animate-pulse"
+                  ? "size-4 text-foreground animate-pulse"
                   : "size-4 text-muted-foreground/60"
               }
             />
           </CardHeader>
           <CardContent>
-            <div className="text-xl font-bold text-zinc-800 dark:text-zinc-200">
+            <div className="text-xl font-bold text-foreground">
               {dlqCount} Failures
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -264,7 +264,7 @@ export function JobsClient({
                 <TabsTrigger value="running" className="flex-none px-3 text-xs">
                   Running
                   {runningCount > 0 && (
-                    <span className="ml-1 size-1.5 rounded-full bg-zinc-800 dark:bg-zinc-200 animate-pulse" />
+                    <span className="ml-1 size-1.5 rounded-full bg-foreground animate-pulse" />
                   )}
                 </TabsTrigger>
                 <TabsTrigger value="completed" className="flex-none px-3 text-xs">
@@ -275,7 +275,7 @@ export function JobsClient({
                   {failedCount > 0 && (
                     <Badge
                       variant="outline"
-                      className="ml-1 h-4 px-1 text-[11px] border-zinc-400 text-zinc-700 font-bold bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
+                      className="ml-1 h-4 px-1 text-[11px] border-foreground/30 text-foreground font-bold bg-muted/50"
                     >
                       {failedCount}
                     </Badge>
@@ -286,7 +286,7 @@ export function JobsClient({
                   {dlqCount > 0 && (
                     <Badge
                       variant="outline"
-                      className="ml-1 h-4 px-1 text-[11px] border-zinc-400 text-zinc-700 font-bold bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
+                      className="ml-1 h-4 px-1 text-[11px] border-foreground/30 text-foreground font-bold bg-muted/50"
                     >
                       {dlqCount}
                     </Badge>
@@ -348,7 +348,7 @@ export function JobsClient({
                           <span
                             className={
                               job.attempts >= job.maxAttempts
-                                ? "text-zinc-800 dark:text-zinc-200 font-bold"
+                                ? "text-foreground font-bold"
                                 : "text-muted-foreground"
                             }
                           >
@@ -356,7 +356,7 @@ export function JobsClient({
                           </span>{" "}
                           / {job.maxAttempts}
                         </TableCell>
-                        <TableCell className="hidden truncate font-mono text-xs text-zinc-600 @5xl/main:table-cell dark:text-zinc-400">
+                        <TableCell className="hidden truncate font-mono text-xs text-muted-foreground @5xl/main:table-cell">
                           {job.error || (
                             <span className="text-muted-foreground/50 italic font-sans">
                               —
@@ -481,7 +481,7 @@ export function JobsClient({
 
               {/* Error Trace if any */}
               {selectedJob.error && (
-                <div className="space-y-1.5 p-3 rounded bg-zinc-50 border border-zinc-200 text-zinc-600 dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400">
+                <div className="space-y-1.5 p-3 rounded bg-muted/50 border border-border text-muted-foreground">
                   <span className="flex items-center gap-1.5 text-xs font-medium">
                     <XCircle className="size-3.5" /> Error Log
                   </span>

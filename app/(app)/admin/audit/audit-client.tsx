@@ -139,9 +139,9 @@ export function AuditClient({
   };
 
   const getActionBadge = (actionName: string) => {
-    let badgeClass = "border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-300";
+    let badgeClass = "border-border bg-muted/50 text-foreground";
     if (actionName.startsWith("file.soft_delete") || actionName.startsWith("file.revoke")) {
-      badgeClass = "border-zinc-300 bg-zinc-100 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
+      badgeClass = "border-border bg-muted text-foreground";
     }
     return (
       <Badge variant="outline" className={`${badgeClass} text-[10px] font-bold py-0.5 uppercase tracking-wide`}>

@@ -17,7 +17,7 @@ export function SiteHeader() {
   ).length;
 
   return (
-    <header className="sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b border-border/60 bg-[#f8f9fa]/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur supports-backdrop-filter:bg-[#f8f9fa]/75 sm:gap-4 sm:px-4 md:border-transparent lg:px-6 dark:bg-zinc-900/90 dark:supports-backdrop-filter:bg-zinc-900/75">
+    <header className="sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b border-border/60 bg-sidebar/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur supports-backdrop-filter:bg-sidebar/75 sm:gap-4 sm:px-4 md:border-transparent lg:px-6">
       <div className="flex h-14 w-full items-center gap-1 sm:h-15 sm:gap-4">
         <SidebarTrigger className="size-11 shrink-0 md:-ml-1 md:size-9" />
 
@@ -61,7 +61,7 @@ export function SiteHeader() {
           >
             <Briefcase className="size-[17px]" />
             {runningCount > 0 && (
-              <span className="absolute top-2.5 right-2.5 size-2 animate-pulse rounded-full border border-background bg-zinc-800 md:top-1.5 md:right-1.5 dark:bg-zinc-200" />
+              <span className="absolute top-2.5 right-2.5 size-2 animate-pulse rounded-full border border-background bg-primary md:top-1.5 md:right-1.5" />
             )}
           </Button>
 

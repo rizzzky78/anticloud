@@ -113,7 +113,7 @@ export function NoteHistoryDialog({
                           <span>•</span>
                           <span>{formatRelativeDate(new Date(version.createdAt).toISOString())}</span>
                           {isCurrent && (
-                            <Badge variant="secondary" className="text-[0.65rem] h-4 px-1.5 rounded-sm leading-none bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 border-none">
+                            <Badge variant="secondary" className="text-[0.65rem] h-4 px-1.5 rounded-sm leading-none bg-muted text-foreground border-none">
                               Current Version
                             </Badge>
                           )}

@@ -136,12 +136,12 @@ export function FileRow({
           download={file.displayName}
           className="flex items-center w-full"
         >
-          <Download className="size-4 mr-2 text-zinc-500" /> Download
+          <Download className="size-4 mr-2 text-muted-foreground" /> Download
         </a>
       </DropdownMenuItem>
       <DropdownMenuItem asChild>
         <Link href={`/files/${file.id}`} className="flex items-center w-full">
-          <Settings className="size-4 mr-2 text-zinc-500" /> Configure
+          <Settings className="size-4 mr-2 text-muted-foreground" /> Configure
         </Link>
       </DropdownMenuItem>
       {userCanManage && (
@@ -152,7 +152,7 @@ export function FileRow({
               onClick={() => setIsRenameOpen(true)}
               disabled={isMutateDisabled}
             >
-              <Edit2 className="size-4 mr-2 text-zinc-500" /> Rename
+              <Edit2 className="size-4 mr-2 text-muted-foreground" /> Rename
             </DropdownMenuItem>,
             isMutateDisabled,
             "This file is read-only",
@@ -162,23 +162,23 @@ export function FileRow({
               onClick={() => setIsMoveOpen(true)}
               disabled={isMutateDisabled}
             >
-              <FolderInput className="size-4 mr-2 text-zinc-500" /> Move
+              <FolderInput className="size-4 mr-2 text-muted-foreground" /> Move
             </DropdownMenuItem>,
             isMutateDisabled,
             "This file is read-only",
           )}
           <DropdownMenuItem onClick={() => setIsVisibilityOpen(true)}>
-            <Eye className="size-4 mr-2 text-zinc-500" /> Visibility
+            <Eye className="size-4 mr-2 text-muted-foreground" /> Visibility
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setIsShareOpen(true)}>
-            <Share2 className="size-4 mr-2 text-zinc-500" /> Share
+            <Share2 className="size-4 mr-2 text-muted-foreground" /> Share
           </DropdownMenuItem>
           {wrapWithTooltip(
             <DropdownMenuItem
               onClick={() => setIsReplaceOpen(true)}
               disabled={isMutateDisabled}
             >
-              <RefreshCw className="size-4 mr-2 text-zinc-500" /> Replace
+              <RefreshCw className="size-4 mr-2 text-muted-foreground" /> Replace
             </DropdownMenuItem>,
             isMutateDisabled,
             "This file is read-only",
@@ -208,8 +208,8 @@ export function FileRow({
       className={cn(
         "group relative flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-colors hover:bg-muted/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/50",
         isSelected
-          ? "border-zinc-800 bg-muted/20 dark:border-zinc-200"
-          : "border-zinc-200/60 dark:border-zinc-800/80",
+          ? "border-primary bg-primary/5"
+          : "border-border/60",
       )}
     >
       {onSelectChange && (
@@ -239,7 +239,7 @@ export function FileRow({
 
       <div className="flex items-center justify-between gap-1 bg-card py-2 pr-1 pl-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <FileIconComponent className="size-4 shrink-0 text-zinc-500" />
+          <FileIconComponent className="size-4 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-col">
             {/* Stretched link: the whole card opens the file, and it stays a
                 real, focusable anchor for keyboard and screen-reader users. */}
@@ -347,7 +347,7 @@ export function FileRow({
           {file.visibility === "PUBLIC" ? (
             <Badge
               variant="secondary"
-              className="border-none bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300"
+              className="border-none bg-muted text-foreground"
             >
               <Globe className="mr-1 size-3" /> Public
             </Badge>
@@ -369,7 +369,7 @@ export function FileRow({
           {file.isReadOnly && (
             <Badge
               variant="outline"
-              className="border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900/50 dark:text-zinc-300"
+              className="border-border bg-muted/50 text-foreground"
             >
               Read-only
             </Badge>
@@ -377,7 +377,7 @@ export function FileRow({
           {file.isMentionRestricted && (
             <Badge
               variant="secondary"
-              className="border-none bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300"
+              className="border-none bg-muted text-foreground"
             >
               Gated
             </Badge>

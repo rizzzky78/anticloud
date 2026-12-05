@@ -477,7 +477,7 @@ export function FileConfigPanel({
           </div>
 
           {file.isReadOnly && !isSuperadmin && (
-            <div className="flex items-start gap-2 rounded-lg bg-zinc-50 border border-zinc-200 p-3 text-xs text-zinc-600 dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400">
+            <div className="flex items-start gap-2 rounded-lg bg-muted/50 border border-border p-3 text-xs text-muted-foreground">
               <AlertCircle className="size-4 shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold">File is Read-only:</span> You

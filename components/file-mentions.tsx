@@ -238,7 +238,7 @@ export function FileMentions({
         )}
 
         {isMentionRestricted && (
-          <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-normal bg-zinc-50 dark:bg-zinc-900/40 p-2 rounded border border-zinc-200 dark:border-zinc-800/80 mt-1">
+          <p className="text-xs text-muted-foreground leading-normal bg-muted/50 p-2 rounded border border-border mt-1">
             ℹ️ Access to this file is gated: only users mentioned here or who
             have explicit permission grants can view it.
           </p>

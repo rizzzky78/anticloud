@@ -41,25 +41,25 @@ export function JobsDrawer() {
         );
       case "RUNNING":
         return (
-          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 animate-pulse bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 animate-pulse bg-muted text-foreground">
             <Activity className="size-3" /> Running
           </Badge>
         );
       case "COMPLETED":
         return (
-          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 bg-zinc-50 border-zinc-200 text-zinc-700 dark:bg-zinc-900/50 dark:border-zinc-800 dark:text-zinc-300">
+          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 bg-muted/50 border-border text-foreground">
             <CheckCircle className="size-3" /> Completed
           </Badge>
         );
       case "FAILED":
         return (
-          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-400">
+          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 border-border text-foreground">
             <XCircle className="size-3" /> Failed
           </Badge>
         );
       case "DEAD_LETTER":
         return (
-          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 border-zinc-400 text-zinc-800 bg-zinc-100 dark:border-zinc-600 dark:text-zinc-200 dark:bg-zinc-900">
+          <Badge variant="outline" className="gap-1 text-[10px] uppercase font-bold tracking-wider py-0.5 border-foreground/30 text-foreground bg-muted">
             <AlertOctagon className="size-3" /> DLQ
           </Badge>
         );
@@ -172,7 +172,7 @@ export function JobsDrawer() {
 
                   {/* Failed log details */}
                   {(job.status === "FAILED" || job.status === "DEAD_LETTER") && job.error && (
-                    <div className="flex items-start gap-1.5 p-2 rounded bg-zinc-50 border border-zinc-200 text-zinc-600 dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400 text-xs font-mono">
+                    <div className="flex items-start gap-1.5 p-2 rounded bg-muted/50 border border-border text-muted-foreground text-xs font-mono">
                       <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
                       <p className="line-clamp-2 leading-relaxed" title={job.error}>
                         {job.error}

@@ -292,7 +292,7 @@ export function FileSharingPanel({
           <h4 className="text-sm font-semibold flex items-center gap-2">
             {file.visibility === "PUBLIC" ? (
               <>
-                <Globe className="size-4 text-zinc-500" /> Public Access Link
+                <Globe className="size-4 text-muted-foreground" /> Public Access Link
               </>
             ) : (
               <>
@@ -312,7 +312,7 @@ export function FileSharingPanel({
             {file.isMentionRestricted && (
               <Badge
                 variant="secondary"
-                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none text-xs"
+                className="bg-muted text-foreground border-none text-xs"
               >
                 Mention Gate On
               </Badge>
@@ -572,7 +572,7 @@ export function FileSharingPanel({
                           {!userCanManage && (
                             <Badge
                               variant="outline"
-                              className="px-1.5 py-0.5 text-[11px] border-zinc-200 text-zinc-700 bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:bg-zinc-900/50"
+                              className="px-1.5 py-0.5 text-[11px] border-border text-foreground bg-muted/50"
                             >
                               {roleLabel(grant.role)}
                             </Badge>

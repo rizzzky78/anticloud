@@ -260,14 +260,14 @@ export function FileDetailClient({
     <div className="flex w-full min-w-0 flex-1 flex-col gap-5 sm:gap-6">
       {/* Soft deleted warning banner */}
       {isSoftDeleted && (
-        <div role="status" className="flex flex-col items-start justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-zinc-600 sm:flex-row sm:items-center sm:gap-4 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
+        <div role="status" className="flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-muted/50 p-4 text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
           <div className="flex items-start gap-3">
             <AlertTriangle className="size-5 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-sm">
                 This file is in the Recycle Bin
               </p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Deleted on {new Date(file.deletedAt!).toLocaleDateString()}{" "}
                 (Grace period: 30 days before permanent wipe).
               </p>
@@ -277,7 +277,7 @@ export function FileDetailClient({
             <Button
               variant="outline"
               size="sm"
-              className="border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              className="border-border hover:bg-accent hover:text-accent-foreground"
               onClick={handleRecover}
               disabled={isPending}
             >
@@ -330,7 +330,7 @@ export function FileDetailClient({
             {file.visibility === "PUBLIC" ? (
               <Badge
                 variant="secondary"
-                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
+                className="bg-muted text-foreground border-none"
               >
                 <Globe className="size-3 mr-1" /> Public
               </Badge>
@@ -342,7 +342,7 @@ export function FileDetailClient({
             {file.hasPassword && (
               <Badge
                 variant="secondary"
-                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
+                className="bg-muted text-foreground border-none"
               >
                 <KeyRound className="size-3 mr-1" /> Password
               </Badge>
@@ -350,7 +350,7 @@ export function FileDetailClient({
             {file.isReadOnly && (
               <Badge
                 variant="outline"
-                className="border-zinc-300 text-zinc-700 bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:bg-zinc-900/50"
+                className="border-border text-foreground bg-muted/50"
               >
                 Read-only
               </Badge>
@@ -358,7 +358,7 @@ export function FileDetailClient({
             {file.isMentionRestricted && (
               <Badge
                 variant="secondary"
-                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
+                className="bg-muted text-foreground border-none"
               >
                 Gated
               </Badge>
@@ -366,7 +366,7 @@ export function FileDetailClient({
             {expiresText && (
               <Badge
                 variant="secondary"
-                className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300 border-none"
+                className="bg-muted text-foreground border-none"
               >
                 <Calendar className="size-3 mr-1" /> {expiresText}
               </Badge>
@@ -507,7 +507,7 @@ export function FileDetailClient({
                 <CardContent className="flex min-h-48 flex-col justify-center p-3 sm:min-h-[300px] sm:p-4">
                   {isSoftDeleted ? (
                     <div className="flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
-                      <AlertTriangle className="size-10 text-zinc-400 mb-2" />
+                      <AlertTriangle className="size-10 text-muted-foreground mb-2" />
                       <p className="text-sm font-medium">Preview Unavailable</p>
                       <p className="text-xs mt-1">
                         This file is currently in the recycle bin.
@@ -625,7 +625,7 @@ export function FileDetailClient({
                     {parentFile && (
                       <Badge
                         variant="outline"
-                        className="bg-zinc-100 text-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300"
+                        className="bg-muted text-foreground"
                       >
                         Derived Version
                       </Badge>
@@ -697,7 +697,7 @@ export function FileDetailClient({
                                 <p className="text-xs text-muted-foreground">
                                   {formatBytes(compressedSize.toString())} •{" "}
                                   {d.mimeType} •{" "}
-                                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                                  <span className="font-semibold text-foreground">
                                     Saved {ratio}%
                                   </span>
                                 </p>

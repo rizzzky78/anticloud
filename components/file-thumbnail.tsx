@@ -75,13 +75,13 @@ export function FileThumbnail({
 
   if (variant === "grid") {
     return (
-      <div className="flex-1 min-h-[110px] bg-muted/20 flex items-center justify-center border-b border-zinc-100 dark:border-zinc-800/40 relative overflow-hidden">
+      <div className="flex-1 min-h-[110px] bg-muted/20 flex items-center justify-center border-b border-border relative overflow-hidden">
         {showMedia ? (
           <>
             {media}
             {/* Icon stands in until the media paints */}
             {!loaded && (
-              <Icon className="size-12 text-zinc-400 dark:text-zinc-500 shrink-0" />
+              <Icon className="size-12 text-muted-foreground shrink-0" />
             )}
             {isVideo && loaded && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/10">
@@ -92,7 +92,7 @@ export function FileThumbnail({
             )}
           </>
         ) : (
-          <Icon className="size-12 text-zinc-400 dark:text-zinc-500 shrink-0" />
+          <Icon className="size-12 text-muted-foreground shrink-0" />
         )}
       </div>
     );

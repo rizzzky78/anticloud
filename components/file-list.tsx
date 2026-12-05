@@ -426,7 +426,7 @@ export function FileList({
                   href={`/files?folderPath=${encodeURIComponent(path)}`}
                   className="flex min-h-12 min-w-0 items-center gap-3 rounded-xl border bg-card p-2.5 shadow-xs transition-colors outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 active:bg-muted/60 sm:p-3"
                 >
-                  <div className="shrink-0 rounded border border-zinc-200/50 bg-zinc-100 p-2 text-zinc-600 dark:border-zinc-700/50 dark:bg-zinc-800 dark:text-zinc-400">
+                  <div className="shrink-0 rounded border border-border/50 bg-muted p-2 text-muted-foreground">
                     <FolderIcon className="size-4 shrink-0" />
                   </div>
                   <span

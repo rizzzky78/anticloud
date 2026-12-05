@@ -268,7 +268,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
             <Card className="flex flex-1 flex-col items-center justify-center rounded-2xl border-dashed bg-muted/5 px-4 py-12 text-center shadow-none sm:py-16">
               <CardContent className="space-y-4 max-w-md">
                 <div className="flex justify-center">
-                  <div className="p-4 bg-zinc-50 border border-zinc-200 text-zinc-500 rounded-2xl shadow-xs dark:bg-zinc-900/40 dark:border-zinc-800 dark:text-zinc-400">
+                  <div className="p-4 bg-muted/50 border border-border text-muted-foreground rounded-2xl shadow-xs">
                     <FileSearch className="size-10" />
                   </div>
                 </div>

@@ -92,7 +92,7 @@ export function AppSidebar({
   return (
     <>
       <Sidebar collapsible="icon" {...props}>
-        <SidebarHeader className="gap-4 pt-[max(0.5rem,env(safe-area-inset-top))] dark:bg-zinc-900">
+        <SidebarHeader className="gap-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
@@ -117,7 +117,7 @@ export function AppSidebar({
                   if (isMobile) setOpenMobile(false);
                   setIsUploadOpen(true);
                 }}
-                className="h-12 cursor-pointer justify-center gap-2.5 rounded-full border border-zinc-200/80 bg-white px-5 text-sm font-semibold text-zinc-800 shadow-sm hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 group-data-[collapsible=icon]:rounded-lg"
+                className="h-12 cursor-pointer justify-center gap-2.5 rounded-full border border-border bg-card px-5 text-sm font-semibold text-card-foreground shadow-sm hover:bg-muted group-data-[collapsible=icon]:rounded-lg"
               >
                 <UploadIcon className="size-4.5" />
                 <span>Upload File</span>
@@ -126,7 +126,7 @@ export function AppSidebar({
           </SidebarMenu>
         </SidebarHeader>
 
-        <SidebarContent className="dark:bg-zinc-900">
+        <SidebarContent>
           <NavMain items={navMain} />
 
           {isAdmin && (
@@ -169,7 +169,7 @@ export function AppSidebar({
           />
         </SidebarContent>
 
-        <SidebarFooter className="pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:bg-zinc-900">
+        <SidebarFooter className="pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <NavUser
             user={{
               name: currentUser.name,
