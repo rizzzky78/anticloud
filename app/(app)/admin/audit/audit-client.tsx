@@ -159,7 +159,7 @@ export function AuditClient({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 @5xl/main:grid-cols-5">
             {/* Actor search */}
             <div className="space-y-1.5">
               <label htmlFor="audit-actor" className="text-xs font-medium text-muted-foreground">Actor</label>
@@ -267,8 +267,8 @@ export function AuditClient({
                   <TableHead className="hidden w-44 md:table-cell">Timestamp</TableHead>
                   <TableHead>Actor</TableHead>
                   <TableHead className="hidden w-44 sm:table-cell">Action</TableHead>
-                  <TableHead className="hidden w-52 lg:table-cell">Target ID</TableHead>
-                  <TableHead className="hidden w-36 xl:table-cell">IP address</TableHead>
+                  <TableHead className="hidden w-52 @3xl/main:table-cell">Target ID</TableHead>
+                  <TableHead className="hidden w-36 @5xl/main:table-cell">IP address</TableHead>
                   <TableHead className="w-14 text-right">
                     <span className="sr-only">Inspect</span>
                   </TableHead>
@@ -325,7 +325,7 @@ export function AuditClient({
                         </div>
                       </TableCell>
                       <TableCell className="hidden sm:table-cell">{getActionBadge(log.action)}</TableCell>
-                      <TableCell className="hidden truncate font-mono text-xs text-muted-foreground lg:table-cell">
+                      <TableCell className="hidden truncate font-mono text-xs text-muted-foreground @3xl/main:table-cell">
                         {log.targetId ? (
                           <span title={log.targetId}>
                             {log.targetType ? `${log.targetType}:` : ""}
@@ -336,7 +336,7 @@ export function AuditClient({
                           <span className="text-muted-foreground/40 italic font-sans">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="hidden truncate font-mono text-xs text-muted-foreground xl:table-cell">
+                      <TableCell className="hidden truncate font-mono text-xs text-muted-foreground @5xl/main:table-cell">
                         {log.ip || <span className="text-muted-foreground/40 italic font-sans">—</span>}
                       </TableCell>
                       <TableCell className="text-right">

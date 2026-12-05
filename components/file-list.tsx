@@ -372,7 +372,7 @@ export function FileList({
                       <TableHead className="hidden w-48 py-3 md:table-cell">
                         Access
                       </TableHead>
-                      <TableHead className="hidden w-32 py-3 lg:table-cell">
+                      <TableHead className="hidden w-32 py-3 @3xl/main:table-cell">
                         Created
                       </TableHead>
                       <TableHead className="w-12 sm:w-14">

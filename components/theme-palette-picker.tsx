@@ -76,7 +76,7 @@ function PaletteGroup({
       <div
         role="radiogroup"
         aria-labelledby={`palette-${mode}`}
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 @3xl/main:grid-cols-2 @5xl/main:grid-cols-3"
       >
         {THEME_PALETTES[mode].map((p: ThemePalette) => {
           const checked = selected === p.id;

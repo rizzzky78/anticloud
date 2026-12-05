@@ -116,9 +116,9 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
               <TableRow>
                 <TableHead>File name</TableHead>
                 <TableHead className="hidden w-24 sm:table-cell">Size</TableHead>
-                <TableHead className="hidden w-36 xl:table-cell">Deleted</TableHead>
+                <TableHead className="hidden w-36 @5xl/main:table-cell">Deleted</TableHead>
                 <TableHead className="hidden w-36 md:table-cell">Time left</TableHead>
-                <TableHead className="hidden w-48 lg:table-cell">Owner</TableHead>
+                <TableHead className="hidden w-48 @3xl/main:table-cell">Owner</TableHead>
                 <TableHead className="w-28 text-right sm:w-52">
                   <span className="sr-only sm:not-sr-only">Actions</span>
                 </TableHead>
@@ -159,7 +159,7 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
                             <span className="truncate font-mono text-xs font-normal text-muted-foreground">
                               {file.mimeType}
                             </span>
-                            <span className="truncate text-xs font-normal text-muted-foreground lg:hidden">
+                            <span className="truncate text-xs font-normal text-muted-foreground @3xl/main:hidden">
                               {file.owner ? file.owner.name : "Unowned"}
                               <span className="md:hidden">
                                 {" "}· {formatBytes(file.size)} · {remaining.text}
@@ -171,7 +171,7 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
                       <TableCell className="hidden text-sm sm:table-cell">
                         {formatBytes(file.size)}
                       </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
+                      <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
                         {formatDate(file.deletedAt)}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
@@ -183,7 +183,7 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
                           {remaining.text}
                         </Badge>
                       </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
+                      <TableCell className="hidden text-sm text-muted-foreground @3xl/main:table-cell">
                         {file.owner ? (
                           <div className="flex min-w-0 flex-col">
                             <span className="truncate text-xs font-medium text-foreground">

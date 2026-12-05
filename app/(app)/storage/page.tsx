@@ -102,8 +102,8 @@ export default async function StoragePage() {
         description="How much space your files use, and what is taking it up."
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="min-w-0 lg:col-span-2">
+      <div className="grid gap-4 @3xl/main:grid-cols-3">
+        <Card className="min-w-0 @3xl/main:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Your usage</CardTitle>
             <CardDescription>
@@ -245,7 +245,7 @@ export default async function StoragePage() {
               </CardHeader>
             </Card>
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 @3xl/main:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Top users by storage</CardTitle>

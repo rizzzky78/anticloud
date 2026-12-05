@@ -285,10 +285,10 @@ export function UsersTableClient({
             <TableHeader>
               <TableRow>
                 <TableHead>User</TableHead>
-                <TableHead className="hidden w-36 xl:table-cell">Username</TableHead>
+                <TableHead className="hidden w-36 @5xl/main:table-cell">Username</TableHead>
                 <TableHead className="hidden w-32 md:table-cell">Role</TableHead>
                 <TableHead className="hidden w-48 sm:table-cell">Storage</TableHead>
-                <TableHead className="hidden w-32 xl:table-cell">Registered</TableHead>
+                <TableHead className="hidden w-32 @5xl/main:table-cell">Registered</TableHead>
                 <TableHead className="w-40 text-right sm:w-60">
                   <span className="sr-only sm:not-sr-only">Actions</span>
                 </TableHead>
@@ -382,7 +382,7 @@ export function UsersTableClient({
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="hidden truncate font-mono text-sm text-muted-foreground xl:table-cell">
+                      <TableCell className="hidden truncate font-mono text-sm text-muted-foreground @5xl/main:table-cell">
                         {user.username ? `@${user.username}` : "—"}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">{getRoleBadge(user.role)}</TableCell>
@@ -411,7 +411,7 @@ export function UsersTableClient({
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
+                      <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
                         {formatDate(user.createdAt.toString())}
                       </TableCell>
                       <TableCell className="text-right">

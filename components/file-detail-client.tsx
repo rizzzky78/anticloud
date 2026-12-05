@@ -66,12 +66,7 @@ import { FileConfigPanel } from "@/components/file-config-panel";
 import { FileTags } from "@/components/file-tags";
 import { FileMentions } from "@/components/file-mentions";
 import { FileNotePanel } from "@/components/file-note-panel";
-import { TextFilePreview } from "@/components/text-file-preview";
-import {
-  ImageViewer,
-  VideoPlayer,
-  AudioPlayer,
-} from "@/components/file-media-viewer";
+import { FilePreview, FilePreviewActions, canPreview } from "@/components/file-preview";
 import { NoteHistoryDialog } from "@/components/note-history";
 import { FileShareTabs } from "@/components/file-share-dialog";
 import { FileVersionsPanel } from "@/components/file-versions-panel";
@@ -161,20 +156,6 @@ export function FileDetailClient({
     (isManager || permissionLevel === "EDITOR") &&
     (!file.isReadOnly || isAdminOrAbove(user.role));
   const isSoftDeleted = !!file.deletedAt;
-
-  // Check if previewable
-  const isImage = file.mimeType.startsWith("image/");
-  const isVideo = file.mimeType.startsWith("video/");
-  const isAudio = file.mimeType.startsWith("audio/");
-  const isPdf = file.mimeType === "application/pdf";
-  const isText =
-    file.mimeType.startsWith("text/") ||
-    file.mimeType === "application/json" ||
-    file.mimeType === "application/javascript";
-  const isPreviewable = isImage || isVideo || isAudio || isPdf || isText;
-
-  // Stable streaming endpoint for media — honors Range requests for seeking.
-  const fileSrc = `/api/files/${file.id}`;
 
   // Note history view restricted to owner and admin/superadmin
   const canViewNoteHistory =
@@ -325,7 +306,7 @@ export function FileDetailClient({
       </nav>
 
       {/* Detail Header */}
-      <div className="flex flex-col gap-4 border-b pb-5 sm:pb-6 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-4 border-b pb-5 sm:pb-6 @3xl/main:flex-row @3xl/main:items-start @3xl/main:justify-between">
         <div className="min-w-0 space-y-3">
           <div className="flex items-start gap-3">
             <div className="hidden shrink-0 rounded-xl border bg-muted/80 p-2.5 text-muted-foreground sm:block">
@@ -394,7 +375,7 @@ export function FileDetailClient({
         </div>
 
         {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
+        <div className="flex flex-wrap items-center gap-2 @3xl/main:shrink-0 @3xl/main:justify-end">
           {!isSoftDeleted && (
             <StarButton
               fileId={file.id}
@@ -495,9 +476,9 @@ export function FileDetailClient({
       </div>
 
       {/* Main double column grid */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-1 items-start gap-6 @3xl/main:grid-cols-4">
         {/* Left Side: Tabs area (Overview / Notes / Sharing) */}
-        <div className="min-w-0 space-y-6 lg:col-span-3">
+        <div className="min-w-0 space-y-6 @3xl/main:col-span-3">
           <Tabs defaultValue="overview" className="w-full">
             <TabsList className="mb-4 w-full sm:w-auto">
               <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -510,10 +491,18 @@ export function FileDetailClient({
             <TabsContent value="overview" className="space-y-6 outline-hidden">
               {/* Preview Container */}
               <Card className="overflow-hidden">
-                <CardHeader className="py-4 border-b">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 border-b py-3">
                   <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
                     File Preview
                   </CardTitle>
+                  {!isSoftDeleted && canPreview(file.mimeType, file.displayName, file.size) && (
+                    <FilePreviewActions
+                      fileId={file.id}
+                      name={file.displayName}
+                      mimeType={file.mimeType}
+                      size={file.size}
+                    />
+                  )}
                 </CardHeader>
                 <CardContent className="flex min-h-48 flex-col justify-center p-3 sm:min-h-[300px] sm:p-4">
                   {isSoftDeleted ? (
@@ -524,42 +513,19 @@ export function FileDetailClient({
                         This file is currently in the recycle bin.
                       </p>
                     </div>
-                  ) : isPreviewable ? (
-                    <div className="w-full flex justify-center">
-                      {isImage && (
-                        <ImageViewer src={fileSrc} alt={file.displayName} />
-                      )}
-                      {isVideo && (
-                        <VideoPlayer src={fileSrc} alt={file.displayName} />
-                      )}
-                      {isAudio && (
-                        <AudioPlayer src={fileSrc} alt={file.displayName} />
-                      )}
-                      {isPdf && (
-                        <iframe
-                          src={`${fileSrc}#toolbar=0`}
-                          className="h-[70dvh] min-h-80 w-full rounded-lg border shadow-xs sm:h-[600px]"
-                          title="PDF Preview"
-                        />
-                      )}
-                      {isText && <TextFilePreview fileId={file.id} />}
-                    </div>
                   ) : (
-                    <div className="flex flex-col items-center justify-center text-center p-8 text-muted-foreground">
-                      <FileIconComponent className="size-16 text-muted-foreground/30 mb-3" />
-                      <p className="text-sm font-medium">
-                        No Preview Available
-                      </p>
-                      <p className="text-xs mt-1">
-                        Downloading this file is recommended for viewing.
-                      </p>
-                    </div>
+                    <FilePreview
+                      fileId={file.id}
+                      name={file.displayName}
+                      mimeType={file.mimeType}
+                      size={file.size}
+                    />
                   )}
                 </CardContent>
               </Card>
 
               {/* Metadata Info Grid */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 @5xl/main:grid-cols-3">
                 <Card>
                   <CardContent className="flex items-center gap-3 p-3.5 sm:p-4">
                     <User className="size-4 shrink-0 text-muted-foreground" />
@@ -875,7 +841,7 @@ export function FileDetailClient({
         </div>
 
         {/* Right Side: Collaboration Side-Panel (Tags & Mentions) */}
-        <div className="min-w-0 space-y-6 lg:col-span-1 lg:mt-14">
+        <div className="min-w-0 space-y-6 @3xl/main:col-span-1 @3xl/main:mt-14">
           <Card>
             <CardHeader className="py-4 border-b">
               <CardTitle className="text-sm font-semibold flex items-center gap-1.5">

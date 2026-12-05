@@ -32,6 +32,7 @@ export function NavSecondary({
               <SidebarMenuButton
                 asChild
                 className="h-11 md:h-9"
+                tooltip={item.title}
                 isActive={pathname === item.url}
               >
                 <Link href={item.url}>

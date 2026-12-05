@@ -464,7 +464,7 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
   const others = sessions?.filter((s) => s.token !== currentToken) ?? [];
 
   return (
-    <Card className="border shadow-xs lg:col-span-2">
+    <Card className="border shadow-xs @3xl/main:col-span-2">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0 px-4 pt-5 pb-3 sm:px-6">
         <div className="space-y-1.5">
           <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
@@ -535,7 +535,7 @@ interface AccountSecurityProps {
 /** Password, two-factor and session management for the signed-in user. */
 export function AccountSecurity({ twoFactorEnabled, currentSessionToken }: AccountSecurityProps) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 @3xl/main:grid-cols-2 gap-4">
       <PasswordCard />
       <TwoFactorCard enabled={twoFactorEnabled} />
       <SessionsCard currentToken={currentSessionToken} />

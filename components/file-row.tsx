@@ -384,7 +384,7 @@ export function FileRow({
           )}
         </div>
       </TableCell>
-      <TableCell className="hidden py-2 text-muted-foreground lg:table-cell">
+      <TableCell className="hidden py-2 text-muted-foreground @3xl/main:table-cell">
         <RelativeDate iso={file.createdAt} />
       </TableCell>
       <TableCell

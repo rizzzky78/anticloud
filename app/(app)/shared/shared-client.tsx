@@ -132,7 +132,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
 
       <TabsContent value="with-me" className="space-y-4">
         {folders.filter((f) => f.name.toLowerCase().includes(q)).length > 0 && (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 @3xl/main:grid-cols-3">
             {folders
               .filter((f) => f.name.toLowerCase().includes(q))
               .map((f) => (
@@ -165,7 +165,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                   <TableHead>File</TableHead>
                   <TableHead className="hidden w-44 sm:table-cell">Access</TableHead>
                   <TableHead className="hidden w-40 md:table-cell">Shared by</TableHead>
-                  <TableHead className="hidden w-24 lg:table-cell">Size</TableHead>
+                  <TableHead className="hidden w-24 @3xl/main:table-cell">Size</TableHead>
                   <TableHead className="hidden w-28 sm:table-cell">Shared</TableHead>
                   <TableHead className="w-12 text-right sm:w-14">
                     <span className="sr-only">Actions</span>
@@ -212,7 +212,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                       <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
                         {f.sharedBy ?? f.owner ?? "—"}
                       </TableCell>
-                      <TableCell className="hidden lg:table-cell text-sm">
+                      <TableCell className="hidden @3xl/main:table-cell text-sm">
                         {formatBytes(f.size)}
                       </TableCell>
                       <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">
@@ -250,7 +250,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 <TableRow>
                   <TableHead>File</TableHead>
                   <TableHead className="hidden w-64 sm:table-cell">Shared with</TableHead>
-                  <TableHead className="hidden w-24 lg:table-cell">Size</TableHead>
+                  <TableHead className="hidden w-24 @3xl/main:table-cell">Size</TableHead>
                   <TableHead className="hidden w-28 md:table-cell">Updated</TableHead>
                 </TableRow>
               </TableHeader>
@@ -293,7 +293,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="hidden lg:table-cell text-sm">
+                      <TableCell className="hidden @3xl/main:table-cell text-sm">
                         {formatBytes(f.size)}
                       </TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground md:table-cell">

@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
@@ -13,7 +14,12 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -30,8 +36,16 @@ import {
   SunIcon,
   MoonIcon,
   MonitorIcon,
+  PaletteIcon,
 } from "lucide-react"
 import { signOut } from "@/lib/auth-client"
+import {
+  DEFAULT_PALETTE,
+  THEME_PALETTES,
+  applyPalette,
+  readPalette,
+  type ThemeMode,
+} from "@/lib/theme-palettes"
 
 interface NavUserProps {
   user: {
@@ -53,7 +67,15 @@ function getInitials(name: string): string {
 export function NavUser({ user }: NavUserProps) {
   const { isMobile } = useSidebar()
   const router = useRouter()
-  const { setTheme } = useTheme()
+  const { theme, resolvedTheme, setTheme } = useTheme()
+  // Palette for the mode currently on screen; <html> holds the truth
+  // (set pre-hydration), so read it whenever the menu opens or mode changes.
+  const paletteMode: ThemeMode = resolvedTheme === "dark" ? "dark" : "light"
+  const [palette, setPalette] = useState(DEFAULT_PALETTE)
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    if (menuOpen) setPalette(readPalette(paletteMode))
+  }, [menuOpen, paletteMode])
 
   const handleSignOut = async () => {
     await signOut()
@@ -64,7 +86,7 @@ export function NavUser({ user }: NavUserProps) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <DropdownMenu>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
@@ -124,18 +146,52 @@ export function NavUser({ user }: NavUserProps) {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => setTheme("light")}>
-                <SunIcon />
-                Light
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme("dark")}>
-                <MoonIcon />
-                Dark
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme("system")}>
-                <MonitorIcon />
-                System
-              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  {resolvedTheme === "dark" ? <MoonIcon /> : <SunIcon />}
+                  Theme
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="min-w-44">
+                  <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+                    <DropdownMenuRadioItem value="light">
+                      <SunIcon />
+                      Light
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="dark">
+                      <MoonIcon />
+                      Dark
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="system">
+                      <MonitorIcon />
+                      System
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <PaletteIcon />
+                  Color palette
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="min-w-48">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">
+                    {paletteMode === "dark" ? "Dark mode" : "Light mode"} palette
+                  </DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={palette}
+                    onValueChange={(id) => {
+                      applyPalette(paletteMode, id)
+                      setPalette(id)
+                    }}
+                  >
+                    {THEME_PALETTES[paletteMode].map((p) => (
+                      <DropdownMenuRadioItem key={p.id} value={p.id} title={p.description}>
+                        {p.label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>

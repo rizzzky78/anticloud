@@ -166,7 +166,7 @@ export function JobsClient({
   return (
     <div className="space-y-6">
       {/* Metrics Section */}
-      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 @3xl/main:grid-cols-3">
         <Card className="border border-border/80 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">
@@ -300,8 +300,8 @@ export function JobsClient({
                     <TableHead className="hidden w-32 md:table-cell">Job ID</TableHead>
                     <TableHead>Job type</TableHead>
                     <TableHead className="hidden w-36 sm:table-cell">Status</TableHead>
-                    <TableHead className="hidden w-24 lg:table-cell">Attempts</TableHead>
-                    <TableHead className="hidden w-64 xl:table-cell">
+                    <TableHead className="hidden w-24 @3xl/main:table-cell">Attempts</TableHead>
+                    <TableHead className="hidden w-64 @5xl/main:table-cell">
                       Error
                     </TableHead>
                     <TableHead className="hidden w-28 sm:table-cell">Created</TableHead>
@@ -342,7 +342,7 @@ export function JobsClient({
                           </span>
                         </TableCell>
                         <TableCell className="hidden sm:table-cell">{getStatusBadge(job.status)}</TableCell>
-                        <TableCell className="hidden text-sm lg:table-cell">
+                        <TableCell className="hidden text-sm @3xl/main:table-cell">
                           <span
                             className={
                               job.attempts >= job.maxAttempts
@@ -354,7 +354,7 @@ export function JobsClient({
                           </span>{" "}
                           / {job.maxAttempts}
                         </TableCell>
-                        <TableCell className="hidden truncate font-mono text-xs text-zinc-600 xl:table-cell dark:text-zinc-400">
+                        <TableCell className="hidden truncate font-mono text-xs text-zinc-600 @5xl/main:table-cell dark:text-zinc-400">
                           {job.error || (
                             <span className="text-muted-foreground/50 italic font-sans">
                               —

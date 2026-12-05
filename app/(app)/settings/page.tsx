@@ -149,7 +149,7 @@ export default function SettingsPage() {
   const isDirty = name !== user.name || username !== userObj.username;
 
   return (
-    <div className="flex w-full min-w-0 flex-1 flex-col gap-4 sm:gap-6 lg:h-full lg:min-h-0">
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-4 sm:gap-6 @3xl/main:h-full @3xl/main:min-h-0">
       <PageHeader
         icon={<CircleUser />}
         title="Settings"
@@ -157,9 +157,9 @@ export default function SettingsPage() {
       />
 
       {/* Main settings grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch lg:flex-1 lg:min-h-0">
+      <div className="grid grid-cols-1 @3xl/main:grid-cols-3 gap-4 items-stretch @3xl/main:flex-1 @3xl/main:min-h-0">
         {/* Profile form — 2/3 width */}
-        <Card className="flex min-w-0 flex-col border shadow-xs lg:col-span-2">
+        <Card className="flex min-w-0 flex-col border shadow-xs @3xl/main:col-span-2">
           {/* Identity banner */}
           <div className="flex items-center gap-3 px-4 pt-5 pb-4 sm:gap-3.5 sm:px-6">
             <AvatarUploader
@@ -284,7 +284,7 @@ export default function SettingsPage() {
         </Card>
 
         {/* Right column */}
-        <div className="flex flex-col gap-4 lg:min-h-0">
+        <div className="flex flex-col gap-4 @3xl/main:min-h-0">
           {/* Appearance */}
           <Card className="border shadow-xs">
             <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
@@ -302,7 +302,7 @@ export default function SettingsPage() {
           </Card>
 
           {/* Account Security */}
-          <Card className="border shadow-xs flex flex-col lg:flex-1 lg:min-h-0">
+          <Card className="border shadow-xs flex flex-col @3xl/main:flex-1 @3xl/main:min-h-0">
             <CardHeader className="px-4 pt-5 pb-3 sm:px-6">
               <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
                 <KeyRound className="size-3.5 text-muted-foreground" />

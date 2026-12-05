@@ -9,8 +9,7 @@ import { isFileLocked } from "@/lib/file-password";
 import { formatBytes, formatDate } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { LockedFileCard } from "@/components/locked-file-card";
-import { ImageViewer, VideoPlayer, AudioPlayer } from "@/components/file-media-viewer";
-import { TextFilePreview } from "@/components/text-file-preview";
+import { FilePreview } from "@/components/file-preview";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,8 +70,6 @@ export default async function PublicFilePage({ params }: PageProps) {
 
   const src = `/api/files/${file.id}`;
   const mime = file.mimeType;
-  const isText =
-    mime.startsWith("text/") || mime === "application/json" || mime === "application/javascript";
   const Icon = getFileIcon(mime);
 
   return (
@@ -108,17 +105,7 @@ export default async function PublicFilePage({ params }: PageProps) {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex min-w-0 justify-center">
-            {mime.startsWith("image/") && <ImageViewer src={src} alt={file.displayName} />}
-            {mime.startsWith("video/") && <VideoPlayer src={src} alt={file.displayName} />}
-            {mime.startsWith("audio/") && <AudioPlayer src={src} alt={file.displayName} />}
-            {mime === "application/pdf" && (
-              <iframe
-                src={`${src}#toolbar=0`}
-                className="h-[70dvh] min-h-80 w-full rounded-lg border"
-                title={file.displayName}
-              />
-            )}
-            {isText && <TextFilePreview fileId={file.id} />}
+            <FilePreview fileId={file.id} name={file.displayName} mimeType={mime} size={meta.size} />
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button asChild className="h-11 flex-1 sm:h-10">

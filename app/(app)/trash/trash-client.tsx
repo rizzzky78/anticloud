@@ -103,7 +103,7 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
               <TableRow>
                 <TableHead>File name</TableHead>
                 <TableHead className="hidden w-24 sm:table-cell">Size</TableHead>
-                <TableHead className="hidden w-36 lg:table-cell">Deleted</TableHead>
+                <TableHead className="hidden w-36 @3xl/main:table-cell">Deleted</TableHead>
                 <TableHead className="hidden w-36 md:table-cell">Time left</TableHead>
                 <TableHead className="w-28 text-right sm:w-52">
                   <span className="sr-only sm:not-sr-only">Actions</span>
@@ -158,7 +158,7 @@ export function TrashClient({ initialFiles }: TrashClientProps) {
                       <TableCell className="hidden sm:table-cell text-sm">
                         {formatBytes(file.size)}
                       </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
+                      <TableCell className="hidden text-sm text-muted-foreground @3xl/main:table-cell">
                         {formatDate(file.deletedAt)}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">

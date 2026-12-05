@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export function TextFilePreview({ fileId }: { fileId: string }) {
+export function TextFilePreview({ fileId, fill }: { fileId: string; fill?: boolean }) {
   const [content, setContent] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -43,7 +44,12 @@ export function TextFilePreview({ fileId }: { fileId: string }) {
   }
 
   return (
-    <pre className="p-4 border rounded-lg bg-muted/30 font-mono text-xs overflow-auto max-h-[60dvh] sm:max-h-[500px] whitespace-pre-wrap leading-relaxed select-text">
+    <pre
+      className={cn(
+        "w-full p-4 border rounded-lg bg-muted/30 font-mono text-xs overflow-auto whitespace-pre-wrap break-words leading-relaxed select-text",
+        fill ? "h-full" : "max-h-[60dvh] sm:max-h-[500px]",
+      )}
+    >
       {content || <span className="text-muted-foreground italic">File is empty</span>}
     </pre>
   );

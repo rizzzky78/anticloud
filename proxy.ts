@@ -82,6 +82,12 @@ export async function proxy(request: NextRequest) {
   const isPublicPage =
     pathname.startsWith('/s/') || pathname === '/public' || pathname.startsWith('/public/');
   const isApi = pathname.startsWith('/api/');
+  // Authenticated file bytes (detail previews, downloads, versions, job
+  // outputs). Public permanent URLs (/api/files/p/) are excluded on purpose.
+  const isAppOnlyContent =
+    pathname === '/api/files' ||
+    (pathname.startsWith('/api/files/') && !pathname.startsWith('/api/files/p/')) ||
+    pathname.startsWith('/api/jobs/');
   const isTokenRoute =
     pathname.startsWith('/s/') || pathname.startsWith('/api/s/') || pathname.startsWith('/api/files/p/');
 
@@ -102,6 +108,23 @@ export async function proxy(request: NextRequest) {
     if (!origin || !appOrigins.includes(origin)) {
       return jsonError('FORBIDDEN', 'Cross-origin request blocked', 403);
     }
+  }
+
+  // App-only content: browsers label every request with Sec-Fetch-Site. Only
+  // requests made by the app's own pages ("same-origin": previews, players,
+  // download links) are served. A pasted URL ("none"), another site
+  // embedding or linking it ("cross-site"/"same-site") and non-browser
+  // clients (no header) are refused, even with a valid session cookie.
+  if (isAppOnlyContent && (request.method === 'GET' || request.method === 'HEAD')) {
+    if (request.headers.get('sec-fetch-site') !== 'same-origin') {
+      return jsonError('FORBIDDEN', 'Files can only be opened from inside Anticloud', 403, {
+        'Cache-Control': 'no-store',
+      });
+    }
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    // Defense in depth for browsers that ignore the check above.
+    response.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+    return response;
   }
 
   // Bearer-token routes are unauthenticated: throttle per client address.

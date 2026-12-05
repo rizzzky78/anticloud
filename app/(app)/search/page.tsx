@@ -141,7 +141,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
             <Button
               variant="outline"
               size="icon"
-              className="relative size-10 shrink-0 border-b-input lg:hidden"
+              className="relative size-10 shrink-0 border-b-input @3xl/main:hidden"
             >
               <SlidersHorizontal className="size-4" />
               {hasActiveFilters && (
@@ -244,9 +244,9 @@ export default async function SearchPage({ searchParams }: PageProps) {
       )}
 
       {/* Two Column Layout (Results + Desktop Sidebar) */}
-      <div className="grid flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-4 lg:gap-8">
+      <div className="grid flex-1 grid-cols-1 items-start gap-6 @3xl/main:grid-cols-4 @3xl/main:gap-8">
         {/* Results Area */}
-        <div className="flex h-full min-h-64 min-w-0 flex-1 flex-col lg:col-span-3 lg:min-h-[400px]">
+        <div className="flex h-full min-h-64 min-w-0 flex-1 flex-col @3xl/main:col-span-3 @3xl/main:min-h-[400px]">
           {!showResults ? (
             <Card className="flex flex-1 flex-col items-center justify-center rounded-2xl border-dashed bg-muted/5 px-4 py-12 text-center shadow-none sm:py-16">
               <CardContent className="space-y-4 max-w-md">
@@ -313,7 +313,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
         </div>
 
         {/* Desktop Sidebar Filters */}
-        <aside aria-label="Search filters" className="sticky top-20 hidden rounded-xl border bg-card p-5 shadow-xs lg:col-span-1 lg:block">
+        <aside aria-label="Search filters" className="sticky top-20 hidden rounded-xl border bg-card p-5 shadow-xs @3xl/main:col-span-1 @3xl/main:block">
           <SearchFilters />
         </aside>
       </div>

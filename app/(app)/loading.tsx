@@ -26,7 +26,7 @@ export default function AppLoading() {
               <Skeleton className="h-3 w-24 sm:hidden" />
             </div>
             <Skeleton className="hidden h-4 w-16 sm:block" />
-            <Skeleton className="hidden h-4 w-20 lg:block" />
+            <Skeleton className="hidden h-4 w-20 @3xl/main:block" />
           </div>
         ))}
       </div>

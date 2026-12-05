@@ -239,9 +239,9 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   );
 
   return (
-    <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-3">
+    <div className="grid items-start gap-4 sm:gap-6 @3xl/main:grid-cols-3">
       {/* Group list */}
-      <Card className="min-w-0 overflow-hidden py-0 lg:col-span-1">
+      <Card className="min-w-0 overflow-hidden py-0 @3xl/main:col-span-1">
         <CardHeader className="border-b py-4 space-y-3">
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm font-semibold">All groups ({groups.length})</CardTitle>
@@ -270,7 +270,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
               {isAdmin && <span className="text-xs">Create one to share files with a team.</span>}
             </div>
           ) : (
-            <ul className="max-h-[40dvh] divide-y overflow-y-auto lg:max-h-[60dvh]">
+            <ul className="max-h-[40dvh] divide-y overflow-y-auto @3xl/main:max-h-[60dvh]">
               {visibleGroups.map((g) => (
                 <li key={g.id}>
                   <button
@@ -302,7 +302,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
       </Card>
 
       {/* Group detail */}
-      <Card ref={detailRef} className="min-w-0 scroll-mt-20 lg:col-span-2">
+      <Card ref={detailRef} className="min-w-0 scroll-mt-20 @3xl/main:col-span-2">
         {!selectedId ? (
           <CardContent className="flex flex-col items-center gap-2 py-16 text-center text-muted-foreground">
             <UsersRound className="size-10 text-muted-foreground/30" />

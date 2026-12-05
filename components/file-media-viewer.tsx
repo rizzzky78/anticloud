@@ -45,13 +45,15 @@ interface MediaSrcProps {
   /** Stable streaming URL for the file binary (`/api/files/[id]`). */
   src: string;
   alt: string;
+  /** Fill the parent's height (full-screen viewer) instead of a fixed height. */
+  fill?: boolean;
 }
 
 /**
  * Interactive image viewer with scroll/pinch zoom, drag-to-pan, and rotation.
  * Backed by react-zoom-pan-pinch.
  */
-export function ImageViewer({ src, alt }: MediaSrcProps) {
+export function ImageViewer({ src, alt, fill }: MediaSrcProps) {
   const [rotation, setRotation] = useState(0);
   const [errored, setErrored] = useState(false);
 
@@ -77,7 +79,7 @@ export function ImageViewer({ src, alt }: MediaSrcProps) {
       wheel={{ step: 0.15 }}
     >
       {({ zoomIn, zoomOut, resetTransform }) => (
-        <div className="relative w-full overflow-hidden rounded-lg border bg-checkered">
+        <div className={cn("relative w-full overflow-hidden rounded-lg border bg-checkered", fill && "h-full")}>
           {/* Floating zoom/rotate controls */}
           <div className="absolute right-3 top-3 z-10 flex flex-col gap-1.5 rounded-lg border bg-background/80 p-1 shadow-xs backdrop-blur supports-[backdrop-filter]:bg-background/60">
             <Button
@@ -126,7 +128,7 @@ export function ImageViewer({ src, alt }: MediaSrcProps) {
           </div>
 
           <TransformComponent
-            wrapperClass="!w-full !h-[500px]"
+            wrapperClass={cn("!w-full", fill ? "!h-full" : "!h-[60dvh] sm:!h-[500px]")}
             contentClass="!w-full !h-full flex items-center justify-center"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -135,7 +137,7 @@ export function ImageViewer({ src, alt }: MediaSrcProps) {
               alt={alt}
               onError={() => setErrored(true)}
               draggable={false}
-              className="max-h-[60dvh] max-w-full sm:max-h-[500px] object-contain transition-transform duration-200 select-none"
+              className={cn("max-w-full object-contain transition-transform duration-200 select-none", fill ? "max-h-full" : "max-h-[60dvh] sm:max-h-[500px]")}
               style={{ transform: `rotate(${rotation}deg)` }}
             />
           </TransformComponent>
@@ -146,11 +148,11 @@ export function ImageViewer({ src, alt }: MediaSrcProps) {
 }
 
 /** Full-featured video player (seek, volume, playback rate, fullscreen). */
-export function VideoPlayer({ src, alt }: MediaSrcProps) {
+export function VideoPlayer({ src, alt, fill }: MediaSrcProps) {
   return (
     <MediaController
       style={mediaTheme}
-      className="w-full overflow-hidden rounded-lg border bg-black shadow-xs aspect-video"
+      className={cn("w-full overflow-hidden rounded-lg border bg-black shadow-xs", fill ? "h-full" : "aspect-video")}
     >
       <video
         slot="media"
