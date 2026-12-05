@@ -16,6 +16,17 @@
 # jobs wait in Redis, and recoverAbandonedJobs() re-queues an in-flight job when
 # the new worker boots. The old app keeps serving until its own swap.
 #
+# Repeat work is skipped at every layer, so a redeploy costs only what changed:
+#   - same commit: the images tagged with it are reused; nothing is built
+#   - new commit: Docker's layer cache rebuilds only what the change touches
+#     (bun install only when package.json / bun.lock change, and then only new
+#     packages are downloaded; next build is incremental; docs, plans and tests
+#     are outside the build context)
+#   - a service whose image AND resolved config (.env included) are unchanged
+#     keeps its running container: no restart, no health wait
+#   - the base image is never re-pulled, and the build cache is never pruned
+#     (`docker builder prune` would throw that speed away)
+#
 # By default the script deploys the latest branch tip to both services. On a
 # terminal it shows that plan and offers to customise it first (opt-in).
 #
@@ -35,6 +46,7 @@
 #                     Runs in a one-off container of the NEW worker image (it
 #                     carries the full Prisma CLI), before the app swap.
 #   --rebuild         Build even when images for the revision already exist
+#   --recreate        Recreate the containers even when nothing changed
 #   --no-cache        Build without the docker layer cache
 #   --no-pull         Skip git fetch / pull and deploy the tree as-is
 #   --keep <n>        Commit-tagged images kept per service (default: 5)
@@ -64,6 +76,7 @@ TARGET_REF=""
 ONLY="all"
 SCHEMA="none"
 FORCE_BUILD=0
+FORCE_RECREATE=0
 NO_CACHE=0
 DO_PULL=1
 KEEP=5
@@ -79,6 +92,7 @@ while [[ $# -gt 0 ]]; do
     --only) ONLY="${2:?--only needs all, app or worker}"; shift ;;
     --schema) SCHEMA="${2:?--schema needs none, migrate or push}"; shift ;;
     --rebuild) FORCE_BUILD=1 ;;
+    --recreate) FORCE_RECREATE=1 ;;
     --no-cache) NO_CACHE=1 ;;
     --no-pull) DO_PULL=0 ;;
     --keep) KEEP="${2:?--keep needs a number}"; shift ;;
@@ -159,6 +173,17 @@ running_tag() {
 }
 
 has_svc() { [[ " ${SERVICES[*]} " == *" $1 "* ]]; }
+will_recreate() { [[ " ${RECREATE[*]} " == *" $1 "* ]]; }
+
+# A container is current when it runs the :latest image AND was created from
+# the compose config as it resolves now (env_file contents included), which is
+# exactly what `compose up` compares. Anything else needs a new container.
+is_current() {
+  [[ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == true ]] || return 1
+  [[ "$(docker inspect -f '{{.Image}}' "$1")" == "$(docker image inspect -f '{{.Id}}' "$1:latest")" ]] || return 1
+  [[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$1")" \
+    == "$(compose config --hash "$1" | awk '{ print $2 }')" ]]
+}
 
 # Prints what is wrong with the plan, nothing when it is valid.
 config_error() {
@@ -195,6 +220,7 @@ print_plan() {
   info "services" "$ONLY"
   info "schema" "$SCHEMA"
   info "build" "$( (( NO_CACHE )) && echo 'no layer cache' || echo 'layer cache' )$( (( FORCE_BUILD )) && echo ', forced' || true )"
+  info "containers" "$( (( FORCE_RECREATE )) && echo 'always recreate' || echo 'recreate only what changed' )"
   info "prune" "$( (( DO_PRUNE )) && echo "keep $KEEP per service" || echo off )"
   info "gates" "$( (( DO_HEALTH )) && echo "app health ${HEALTH_TIMEOUT}s, worker ${WORKER_SETTLE}s" || echo skipped )"
 }
@@ -247,6 +273,7 @@ if (( ! ASSUME_YES )) && [[ -t 0 && -t 1 ]]; then
     until ask SCHEMA "Schema sync: none | migrate | push" "$SCHEMA"; [[ "$SCHEMA" =~ ^(none|migrate|push)$ ]]; do warn "pick none, migrate or push"; done
     if confirm "Build without the layer cache?" "$(yn "$NO_CACHE")"; then NO_CACHE=1; else NO_CACHE=0; fi
     if confirm "Rebuild even if images for the revision exist?" "$(yn "$FORCE_BUILD")"; then FORCE_BUILD=1; else FORCE_BUILD=0; fi
+    if confirm "Recreate containers even if nothing changed?" "$(yn "$FORCE_RECREATE")"; then FORCE_RECREATE=1; else FORCE_RECREATE=0; fi
     if confirm "Prune old images afterwards?" "$(yn "$DO_PRUNE")"; then
       DO_PRUNE=1
       until ask KEEP "Images to keep per service" "$KEEP"; [[ "$KEEP" =~ ^[0-9]+$ ]]; do warn "enter a number"; done
@@ -301,6 +328,7 @@ elif (( DO_PULL )); then
     args=(--no-pull -y --only "$ONLY" --schema "$SCHEMA" --keep "$KEEP")
     (( NO_CACHE )) && args+=(--no-cache) || true
     (( FORCE_BUILD )) && args+=(--rebuild) || true
+    (( FORCE_RECREATE )) && args+=(--recreate) || true
     (( DO_PRUNE )) || args+=(--no-prune)
     (( DO_HEALTH )) || args+=(--skip-health)
     exec bash "$SELF" "${args[@]}"
@@ -348,8 +376,28 @@ else
   ok "tagged ${BUILD_SERVICES[*]} as :$TAG and :latest"
 fi
 
+# Which containers actually change. A docs-only commit, or an app-only change
+# for the worker, rebuilds to the identical image and is left running.
+RECREATE=()
+for svc in "${SERVICES[@]}"; do
+  if (( FORCE_RECREATE )) || ! is_current "$svc"; then
+    RECREATE+=("$svc")
+  else
+    info "${svc#anticloud-}" "unchanged, left running"
+  fi
+done
+if (( ${#RECREATE[@]} == 0 )) && [[ "$SCHEMA" == none ]]; then
+  end_step
+  trap - ERR
+  printf '\n%salready up to date @ %s%s in %ss\n' "$GRN$B" "$TAG" "$R" "$(( $(date +%s) - DEPLOY_T0 ))"
+  note "image and config unchanged for: ${SERVICES[*]}; nothing was restarted"
+  note "force a restart with --recreate"
+  (( CHECKED_OUT )) && warn "HEAD is detached at $TAG; return with: git checkout $BRANCH" || true
+  exit 0
+fi
+
 # 5. Stop the old worker before anything new touches the queue or schema.
-if has_svc "$WORKER_SVC" && docker inspect "$WORKER_SVC" >/dev/null 2>&1; then
+if will_recreate "$WORKER_SVC" && docker inspect "$WORKER_SVC" >/dev/null 2>&1; then
   step "Stopping the worker"
   compose stop "$WORKER_SVC"
   WORKER_STOPPED=1
@@ -373,7 +421,7 @@ if [[ "$SCHEMA" != none ]]; then
 fi
 
 # 7. App swap + health gate (compose healthcheck: GET / inside the container).
-if has_svc "$APP_SVC"; then
+if will_recreate "$APP_SVC"; then
   step "Recreating the app"
   compose up -d --no-deps --force-recreate "$APP_SVC"
 
@@ -408,7 +456,7 @@ fi
 
 # 8. Worker swap + stability gate. It has no healthcheck or port, so "stable"
 #    means running for WORKER_SETTLE seconds without exiting or restarting.
-if has_svc "$WORKER_SVC"; then
+if will_recreate "$WORKER_SVC"; then
   step "Recreating the worker"
   compose up -d --no-deps --force-recreate "$WORKER_SVC"
   WORKER_UP=1
@@ -458,7 +506,7 @@ end_step
 trap - ERR
 
 # Summary
-printf '\n%sdeployed %s @ %s%s in %ss\n' "$GRN$B" "$ONLY" "$TAG" "$R" "$(( $(date +%s) - DEPLOY_T0 ))"
+printf '\n%sdeployed %s @ %s%s in %ss\n' "$GRN$B" "${RECREATE[*]:-schema only}" "$TAG" "$R" "$(( $(date +%s) - DEPLOY_T0 ))"
 for i in "${!STEP_NAMES[@]}"; do
   printf '    %s%4ss%s  %s\n' "$D" "${STEP_SECS[$i]:-0}" "$R" "${STEP_NAMES[$i]}"
 done

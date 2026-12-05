@@ -47,3 +47,14 @@ coverage
 # Misc local-only docker subprojects shared in repo
 docker/psql
 docker/minio
+
+# Docs, plans and test tooling never reach the image. Keeping them out of the
+# context means a commit that only touches them leaves `COPY . .` cached, so
+# the rebuild is a no-op and deploy.sh leaves the containers running.
+**/*.md
+plan
+tests
+deploy.sh
+docker-compose.*.yml
+playwright.config.ts
+vitest.config.mts
