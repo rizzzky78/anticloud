@@ -540,7 +540,7 @@ export function UsersTableClient({
             {quotaMode === "custom" && (
               <div className="space-y-1.5">
                 <Label htmlFor="quota-mb" className="text-xs">Limit (MB)</Label>
-                <Input
+                <Input placeholder="e.g. 10240"
                   id="quota-mb"
                   type="number"
                   min={1}

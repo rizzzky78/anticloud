@@ -130,7 +130,7 @@ export default function SignUpPage() {
           <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2">
             <Field data-invalid={!!errors.name}>
               <FieldLabel htmlFor="name">Full Name</FieldLabel>
-              <Input
+              <Input placeholder="Your full name"
                 id="name"
                 type="text"
                 autoComplete="name"
@@ -142,7 +142,7 @@ export default function SignUpPage() {
 
             <Field data-invalid={!!errors.username}>
               <FieldLabel htmlFor="username">Username</FieldLabel>
-              <Input
+              <Input placeholder="e.g. jane.doe"
                 id="username"
                 type="text"
                 autoComplete="username"

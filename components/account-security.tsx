@@ -149,7 +149,7 @@ function PasswordCard() {
           <FieldGroup className="gap-5">
             <Field className="@xl/main:max-w-[calc(50%-0.625rem)]">
               <FieldLabel htmlFor="current-password">Current password</FieldLabel>
-              <Input
+              <Input placeholder="Your current password"
                 id="current-password"
                 type="password"
                 autoComplete="current-password"
@@ -161,7 +161,7 @@ function PasswordCard() {
             <div className="grid gap-5 @xl/main:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="new-password">New password</FieldLabel>
-                <Input
+                <Input placeholder={`At least ${MIN_PASSWORD} characters`}
                   id="new-password"
                   type="password"
                   autoComplete="new-password"
@@ -176,7 +176,7 @@ function PasswordCard() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="confirm-password">Confirm new password</FieldLabel>
-                <Input
+                <Input placeholder="Type the new password again"
                   id="confirm-password"
                   type="password"
                   autoComplete="new-password"
@@ -312,7 +312,7 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
     <>
       <div className="space-y-1.5">
         <Label htmlFor="tf-password" className="text-xs">Confirm with your password</Label>
-        <Input
+        <Input placeholder="Your current password"
           id="tf-password"
           type="password"
           autoComplete="current-password"

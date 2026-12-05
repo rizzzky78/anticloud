@@ -138,7 +138,7 @@ function ProfileCard({ user }: { user: ProfileUser }) {
           <FieldGroup className="gap-5 @xl/main:grid @xl/main:grid-cols-2">
             <Field data-invalid={!!errors.name}>
               <FieldLabel htmlFor="name">Full name</FieldLabel>
-              <Input
+              <Input placeholder="Your full name"
                 id="name"
                 autoComplete="name"
                 value={name}
@@ -152,7 +152,7 @@ function ProfileCard({ user }: { user: ProfileUser }) {
 
             <Field data-invalid={!!errors.username}>
               <FieldLabel htmlFor="username">Username</FieldLabel>
-              <Input
+              <Input placeholder="e.g. jane.doe"
                 id="username"
                 autoComplete="username"
                 autoCapitalize="none"

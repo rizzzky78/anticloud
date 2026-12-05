@@ -476,7 +476,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="group-description">Description (optional)</Label>
-              <Textarea
+              <Textarea placeholder="What is this group for? (optional)"
                 id="group-description"
                 value={formDescription}
                 maxLength={280}

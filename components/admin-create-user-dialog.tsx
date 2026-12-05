@@ -86,15 +86,15 @@ export function AdminCreateUserDialog({ canCreateSuperadmin }: { canCreateSupera
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="new-name" className="text-xs">Full name</Label>
-                <Input id="new-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+                <Input placeholder="e.g. Jane Doe" id="new-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="new-email" className="text-xs">Email</Label>
-                <Input id="new-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Input placeholder="name@company.com" id="new-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="new-username" className="text-xs">Username (optional)</Label>
-                <Input id="new-username" value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} />
+                <Input placeholder="e.g. jane.doe" id="new-username" value={username} onChange={(e) => setUsername(e.target.value)} maxLength={30} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="new-password" className="text-xs">Initial password</Label>

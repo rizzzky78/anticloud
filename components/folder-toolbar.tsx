@@ -348,7 +348,7 @@ export function FolderToolbar({
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor="folder-name">Name</Label>
-            <Input
+            <Input placeholder="e.g. Project reports"
               id="folder-name"
               value={name}
               maxLength={128}
