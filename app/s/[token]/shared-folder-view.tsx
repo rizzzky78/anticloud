@@ -4,9 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
-import { getFileIcon } from "@/components/file-list-types";
-import { formatBytes, formatDate } from "@/lib/format";
-import { recordShareAccess, type ResolvedShareLink } from "@/lib/share-links";
+import { formatDate } from "@/lib/format";
+import { previewKind, recordShareAccess, type ResolvedShareLink } from "@/lib/share-links";
 import {
   findFolderLinkFile,
   listFolderLinkDir,
@@ -14,6 +13,7 @@ import {
   resolveLinkDir,
 } from "@/lib/share-folders";
 import { SharedFileView } from "./shared-file-view";
+import { SharedFolderFiles } from "./shared-folder-files";
 
 interface SharedFolderViewProps {
   token: string;
@@ -157,37 +157,18 @@ export async function SharedFolderView({ token, link, dir, fileId }: SharedFolde
                 </Link>
               </li>
             ))}
-            {listing.files.map((file) => {
-              const Icon = getFileIcon(file.mimeType);
-              return (
-                <li key={file.id} className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">
-                  <Link
-                    href={hrefFor(token, { file: file.id })}
-                    className="flex min-w-0 flex-1 items-center gap-3 hover:underline"
-                  >
-                    <Icon className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{file.displayName}</span>
-                  </Link>
-                  <span className="hidden whitespace-nowrap text-xs text-muted-foreground sm:inline">
-                    {formatBytes(file.size)}
-                  </span>
-                  <span className="hidden whitespace-nowrap text-xs text-muted-foreground md:inline">
-                    {formatDate(file.updatedAt)}
-                  </span>
-                  {canDownload && (
-                    <Button asChild variant="ghost" size="icon" className="size-9 shrink-0">
-                      <a
-                        href={`/api/s/${token}?file=${encodeURIComponent(file.id)}`}
-                        rel="nofollow"
-                        aria-label={`Download ${file.displayName}`}
-                      >
-                        <Download className="size-4" />
-                      </a>
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
+            <SharedFolderFiles
+              token={token}
+              canDownload={canDownload}
+              files={listing.files.map((file) => ({
+                id: file.id,
+                displayName: file.displayName,
+                mimeType: file.mimeType,
+                size: file.size.toString(),
+                updatedAt: new Date(file.updatedAt).toISOString(),
+                kind: previewKind(file.mimeType),
+              }))}
+            />
           </ul>
         )}
         {listing.truncated && (
