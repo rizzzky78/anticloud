@@ -56,12 +56,21 @@
     "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial,
     sans-serif;
   --font-geist-mono: "Geist Mono", SFMono-Regular, Consolas, Menlo, monospace;
+}
 
+/*
+ * Base light tokens. Also applied to `[data-preview^="light-"]` so the palette
+ * picker can render scoped previews; derived tokens (ring, sidebar-primary,
+ * chart-1, popover) reference their source so palette blocks only override
+ * the source values.
+ */
+:root,
+[data-preview^="light-"] {
   /* Google Drive light theme — Google Blue (#1a73e8) on cool-gray surfaces */
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.27 0.006 264);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.27 0.006 264);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
   --primary: oklch(0.585 0.196 261); /* Google Blue #1a73e8 */
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.962 0.004 264); /* #f1f3f4 */
@@ -72,9 +81,9 @@
   --accent-foreground: oklch(0.5 0.196 261);
   --destructive: oklch(0.567 0.205 28.1); /* Google Red #d93025 */
   --border: oklch(0.9 0.004 264); /* #dadce0 */
-  --input: oklch(0.9 0.004 264);
-  --ring: oklch(0.585 0.196 261);
-  --chart-1: oklch(0.585 0.196 261);
+  --input: var(--border);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
   --chart-2: oklch(0.7 0.15 162); /* Google Green */
   --chart-3: oklch(0.77 0.16 86); /* Google Yellow */
   --chart-4: oklch(0.567 0.205 28.1); /* Google Red */
@@ -82,24 +91,25 @@
   --radius: 0.75rem;
   --sidebar: oklch(0.976 0.004 264); /* #f8fafd */
   --sidebar-foreground: oklch(0.32 0.006 264);
-  --sidebar-primary: oklch(0.585 0.196 261);
-  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.9 0.06 245); /* selected pill #c2e7ff */
   --sidebar-accent-foreground: oklch(0.34 0.07 256);
-  --sidebar-border: oklch(0.9 0.004 264);
-  --sidebar-ring: oklch(0.585 0.196 261);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
   --background: oklch(1 0 0);
   --foreground: oklch(0.27 0.006 264); /* #1f1f1f */
 }
 
-.dark {
+.dark,
+[data-preview^="dark-"] {
   /* Google Drive dark theme — lighter Google Blue (#8ab4f8) on near-black surfaces */
   --background: oklch(0.21 0.006 285); /* #1f1f1f */
   --foreground: oklch(0.93 0.003 264); /* #e3e3e3 */
   --card: oklch(0.25 0.006 285); /* #2a2a2a */
   --card-foreground: oklch(0.93 0.003 264);
-  --popover: oklch(0.25 0.006 285);
-  --popover-foreground: oklch(0.93 0.003 264);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
   --primary: oklch(0.745 0.13 259); /* #8ab4f8 */
   --primary-foreground: oklch(0.24 0.05 261);
   --secondary: oklch(0.3 0.007 285);
@@ -111,20 +121,221 @@
   --destructive: oklch(0.704 0.16 25); /* #f28b82 */
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.745 0.13 259);
-  --chart-1: oklch(0.745 0.13 259);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
   --chart-2: oklch(0.76 0.14 162);
   --chart-3: oklch(0.82 0.15 86);
   --chart-4: oklch(0.704 0.16 25);
   --chart-5: oklch(0.7 0.16 305);
-  --sidebar: oklch(0.21 0.006 285);
-  --sidebar-foreground: oklch(0.93 0.003 264);
-  --sidebar-primary: oklch(0.745 0.13 259);
-  --sidebar-primary-foreground: oklch(0.24 0.05 261);
-  --sidebar-accent: oklch(0.35 0.045 261); /* selected pill */
-  --sidebar-accent-foreground: oklch(0.85 0.08 259);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: oklch(0.745 0.13 259);
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent); /* selected pill */
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
+}
+
+/*
+ * Color palettes, picked per mode (Settings > Appearance). The live page reads
+ * `data-palette-light` / `data-palette-dark` on <html>; picker previews use
+ * `data-preview="<mode>-<id>"`. Ids must match lib/theme-palettes.ts.
+ * Light primaries stay >= 4.5:1 against white text; dark primaries are light
+ * tones paired with a dark foreground of the same hue.
+ */
+
+/* Graphite: monochrome, ink-on-paper focus */
+:root:not(.dark)[data-palette-light="graphite"],
+[data-preview="light-graphite"] {
+  --background: oklch(0.99 0 0);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.29 0.006 286);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.96 0.002 286);
+  --muted: oklch(0.967 0.001 286);
+  --muted-foreground: oklch(0.5 0.006 286);
+  --accent: oklch(0.95 0.002 286);
+  --accent-foreground: oklch(0.25 0.006 286);
+  --border: oklch(0.91 0.003 286);
+  --sidebar: oklch(0.975 0.001 286);
+  --sidebar-accent: oklch(0.92 0.003 286);
+  --sidebar-accent-foreground: oklch(0.21 0.006 286);
+  --chart-1: oklch(0.45 0.01 286);
+}
+.dark[data-palette-dark="graphite"],
+[data-preview="dark-graphite"] {
+  --background: oklch(0.17 0.003 286);
+  --card: oklch(0.21 0.004 286);
+  --primary: oklch(0.93 0.003 286);
+  --primary-foreground: oklch(0.2 0.004 286);
+  --secondary: oklch(0.27 0.005 286);
+  --muted: oklch(0.27 0.005 286);
+  --muted-foreground: oklch(0.71 0.006 286);
+  --accent: oklch(0.29 0.006 286);
+  --accent-foreground: oklch(0.96 0.002 286);
+  --chart-1: oklch(0.8 0.006 286);
+}
+
+/* Evergreen: emerald on mint-gray, calm and low-strain */
+:root:not(.dark)[data-palette-light="evergreen"],
+[data-preview="light-evergreen"] {
+  --background: oklch(0.993 0.004 165);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.52 0.12 163);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.96 0.012 165);
+  --muted: oklch(0.968 0.008 165);
+  --muted-foreground: oklch(0.5 0.02 170);
+  --accent: oklch(0.95 0.035 163);
+  --accent-foreground: oklch(0.42 0.1 163);
+  --border: oklch(0.91 0.012 165);
+  --sidebar: oklch(0.975 0.01 165);
+  --sidebar-accent: oklch(0.9 0.06 163);
+  --sidebar-accent-foreground: oklch(0.34 0.08 163);
+}
+.dark[data-palette-dark="evergreen"],
+[data-preview="dark-evergreen"] {
+  --background: oklch(0.19 0.012 170);
+  --card: oklch(0.23 0.015 170);
+  --primary: oklch(0.78 0.14 163);
+  --primary-foreground: oklch(0.22 0.05 163);
+  --secondary: oklch(0.28 0.016 170);
+  --muted: oklch(0.28 0.016 170);
+  --muted-foreground: oklch(0.72 0.02 165);
+  --accent: oklch(0.32 0.05 163);
+  --accent-foreground: oklch(0.88 0.08 163);
+}
+
+/* Iris: violet on lavender-tinted neutrals, creative and soft */
+:root:not(.dark)[data-palette-light="iris"],
+[data-preview="light-iris"] {
+  --background: oklch(0.993 0.004 293);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.53 0.21 293);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.96 0.012 293);
+  --muted: oklch(0.968 0.008 293);
+  --muted-foreground: oklch(0.5 0.025 293);
+  --accent: oklch(0.95 0.03 293);
+  --accent-foreground: oklch(0.45 0.2 293);
+  --border: oklch(0.91 0.012 293);
+  --sidebar: oklch(0.975 0.01 293);
+  --sidebar-accent: oklch(0.91 0.055 293);
+  --sidebar-accent-foreground: oklch(0.36 0.14 293);
+}
+.dark[data-palette-dark="iris"],
+[data-preview="dark-iris"] {
+  --background: oklch(0.19 0.018 290);
+  --card: oklch(0.23 0.022 290);
+  --primary: oklch(0.76 0.13 293);
+  --primary-foreground: oklch(0.24 0.08 293);
+  --secondary: oklch(0.28 0.024 290);
+  --muted: oklch(0.28 0.024 290);
+  --muted-foreground: oklch(0.73 0.03 293);
+  --accent: oklch(0.33 0.07 293);
+  --accent-foreground: oklch(0.88 0.07 293);
+}
+
+/* Rosewood: rose on warm off-white, friendly and expressive */
+:root:not(.dark)[data-palette-light="rosewood"],
+[data-preview="light-rosewood"] {
+  --background: oklch(0.993 0.004 15);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.55 0.2 15);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.96 0.01 15);
+  --muted: oklch(0.968 0.007 15);
+  --muted-foreground: oklch(0.5 0.022 15);
+  --accent: oklch(0.95 0.025 15);
+  --accent-foreground: oklch(0.47 0.18 15);
+  --border: oklch(0.91 0.01 15);
+  --sidebar: oklch(0.975 0.008 15);
+  --sidebar-accent: oklch(0.91 0.05 15);
+  --sidebar-accent-foreground: oklch(0.38 0.13 15);
+}
+.dark[data-palette-dark="rosewood"],
+[data-preview="dark-rosewood"] {
+  --background: oklch(0.19 0.014 15);
+  --card: oklch(0.23 0.018 15);
+  --primary: oklch(0.76 0.13 12);
+  --primary-foreground: oklch(0.24 0.07 15);
+  --secondary: oklch(0.28 0.02 15);
+  --muted: oklch(0.28 0.02 15);
+  --muted-foreground: oklch(0.73 0.025 15);
+  --accent: oklch(0.33 0.06 15);
+  --accent-foreground: oklch(0.88 0.06 15);
+}
+
+/* Sandstone: amber on warm paper, cozy reading feel */
+:root:not(.dark)[data-palette-light="sandstone"],
+[data-preview="light-sandstone"] {
+  --background: oklch(0.99 0.006 85);
+  --card: oklch(0.998 0.003 85);
+  --foreground: oklch(0.27 0.012 60);
+  --card-foreground: oklch(0.27 0.012 60);
+  --primary: oklch(0.55 0.14 50);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0.014 80);
+  --muted: oklch(0.963 0.011 80);
+  --muted-foreground: oklch(0.5 0.025 60);
+  --accent: oklch(0.945 0.035 75);
+  --accent-foreground: oklch(0.45 0.12 50);
+  --border: oklch(0.9 0.016 75);
+  --sidebar: oklch(0.97 0.012 80);
+  --sidebar-foreground: oklch(0.32 0.014 60);
+  --sidebar-accent: oklch(0.9 0.06 75);
+  --sidebar-accent-foreground: oklch(0.37 0.09 50);
+}
+.dark[data-palette-dark="sandstone"],
+[data-preview="dark-sandstone"] {
+  --background: oklch(0.19 0.01 60);
+  --card: oklch(0.23 0.012 60);
+  --foreground: oklch(0.93 0.01 80);
+  --card-foreground: oklch(0.93 0.01 80);
+  --primary: oklch(0.82 0.13 75);
+  --primary-foreground: oklch(0.25 0.05 60);
+  --secondary: oklch(0.28 0.014 60);
+  --muted: oklch(0.28 0.014 60);
+  --muted-foreground: oklch(0.73 0.02 75);
+  --accent: oklch(0.32 0.04 70);
+  --accent-foreground: oklch(0.88 0.07 80);
+}
+
+/* Midnight (dark only): deep navy with sky accents, OLED-friendly contrast */
+.dark[data-palette-dark="midnight"],
+[data-preview="dark-midnight"] {
+  --background: oklch(0.16 0.03 260);
+  --card: oklch(0.2 0.035 260);
+  --primary: oklch(0.78 0.12 230);
+  --primary-foreground: oklch(0.22 0.05 245);
+  --secondary: oklch(0.25 0.04 260);
+  --muted: oklch(0.25 0.04 260);
+  --muted-foreground: oklch(0.72 0.03 250);
+  --accent: oklch(0.29 0.06 250);
+  --accent-foreground: oklch(0.88 0.07 230);
+  --border: oklch(0.8 0.05 250 / 14%);
+}
+
+/* Daylight (light only): high-contrast white with deep cobalt accents */
+:root:not(.dark)[data-palette-light="daylight"],
+[data-preview="light-daylight"] {
+  --background: oklch(1 0 0);
+  --card: oklch(1 0 0);
+  --foreground: oklch(0.18 0.01 264);
+  --card-foreground: oklch(0.18 0.01 264);
+  --primary: oklch(0.47 0.2 264);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0.006 264);
+  --muted: oklch(0.962 0.004 264);
+  --muted-foreground: oklch(0.42 0.015 264);
+  --accent: oklch(0.94 0.03 264);
+  --accent-foreground: oklch(0.4 0.19 264);
+  --border: oklch(0.84 0.008 264);
+  --sidebar: oklch(0.97 0.005 264);
+  --sidebar-foreground: oklch(0.22 0.01 264);
+  --sidebar-accent: oklch(0.89 0.06 264);
+  --sidebar-accent-foreground: oklch(0.3 0.12 264);
 }
 
 /* Transparent-image backdrop for the image viewer (PNG alpha checkerboard). */
