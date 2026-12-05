@@ -1,5 +1,13 @@
 # Dependencies & build output (rebuilt inside the image)
 node_modules
+**/node_modules
+
+# Local tooling / caches / test output (worktrees under .claude are GBs)
+.claude
+.impeccable
+.seed-cache
+playwright-report
+test-results
 .next
 out
 build
