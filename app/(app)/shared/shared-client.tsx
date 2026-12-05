@@ -23,6 +23,7 @@ import { leaveShare } from "@/actions/roles";
 import { unwrap } from "@/lib/result";
 import type { SharedByMeEntry, SharedFolderEntry, SharedWithMeEntry } from "@/lib/shares";
 import { LoadMore } from "@/components/load-more";
+import { AppFileViewer, usePreviewParam, viewerLinkClick } from "@/components/file-viewer";
 
 /** Rows rendered per step; the rest mount as the user scrolls. */
 const RENDER_STEP = 50;
@@ -56,10 +57,13 @@ function FileCell({
   name,
   mimeType,
   meta,
+  onOpen,
 }: {
   id: string;
   name: string;
   mimeType: string;
+  /** Open in the page's viewer instead of navigating to the detail page. */
+  onOpen?: () => void;
   /** Secondary line shown only on phones, where the detail columns are hidden. */
   meta?: string;
 }) {
@@ -67,6 +71,7 @@ function FileCell({
   return (
     <Link
       href={`/files/${id}`}
+      onClick={viewerLinkClick(onOpen)}
       className="group/file flex min-w-0 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <div className="shrink-0 rounded border border-border/40 bg-muted/60 p-2">
@@ -111,6 +116,12 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
   const incomingWindow = useRenderWindow(filteredIncoming.length);
   const outgoingWindow = useRenderWindow(filteredOutgoing.length);
 
+  // The viewer walks the list the open file belongs to (incoming or outgoing).
+  const viewer = usePreviewParam();
+  const viewerFiles = (
+    filteredIncoming.some((f) => f.fileId === viewer.openId) ? filteredIncoming : filteredOutgoing
+  ).map((f) => ({ id: f.fileId, displayName: f.displayName, mimeType: f.mimeType, size: f.size }));
+
   const handleLeave = (entry: SharedWithMeEntry) => {
     startTransition(async () => {
       try {
@@ -124,6 +135,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
   };
 
   return (
+    <>
     <Tabs defaultValue="with-me" className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <TabsList className="w-full sm:w-auto">
@@ -196,6 +208,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                     <TableRow key={f.fileId}>
                       <TableCell>
                         <FileCell
+                          onOpen={() => viewer.open(f.fileId)}
                           id={f.fileId}
                           name={f.displayName}
                           mimeType={f.mimeType}
@@ -286,6 +299,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                     <TableRow key={f.fileId}>
                       <TableCell>
                         <FileCell
+                          onOpen={() => viewer.open(f.fileId)}
                           id={f.fileId}
                           name={f.displayName}
                           mimeType={f.mimeType}
@@ -340,5 +354,7 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
         )}
       </TabsContent>
     </Tabs>
+    <AppFileViewer files={viewerFiles} viewer={viewer} />
+    </>
   );
 }

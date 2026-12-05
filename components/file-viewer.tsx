@@ -69,6 +69,19 @@ export function usePreviewParam() {
   return { openId, open, navigate, close };
 }
 
+/**
+ * Click handler for a file link that also has a viewer: a plain left click
+ * opens the viewer, while Ctrl/Cmd/Shift/Alt and middle clicks keep the
+ * link's native behaviour (new tab or window on its href).
+ */
+export function viewerLinkClick(onOpen?: () => void) {
+  return (e: React.MouseEvent) => {
+    if (!onOpen || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onOpen();
+  };
+}
+
 /** Keys from these elements belong to them (text entry, media seeking). */
 const OWN_KEYS = "input, textarea, select, [contenteditable=''], [contenteditable='true'], media-controller";
 

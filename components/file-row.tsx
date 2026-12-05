@@ -56,6 +56,7 @@ import { VisibilityDialog } from "@/components/visibility-dialog";
 import { ReplaceFileDialog } from "@/components/replace-file-dialog";
 import { FileShareDialog } from "@/components/file-share-dialog";
 import { StarButton } from "@/components/star-button";
+import { viewerLinkClick } from "@/components/file-viewer";
 import { softDeleteFile } from "@/actions/file-config";
 import { unwrap } from "@/lib/result";
 import { toast } from "sonner";
@@ -205,13 +206,10 @@ export function FileRow({
 
   const detailHref = `/files/${file.id}`;
   const openDetail = () => router.push(detailHref);
-  // A plain click opens the viewer; Ctrl/Cmd/Shift/middle click keep the
-  // link's native behaviour (new tab / window on the detail page).
+  const openInViewer = viewerLinkClick(onOpen);
   const openFromLink = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!onOpen || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    onOpen();
+    openInViewer(e);
   };
 
   const gridCard = (
