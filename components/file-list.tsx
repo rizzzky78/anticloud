@@ -45,6 +45,7 @@ import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
 import { LoadMore } from "@/components/load-more";
 import { FileRowsSkeleton } from "@/components/loading-rows";
 import { useViewPreferences } from "@/lib/view-preferences";
+import { AppFileViewer, usePreviewParam } from "@/components/file-viewer";
 
 interface FileListProps {
   buckets?: FileBucket[];
@@ -126,6 +127,7 @@ export function FileList({
     void useViewPreferences.persist.rehydrate();
   }, []);
   const { addJob } = useJobs();
+  const viewer = usePreviewParam();
 
   const handleSelectChange = (fileId: string, checked: boolean) => {
     setSelectedIds((prev) => {
@@ -503,6 +505,7 @@ export function FileList({
                           handleSelectChange(file.id, checked)
                         }
                         viewMode="list"
+                        onOpen={() => viewer.open(file.id)}
                       />
                     ))}
                   </TableBody>
@@ -523,6 +526,7 @@ export function FileList({
                       handleSelectChange(file.id, checked)
                     }
                     viewMode="grid"
+                    onOpen={() => viewer.open(file.id)}
                   />
                 ))}
               </div>
@@ -542,6 +546,12 @@ export function FileList({
           skeleton={<FileRowsSkeleton rows={viewMode === "grid" ? 4 : 3} view={viewMode} />}
         />
       )}
+
+      <AppFileViewer
+        files={buckets.flatMap((b) => b.files)}
+        viewer={viewer}
+        onReachEnd={more.hasMore ? more.loadMore : undefined}
+      />
 
       <UploadDialog
         isOpen={isUploadOpen}

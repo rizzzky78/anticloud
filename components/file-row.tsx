@@ -70,6 +70,8 @@ interface FileRowProps {
   isSelected?: boolean;
   onSelectChange?: (checked: boolean) => void;
   viewMode?: "list" | "grid";
+  /** Open the file in the listing's viewer; without it, clicks go to the detail page. */
+  onOpen?: () => void;
 }
 
 export function FileRow({
@@ -81,6 +83,7 @@ export function FileRow({
   isSelected = false,
   onSelectChange,
   viewMode = "list",
+  onOpen,
 }: FileRowProps) {
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
@@ -202,6 +205,14 @@ export function FileRow({
 
   const detailHref = `/files/${file.id}`;
   const openDetail = () => router.push(detailHref);
+  // A plain click opens the viewer; Ctrl/Cmd/Shift/middle click keep the
+  // link's native behaviour (new tab / window on the detail page).
+  const openFromLink = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onOpen || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onOpen();
+  };
 
   const gridCard = (
     <div
@@ -245,6 +256,7 @@ export function FileRow({
                 real, focusable anchor for keyboard and screen-reader users. */}
             <Link
               href={detailHref}
+              onClick={openFromLink}
               className="truncate text-sm font-medium outline-none after:absolute after:inset-0"
               title={file.displayName}
             >
@@ -279,7 +291,7 @@ export function FileRow({
     <TableRow
       className="group cursor-pointer transition-colors hover:bg-muted/50"
       data-state={isSelected ? "selected" : undefined}
-      onClick={openDetail}
+      onClick={onOpen ?? openDetail}
     >
       {onSelectChange && (
         <TableCell
@@ -315,7 +327,7 @@ export function FileRow({
           <div className="flex min-w-0 flex-1 flex-col">
             <Link
               href={detailHref}
-              onClick={(e) => e.stopPropagation()}
+              onClick={openFromLink}
               className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
               title={file.displayName}
             >
