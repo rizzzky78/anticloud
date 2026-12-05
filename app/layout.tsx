@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
+import { paletteInitScript } from "@/lib/theme-palettes";
 
 const roboto = {
   variable: "font-sans",
@@ -53,6 +54,13 @@ export default async function RootLayout({
         "font-sans"
       )}
     >
+      <head>
+        {/* Restore saved color palettes before first paint (no flash). */}
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: paletteInitScript }}
+        />
+      </head>
       <body className="flex min-h-dvh flex-col">
         <ThemeProvider
           attribute="class"
