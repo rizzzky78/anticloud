@@ -95,3 +95,5 @@ Plan: [`plan/ui/`](plan/ui/README.md). `⛔` = blocked on backend Phase 10.
 - [x] **UI9 Admin** — 09.1 guard · 09.2 roles · 09.3 recycle bin · 09.4 audit · 09.5 jobs (metrics)
 - [x] **UI10 Settings** — 10.1 shell · 10.2 profile · 10.3 appearance · 10.4 account/sign-out
 - [x] **UI11 Bulk** — 11.0 job-status read · 11.1 select · 11.2 bulk dl · 11.3 polling · 11.4 compress · 11.5 jobs drawer
+- [x] **UI12 Background uploads** — parallel queue (3 at once) · cancel drops partial blob · uploads survive dialog close/navigation · reload guard + interrupted-upload retry · stale multipart sweep
+- [x] **UI13 Guest shell** — /public uses the app frame; account-only nav, upload, search, notifications, tasks disabled or hidden for guests

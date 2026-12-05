@@ -9,7 +9,6 @@ import {
   DialogFooter,
 } from "@/components/responsive-dialog";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import {
@@ -30,8 +29,6 @@ import {
   UploadCloud,
   FileIcon,
   X,
-  CheckCircle2,
-  AlertCircle,
   CalendarIcon,
 } from "lucide-react";
 import { format } from "date-fns";
@@ -40,6 +37,7 @@ import { formatBytes } from "@/lib/format";
 import { FolderPicker, choicePath, type FolderChoice } from "@/components/folder-picker";
 import { createFolder } from "@/actions/folders";
 import { unwrap } from "@/lib/result";
+import { enqueueUploads } from "@/lib/upload-queue";
 
 type TtlPreset = "never" | "1h" | "24h" | "7d" | "30d" | "custom";
 
@@ -54,43 +52,40 @@ interface UploadDialogProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   currentFolderPath: string;
-  onSuccess: () => void;
 }
 
-interface UploadQueueItem {
+interface PendingFile {
   id: string;
   file: File;
   /** Sub-path inside the target folder (folder uploads), e.g. `docs/2024`. */
   relativeDir: string;
-  progress: number;
-  status: "waiting" | "uploading" | "success" | "error";
-  errorMsg?: string;
 }
 
+/**
+ * Pick files and their settings, then hand them to the background upload
+ * queue (`lib/upload-queue`). The dialog closes once uploads start; progress,
+ * cancel and retry live in the upload tray, so the app stays usable.
+ */
 export function UploadDialog({
   isOpen,
   onOpenChange,
   currentFolderPath,
-  onSuccess,
 }: UploadDialogProps) {
   const [destination, setDestination] = useState<FolderChoice>({
     parent: currentFolderPath,
     newName: null,
   });
   const [destinationOk, setDestinationOk] = useState(false);
-  // Resolved at upload start (after creating a new folder); read by the
-  // sequential uploader, which runs outside React's render cycle.
-  const uploadPathRef = useRef(currentFolderPath);
   const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PRIVATE");
   const [password, setPassword] = useState("");
   const [ttlPreset, setTtlPreset] = useState<TtlPreset>("never");
   const [customExpiry, setCustomExpiry] = useState<Date | undefined>(undefined);
-  const [queue, setQueue] = useState<UploadQueueItem[]>([]);
-  const [isUploading, setIsUploading] = useState(false);
+  const [queue, setQueue] = useState<PendingFile[]>([]);
+  // True only while a new destination folder is being created.
+  const [isStarting, setIsStarting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
-  const activeXhrRef = useRef<XMLHttpRequest | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -100,13 +95,13 @@ export function UploadDialog({
       setTtlPreset("never");
       setCustomExpiry(undefined);
       setQueue([]);
-      setIsUploading(false);
+      setIsStarting(false);
     }
   }, [isOpen, currentFolderPath]);
 
   /**
    * Resolve the selected TTL to an absolute ISO expiry, or null for "never".
-   * Computed at send time so relative presets are anchored to the upload moment.
+   * Computed at start time so relative presets are anchored to the upload moment.
    */
   const resolveExpiresAt = (): string | null => {
     if (ttlPreset === "never") return null;
@@ -129,7 +124,7 @@ export function UploadDialog({
   };
 
   const addFilesToQueue = (fileList: FileList) => {
-    const newItems: UploadQueueItem[] = [];
+    const newItems: PendingFile[] = [];
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i];
       if (file.size > 2 * 1024 * 1024 * 1024) {
@@ -140,13 +135,7 @@ export function UploadDialog({
       // the directory part so the tree is recreated under the target folder.
       const relative = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? "";
       const relativeDir = relative.split("/").slice(0, -1).join("/");
-      newItems.push({
-        id: Math.random().toString(36).substring(7),
-        file,
-        relativeDir,
-        progress: 0,
-        status: "waiting",
-      });
+      newItems.push({ id: crypto.randomUUID(), file, relativeDir });
     }
     setQueue((prev) => [...prev, ...newItems]);
   };
@@ -167,12 +156,11 @@ export function UploadDialog({
   };
 
   const removeQueueItem = (id: string) => {
-    if (isUploading) return;
     setQueue((prev) => prev.filter((item) => item.id !== id));
   };
 
   const startUpload = async () => {
-    if (queue.length === 0 || isUploading) return;
+    if (queue.length === 0 || isStarting) return;
     if (!destinationOk) {
       toast.error("Choose a destination folder you can upload to.");
       return;
@@ -189,179 +177,41 @@ export function UploadDialog({
       toast.error("Password must be 4-8 characters, or leave it empty.");
       return;
     }
-    setIsUploading(true);
+
+    let basePath = choicePath(destination);
     if (destination.newName) {
+      setIsStarting(true);
       try {
         const { path } = unwrap(
           await createFolder({ parentPath: destination.parent, name: destination.newName }),
         );
-        uploadPathRef.current = path;
-        setDestination({ parent: path, newName: null });
+        basePath = path;
         toast.success(`Folder "${destination.newName}" created`);
       } catch (err) {
-        setIsUploading(false);
+        setIsStarting(false);
         toast.error(err instanceof Error ? err.message : "Could not create the folder");
         return;
       }
-    } else {
-      uploadPathRef.current = choicePath(destination);
-    }
-    uploadSequentially(0);
-  };
-
-  const uploadSequentially = (index: number) => {
-    if (index >= queue.length) {
-      setIsUploading(false);
-      toast.success("All uploads completed");
-      onSuccess();
-      return;
     }
 
-    const item = queue[index];
-    if (item.status === "success") {
-      uploadSequentially(index + 1);
-      return;
-    }
-
-    setQueue((prev) =>
-      prev.map((q, idx) => (idx === index ? { ...q, status: "uploading" } : q)),
+    let root = basePath.trim();
+    if (!root.startsWith("/")) root = "/" + root;
+    enqueueUploads(
+      queue.map((item) => ({
+        file: item.file,
+        folderPath: (item.relativeDir ? `${root}/${item.relativeDir}` : root).replace(/\/+/g, "/"),
+      })),
+      { visibility, password, expiresAt: resolveExpiresAt() },
     );
-
-    const xhr = new XMLHttpRequest();
-    activeXhrRef.current = xhr;
-    xhr.open("POST", "/api/files/upload", true);
-
-    xhr.setRequestHeader("Content-Length", item.file.size.toString());
-
-    // Headers are ASCII-only: names and folders travel URI-encoded and the
-    // server decodes them, so non-Latin file names survive intact.
-    xhr.setRequestHeader("X-Display-Name", encodeURIComponent(item.file.name));
-
-    xhr.setRequestHeader(
-      "Content-Type",
-      item.file.type || "application/octet-stream",
+    toast.info(
+      `Uploading ${queue.length} file${queue.length === 1 ? "" : "s"} in the background`,
     );
-
-    let cleanFolder = uploadPathRef.current.trim();
-    if (!cleanFolder.startsWith("/")) {
-      cleanFolder = "/" + cleanFolder;
-    }
-    if (item.relativeDir) cleanFolder = `${cleanFolder}/${item.relativeDir}`;
-    cleanFolder = cleanFolder.replace(/\/+/g, "/");
-    xhr.setRequestHeader("X-Folder-Path", encodeURIComponent(cleanFolder));
-    xhr.setRequestHeader("X-Visibility", visibility);
-    if (password) {
-      xhr.setRequestHeader("X-File-Password", encodeURIComponent(password));
-    }
-
-    const expiresAt = resolveExpiresAt();
-    if (expiresAt) {
-      xhr.setRequestHeader("X-Expires-At", expiresAt);
-    }
-
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) {
-        const percentage = Math.round((event.loaded / event.total) * 100);
-        setQueue((prev) =>
-          prev.map((q, idx) =>
-            idx === index ? { ...q, progress: percentage } : q,
-          ),
-        );
-      }
-    };
-
-    xhr.onload = () => {
-      activeXhrRef.current = null;
-      if (xhr.status === 201) {
-        setQueue((prev) =>
-          prev.map((q, idx) =>
-            idx === index ? { ...q, status: "success", progress: 100 } : q,
-          ),
-        );
-        // The server reports identical files the user can already see.
-        try {
-          const res = JSON.parse(xhr.responseText) as {
-            duplicates?: { displayName: string; folderPath: string }[];
-          };
-          const dup = res.duplicates?.[0];
-          if (dup) {
-            toast.info(
-              `"${item.file.name}" is identical to "${dup.displayName}" in ${dup.folderPath}.`,
-            );
-          }
-        } catch {
-          // Response without a body is fine.
-        }
-        uploadSequentially(index + 1);
-      } else {
-        let errorMsg = "Upload failed";
-        try {
-          const res = JSON.parse(xhr.responseText);
-          errorMsg = res.message || errorMsg;
-        } catch {}
-
-        if (xhr.status === 429) {
-          errorMsg =
-            "Slow down. Upload rate limit exceeded. Please wait a moment.";
-        }
-
-        setQueue((prev) =>
-          prev.map((q, idx) =>
-            idx === index ? { ...q, status: "error", errorMsg } : q,
-          ),
-        );
-        setIsUploading(false);
-        toast.error(`Upload failed for ${item.file.name}: ${errorMsg}`);
-      }
-    };
-
-    xhr.onerror = () => {
-      activeXhrRef.current = null;
-      setQueue((prev) =>
-        prev.map((q, idx) =>
-          idx === index
-            ? { ...q, status: "error", errorMsg: "Network error" }
-            : q,
-        ),
-      );
-      setIsUploading(false);
-      toast.error(`Network error uploading ${item.file.name}`);
-    };
-
-    xhr.send(item.file);
-  };
-
-  const cancelUpload = () => {
-    if (activeXhrRef.current) {
-      activeXhrRef.current.abort();
-      activeXhrRef.current = null;
-    }
-    setIsUploading(false);
-    setQueue((prev) =>
-      prev.map((q) =>
-        q.status === "uploading" ? { ...q, status: "waiting", progress: 0 } : q,
-      ),
-    );
-    toast.info("Upload paused");
-  };
-
-  const handleClose = () => {
-    if (isUploading) {
-      if (
-        confirm(
-          "Uploading is in progress. Are you sure you want to close and cancel?",
-        )
-      ) {
-        cancelUpload();
-      } else {
-        return;
-      }
-    }
+    setIsStarting(false);
     onOpenChange(false);
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleClose}>
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg md:max-w-xl max-h-[90dvh] flex flex-col p-6">
         <DialogHeader>
           <DialogTitle>Upload Files</DialogTitle>
@@ -376,7 +226,7 @@ export function UploadDialog({
                 value={destination}
                 onChange={setDestination}
                 onValidityChange={setDestinationOk}
-                disabled={isUploading}
+                disabled={isStarting}
               />
             </Field>
 
@@ -387,7 +237,7 @@ export function UploadDialog({
                 onValueChange={(val: "PUBLIC" | "PRIVATE") =>
                   setVisibility(val)
                 }
-                disabled={isUploading}
+                disabled={isStarting}
               >
                 <SelectTrigger id="upload-visibility">
                   <SelectValue placeholder="Select visibility" />
@@ -410,7 +260,7 @@ export function UploadDialog({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="4-8 characters"
-              disabled={isUploading}
+              disabled={isStarting}
             />
             <FieldDescription>
               {visibility === "PUBLIC"
@@ -426,7 +276,7 @@ export function UploadDialog({
               <Select
                 value={ttlPreset}
                 onValueChange={(val: TtlPreset) => setTtlPreset(val)}
-                disabled={isUploading}
+                disabled={isStarting}
               >
                 <SelectTrigger id="upload-ttl" className="flex-1">
                   <SelectValue placeholder="Select expiration" />
@@ -448,7 +298,7 @@ export function UploadDialog({
                       type="button"
                       variant="outline"
                       className="justify-start text-left font-normal"
-                      disabled={isUploading}
+                      disabled={isStarting}
                     >
                       <CalendarIcon className="mr-2 h-4 w-4" />
                       {customExpiry ? (
@@ -481,12 +331,12 @@ export function UploadDialog({
             onDragOver={handleDrag}
             onDragLeave={handleDrag}
             onDrop={handleDrop}
-            onClick={() => !isUploading && fileInputRef.current?.click()}
+            onClick={() => !isStarting && fileInputRef.current?.click()}
             className={`flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-6 sm:p-10 cursor-pointer text-center transition-colors ${
               dragActive
                 ? "border-primary bg-primary/5"
                 : "border-muted hover:border-primary/50"
-            } ${isUploading ? "pointer-events-none opacity-50" : ""}`}
+            } ${isStarting ? "pointer-events-none opacity-50" : ""}`}
           >
             <UploadCloud className="size-10 text-muted-foreground mb-3" />
             <p className="text-sm font-semibold">
@@ -509,7 +359,7 @@ export function UploadDialog({
               type="button"
               variant="link"
               size="sm"
-              disabled={isUploading}
+              disabled={isStarting}
               onClick={() => folderInputRef.current?.click()}
             >
               Or upload a whole folder
@@ -530,7 +380,7 @@ export function UploadDialog({
           {queue.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Upload Queue ({queue.length} files)
+                Selected ({queue.length} files)
               </h3>
               <ScrollArea className="h-[min(200px,30dvh)] rounded-lg border bg-muted/10 p-2 sm:p-4">
                 <div className="space-y-3">
@@ -552,43 +402,15 @@ export function UploadDialog({
                             {formatBytes(item.file.size.toString())}
                           </span>
                         </div>
-
-                        {item.status === "uploading" && (
-                          <div className="space-y-1">
-                            <Progress value={item.progress} className="h-1" />
-                            <div className="flex justify-between text-xs text-muted-foreground">
-                              <span>Uploading...</span>
-                              <span>{item.progress}%</span>
-                            </div>
-                          </div>
-                        )}
-
-                        {item.status === "success" && (
-                          <div className="flex items-center text-xs text-muted-foreground gap-1">
-                            <CheckCircle2 className="size-3.5" /> Complete
-                          </div>
-                        )}
-
-                        {item.status === "error" && (
-                          <div className="flex items-start text-xs text-destructive gap-1 leading-normal">
-                            <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
-                            <span>{item.errorMsg || "Upload failed"}</span>
-                          </div>
-                        )}
-
-                        {item.status === "waiting" && (
-                          <span className="text-xs text-muted-foreground">
-                            Waiting...
-                          </span>
-                        )}
                       </div>
 
-                      {!isUploading && item.status !== "success" && (
+                      {!isStarting && (
                         <Button
                           variant="ghost"
                           size="icon"
                           onClick={() => removeQueueItem(item.id)}
                           className="size-7 -mr-1.5 -mt-1"
+                          aria-label={`Remove ${item.file.name}`}
                         >
                           <X className="size-4" />
                         </Button>
@@ -602,32 +424,16 @@ export function UploadDialog({
         </div>
 
         <DialogFooter className="flex gap-2 sm:justify-end border-t pt-4 mt-4 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleClose}
-            disabled={isUploading && !activeXhrRef.current}
-          >
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-
-          {isUploading ? (
-            <Button type="button" variant="destructive" onClick={cancelUpload}>
-              Pause Upload
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              onClick={startUpload}
-              disabled={
-                !destinationOk ||
-                queue.length === 0 ||
-                queue.every((item) => item.status === "success")
-              }
-            >
-              Start Uploading
-            </Button>
-          )}
+          <Button
+            type="button"
+            onClick={startUpload}
+            disabled={!destinationOk || queue.length === 0 || isStarting}
+          >
+            Start Uploading
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -146,13 +146,57 @@ export async function putObjectCompensated(
   metadata: ItemBucketMetadata | undefined,
   afterPut: () => Promise<void>,
 ): Promise<void> {
-  await putObject(key, body, size, metadata);
+  try {
+    await putObject(key, body, size, metadata);
+  } catch (err) {
+    // A failed/aborted stream (client cancel, page refresh, network drop)
+    // leaves the multipart parts already sent in storage. The SDK does not
+    // abort them, so drop them here: no partial blob survives a cancel.
+    await abortIncompleteUpload(key);
+    throw err;
+  }
   try {
     await afterPut();
   } catch (err) {
     await removeObject(key).catch(() => {});
     throw err;
   }
+}
+
+/**
+ * Discard an unfinished multipart upload (and any small object that made it
+ * through) for `key`. Best-effort: never throws.
+ */
+export async function abortIncompleteUpload(key: string): Promise<void> {
+  await Promise.allSettled([
+    storage.removeIncompleteUpload(BUCKET, key),
+    storage.removeObject(BUCKET, key),
+  ]);
+}
+
+/**
+ * Iterate unfinished multipart uploads under a prefix. Normally aborted inline
+ * by `putObjectCompensated`; this catches the ones a server crash left behind.
+ */
+export async function* listIncompleteUploads(
+  prefix: string,
+): AsyncGenerator<{ key: string; uploadId: string; initiated: Date | null }> {
+  const stream = storage.listIncompleteUploads(BUCKET, prefix, true);
+  // The SDK's type omits `initiated`, but the parsed upload carries it.
+  for await (const item of stream as AsyncIterable<{
+    key?: string;
+    uploadId?: string;
+    initiated?: Date;
+  }>) {
+    if (item.key && item.uploadId) {
+      yield { key: item.key, uploadId: item.uploadId, initiated: item.initiated ?? null };
+    }
+  }
+}
+
+/** Abort one multipart upload by id. */
+export function abortMultipartUpload(key: string, uploadId: string): Promise<void> {
+  return storage.abortMultipartUpload(BUCKET, key, uploadId);
 }
 
 /** Iterate every object under a key prefix (recursive). */

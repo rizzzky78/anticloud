@@ -128,7 +128,12 @@ export async function POST(
     reservedLinkId = link.id;
 
     const { key, id } = buildObjectKey();
-    const hashing = hashStream(Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]));
+    const nodeStream = Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]);
+    // Client cancel / refresh: fail the stream so the partial upload is dropped.
+    const onAbort = () => nodeStream.destroy(new Error("Upload aborted by client"));
+    if (request.signal.aborted) onAbort();
+    else request.signal.addEventListener("abort", onAbort, { once: true });
+    const hashing = hashStream(nodeStream);
     let mimeType = mimeResult.data;
 
     await putObjectCompensated(key, hashing.stream, size, { "Content-Type": mimeType }, async () => {

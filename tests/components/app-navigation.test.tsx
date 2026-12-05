@@ -162,6 +162,7 @@ describe("<AppSidebar>", () => {
       ["Notifications", "/notifications"],
       ["Recycle Bin", "/trash"],
       ["Storage", "/storage"],
+      ["Public files", "/public"],
       ["Settings", "/settings"],
     ];
     for (const [name, href] of expected) {
@@ -196,6 +197,21 @@ describe("<AppSidebar>", () => {
     expect(within(dialog).getByLabelText("Destination Folder")).toHaveValue("/docs/2026");
   });
 
+  it("keeps the layout for guests but disables or hides account-only parts", () => {
+    withSidebar(<AppSidebar user={null} />);
+    expect(screen.getByRole("link", { name: "Anticloud" })).toHaveAttribute("href", "/public");
+    expect(screen.getByRole("link", { name: "Public files" })).toHaveAttribute("href", "/public");
+    for (const name of ["Files", "Recent", "Starred", "Shared", "Search", "Recycle Bin", "Storage"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    expect(screen.getByRole("button", { name: "Upload File" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Admin")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute("href", "/sign-up");
+  });
+
   it("uploads to the root folder when none is selected", async () => {
     const { user } = withSidebar(<AppSidebar user={{ ...base, role: "VIEWER" }} />);
     await user.click(screen.getByRole("button", { name: "Upload File" }));
@@ -219,6 +235,17 @@ describe("<SiteHeader>", () => {
     expect(searchButton).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
     await user.click(searchButton);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("disables search and hides notifications and tasks for guests", () => {
+    withSidebar(
+      <JobsProvider>
+        <SiteHeader guest />
+      </JobsProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Sign in to search" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Notifications/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tasks console" })).not.toBeInTheDocument();
   });
 
   it("toggles the sidebar and renders the notifications bell", async () => {

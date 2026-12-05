@@ -9,7 +9,8 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { SearchCommand } from "@/components/search-command";
 import { NotificationsPopover } from "@/components/notifications-popover";
 
-export function SiteHeader() {
+/** `guest`: public pages without a session; search, notifications and tasks need sign-in. */
+export function SiteHeader({ guest = false }: { guest?: boolean }) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { setDrawerOpen, jobs } = useJobs();
   const runningCount = jobs.filter(
@@ -24,16 +25,19 @@ export function SiteHeader() {
         <div className="flex min-w-0 flex-1 justify-center">
           <Button
             variant="outline"
-            aria-label="Search files"
-            aria-keyshortcuts="Meta+K Control+K"
+            aria-label={guest ? "Sign in to search" : "Search files"}
+            aria-keyshortcuts={guest ? undefined : "Meta+K Control+K"}
+            disabled={guest}
             className="h-11 w-full max-w-2xl min-w-0 cursor-pointer justify-between rounded-full border border-transparent bg-muted/60 pr-2 pl-4 font-normal tracking-normal text-muted-foreground normal-case shadow-none hover:bg-muted md:h-10"
             onClick={() => setIsSearchOpen(true)}
           >
             <span className="flex min-w-0 items-center gap-2">
               <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate text-sm">
-                <span className="sm:hidden">Search</span>
-                <span className="hidden sm:inline">Search in Anticloud</span>
+                <span className="sm:hidden">{guest ? "Sign in to search" : "Search"}</span>
+                <span className="hidden sm:inline">
+                  {guest ? "Sign in to search Anticloud" : "Search in Anticloud"}
+                </span>
               </span>
             </span>
             <kbd className="hidden h-6 items-center gap-0.5 rounded-full border bg-background px-2 font-mono text-xs font-medium text-muted-foreground select-none sm:inline-flex">
@@ -42,6 +46,8 @@ export function SiteHeader() {
           </Button>
         </div>
 
+        {!guest && (
+        <>
         <SearchCommand open={isSearchOpen} onOpenChange={setIsSearchOpen} />
 
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
@@ -67,6 +73,8 @@ export function SiteHeader() {
 
           <JobsDrawer />
         </div>
+        </>
+        )}
       </div>
     </header>
   );

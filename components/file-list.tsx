@@ -349,7 +349,6 @@ export function FileList({
           isOpen={isUploadOpen}
           onOpenChange={setIsUploadOpen}
           currentFolderPath={currentFolderPath}
-          onSuccess={handleSuccess}
         />
       </div>
     );
@@ -557,7 +556,6 @@ export function FileList({
         isOpen={isUploadOpen}
         onOpenChange={setIsUploadOpen}
         currentFolderPath={currentFolderPath}
-        onSuccess={handleSuccess}
       />
 
       {/* Floating Selection Toolbar */}

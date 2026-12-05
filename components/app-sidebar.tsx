@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams, useRouter } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { NavMain } from "@/components/nav-main";
 import { NavSecondary } from "@/components/nav-secondary";
@@ -38,6 +38,9 @@ import {
   StarIcon,
   ClockIcon,
   HardDriveIcon,
+  GlobeIcon,
+  LogInIcon,
+  UserPlusIcon,
 } from "lucide-react";
 
 interface AppSidebarUser {
@@ -58,10 +61,12 @@ const adminNavItems = [
 export function AppSidebar({
   user,
   ...props
-}: React.ComponentProps<typeof Sidebar> & { user: AppSidebarUser }) {
+}: React.ComponentProps<typeof Sidebar> & {
+  /** null = guest (public pages): same layout, sign-in-only parts disabled or hidden. */
+  user: AppSidebarUser | null;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const router = useRouter();
   const [isUploadOpen, setIsUploadOpen] = React.useState(false);
   const { isMobile, setOpenMobile } = useSidebar();
 
@@ -72,8 +77,9 @@ export function AppSidebar({
 
   const currentUser = user;
 
+  const isGuest = !currentUser;
   const isAdmin =
-    currentUser.role === "ADMIN" || currentUser.role === "SUPERADMIN";
+    currentUser?.role === "ADMIN" || currentUser?.role === "SUPERADMIN";
 
   const currentFolderPath = searchParams.get("folderPath") ?? "/";
 
@@ -87,7 +93,8 @@ export function AppSidebar({
     { title: "Notifications", url: "/notifications", icon: <BellIcon /> },
     { title: "Recycle Bin", url: "/trash", icon: <Trash2Icon /> },
     { title: "Storage", url: "/storage", icon: <HardDriveIcon /> },
-  ];
+  ].map((item) => ({ ...item, disabled: isGuest }));
+  navMain.push({ title: "Public files", url: "/public", icon: <GlobeIcon />, disabled: false });
 
   return (
     <>
@@ -100,7 +107,7 @@ export function AppSidebar({
                 tooltip="Anticloud"
                 className="data-[slot=sidebar-menu-button]:p-1.5!"
               >
-                <Link href="/files">
+                <Link href={isGuest ? "/public" : "/files"}>
                   <CloudIcon className="size-5!" />
                   <span className="text-base font-semibold">Anticloud</span>
                 </Link>
@@ -113,6 +120,7 @@ export function AppSidebar({
               {/* Pill button when expanded; icon button with tooltip when collapsed. */}
               <SidebarMenuButton
                 tooltip="Upload file"
+                disabled={isGuest}
                 onClick={() => {
                   if (isMobile) setOpenMobile(false);
                   setIsUploadOpen(true);
@@ -157,6 +165,7 @@ export function AppSidebar({
             </SidebarGroup>
           )}
 
+          {!isGuest && (
           <NavSecondary
             items={[
               {
@@ -167,27 +176,48 @@ export function AppSidebar({
             ]}
             className="mt-auto"
           />
+          )}
         </SidebarContent>
 
         <SidebarFooter className="pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <NavUser
-            user={{
-              name: currentUser.name,
-              email: currentUser.email,
-              avatar: currentUser.image ?? "",
-            }}
-          />
+          {currentUser ? (
+            <NavUser
+              user={{
+                name: currentUser.name,
+                email: currentUser.email,
+                avatar: currentUser.image ?? "",
+              }}
+            />
+          ) : (
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Sign in" className="h-11 md:h-9">
+                  <Link href="/sign-in">
+                    <LogInIcon />
+                    <span>Sign in</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Create account" className="h-11 md:h-9">
+                  <Link href="/sign-up">
+                    <UserPlusIcon />
+                    <span>Create account</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          )}
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>
-      <UploadDialog
-        isOpen={isUploadOpen}
-        onOpenChange={setIsUploadOpen}
-        currentFolderPath={currentFolderPath}
-        onSuccess={() => {
-          router.refresh();
-        }}
-      />
+      {!isGuest && (
+        <UploadDialog
+          isOpen={isUploadOpen}
+          onOpenChange={setIsUploadOpen}
+          currentFolderPath={currentFolderPath}
+        />
+      )}
     </>
   );
 }

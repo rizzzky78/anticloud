@@ -17,6 +17,8 @@ export function NavMain({
     title: string
     url: string
     icon?: React.ReactNode
+    /** Shown but not usable (e.g. needs sign-in for guests). */
+    disabled?: boolean
   }[]
 }) {
   const pathname = usePathname()
@@ -27,6 +29,12 @@ export function NavMain({
         <SidebarMenu>
           {items.map((item) => (
             <SidebarMenuItem key={item.title}>
+              {item.disabled ? (
+                <SidebarMenuButton disabled className="h-11 md:h-9">
+                  {item.icon}
+                  <span>{item.title}</span>
+                </SidebarMenuButton>
+              ) : (
               <SidebarMenuButton
                 asChild
                 className="h-11 md:h-9"
@@ -38,6 +46,7 @@ export function NavMain({
                   <span>{item.title}</span>
                 </Link>
               </SidebarMenuButton>
+              )}
             </SidebarMenuItem>
           ))}
         </SidebarMenu>

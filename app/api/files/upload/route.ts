@@ -148,6 +148,11 @@ export async function POST(request: NextRequest) {
     const nodeStream = Readable.fromWeb(
       body as Parameters<typeof Readable.fromWeb>[0],
     );
+    // Client cancel / refresh / tab close: fail the stream at once so storage
+    // aborts the multipart upload and drops the parts already received.
+    const onAbort = () => nodeStream.destroy(new Error("Upload aborted by client"));
+    if (request.signal.aborted) onAbort();
+    else request.signal.addEventListener("abort", onAbort, { once: true });
 
     // Hash while streaming: one pass, no buffering (plan/phase-23).
     const hashing = hashStream(nodeStream);

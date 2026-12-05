@@ -3,7 +3,7 @@ import { type NextRequest } from "next/server";
 import type { Role } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth-context";
 import { db } from "@/lib/db";
-import { buildObjectKey, putObject, removeObject } from "@/lib/storage";
+import { buildObjectKey, putObject, removeObject, abortIncompleteUpload } from "@/lib/storage";
 import { getCachedAccess, hasMinimumLevel } from "@/lib/permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { mimeTypeSchema } from "@/lib/paths";
@@ -108,8 +108,17 @@ export async function PUT(
     const nodeStream = Readable.fromWeb(
       body as Parameters<typeof Readable.fromWeb>[0],
     );
+    // Client cancel / refresh: fail the stream so the partial upload is dropped.
+    const onAbort = () => nodeStream.destroy(new Error("Upload aborted by client"));
+    if (request.signal.aborted) onAbort();
+    else request.signal.addEventListener("abort", onAbort, { once: true });
     const hashing = hashStream(nodeStream);
-    await putObject(newKey, hashing.stream, size, { "Content-Type": declaredMime });
+    try {
+      await putObject(newKey, hashing.stream, size, { "Content-Type": declaredMime });
+    } catch (err) {
+      await abortIncompleteUpload(newKey);
+      throw err;
+    }
     if (hashing.bytes() !== size) {
       await removeObject(newKey).catch(() => {});
       return Response.json(

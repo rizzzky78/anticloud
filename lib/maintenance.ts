@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { redis } from "@/lib/redis";
-import { listObjects, removeObjects, KeyPrefix } from "@/lib/storage";
+import {
+  listObjects,
+  removeObjects,
+  listIncompleteUploads,
+  abortMultipartUpload,
+  KeyPrefix,
+} from "@/lib/storage";
 import { bustFileMeta } from "@/lib/file-meta";
 import { invalidatePermCache } from "@/lib/permissions";
 import { invalidateUserSearchCache } from "@/lib/search";
@@ -157,7 +163,7 @@ async function unreferencedKeys(keys: string[]): Promise<string[]> {
 /**
  * Remove storage objects no database row references: leftovers from crashed
  * uploads, failed compensations, or object deletes that failed after their
- * row was removed. Runs at most once a day; objects inside the grace window
+ * row was removed, plus stale unfinished multipart uploads. Runs at most once a day; objects inside the grace window
  * are never touched.
  */
 export async function sweepOrphanObjects(now = new Date()): Promise<number> {
@@ -184,6 +190,16 @@ export async function sweepOrphanObjects(now = new Date()): Promise<number> {
     }
   }
   if (batch.length > 0) await flush();
+
+  // Unfinished multipart uploads (interrupted uploads whose server process
+  // died before it could abort them) hold storage but are not listed objects.
+  for (const prefix of SWEPT_PREFIXES) {
+    for await (const up of listIncompleteUploads(`${prefix}/`)) {
+      if (!up.initiated || up.initiated.getTime() >= cutoff) continue;
+      await abortMultipartUpload(up.key, up.uploadId).catch(() => {});
+      removed++;
+    }
+  }
   return removed;
 }
 
