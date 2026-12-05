@@ -58,3 +58,6 @@ STACK.md
 /playwright-report
 /blob-report
 /tests/e2e/.auth
+
+# demo seed media cache + generated credentials
+/.seed-cache/

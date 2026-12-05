@@ -1,0 +1,70 @@
+# =============================================================================
+# anticloud — persistent backing services for running the app on THIS machine
+#
+#   docker compose -f docker-compose.local.yml up -d --wait
+#
+# The app itself runs on the host (`bun run build && bun run start`, plus
+# `bun run worker.ts`) and reaches these services on localhost. Ports are
+# offset so they never collide with other local stacks or the test suite:
+#
+#   Postgres  localhost:15432
+#   Redis     localhost:16379
+#   MinIO     localhost:19000   (console :19001)
+#
+# Credentials come from `.env` (LOCAL_PG_* / MINIO_ACCESS_KEY / MINIO_SECRET_KEY)
+# and must match DATABASE_URL / MINIO_* there. Data lives in named volumes, so
+# `down` keeps it; `down -v` wipes everything.
+# =============================================================================
+name: anticloud-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LOCAL_PG_USER:?set LOCAL_PG_USER in .env}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD:?set LOCAL_PG_PASSWORD in .env}
+      POSTGRES_DB: ${LOCAL_PG_DB:-anticloud}
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    # Chainguard's maintained MinIO build (the official image is no longer on
+    # Docker Hub). Distroless: no shell, so no container healthcheck.
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
+    ports:
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+    volumes:
+      - miniodata:/data
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:

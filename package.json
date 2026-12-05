@@ -9,6 +9,7 @@
     "lint": "eslint",
     "setup:fts": "bun run scripts/setup-fts.ts",
     "create:superadmin": "bun run scripts/create-superadmin.ts",
+    "seed": "bun run scripts/seed.ts",
     "backfill:thumbnails": "bun run scripts/backfill-thumbnails.ts",
     "backfill:checksums": "bun run scripts/backfill-checksums.ts",
     "test": "bun run scripts/test-runner.ts",
