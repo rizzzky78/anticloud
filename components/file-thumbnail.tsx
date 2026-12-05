@@ -3,7 +3,42 @@
 import { useState } from "react";
 import { Play } from "lucide-react";
 import { getFileIcon } from "@/components/file-list-types";
+import { fileExtension } from "@/lib/preview-kind";
 import { cn } from "@/lib/utils";
+
+/** Short upper-case extension ("PPTX"), or "" for extension-less/odd names. */
+export function displayExtension(name: string): string {
+  if (name.lastIndexOf(".") <= 0) return "";
+  const ext = fileExtension(name);
+  return ext.length <= 6 ? ext.toUpperCase() : "";
+}
+
+/**
+ * Large type icon with the file extension underneath, for files that have no
+ * visual preview, so e.g. a .pptx and a .docx are told apart at a glance.
+ */
+export function FileTypeIcon({
+  mimeType,
+  displayName,
+  className,
+}: {
+  mimeType: string;
+  displayName: string;
+  className?: string;
+}) {
+  const Icon = getFileIcon(mimeType);
+  const ext = displayExtension(displayName);
+  return (
+    <div className={cn("flex flex-col items-center gap-2", className)}>
+      <Icon className="size-12 shrink-0 text-muted-foreground" />
+      {ext && (
+        <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide text-primary">
+          {ext}
+        </span>
+      )}
+    </div>
+  );
+}
 
 interface FileThumbnailProps {
   fileId: string;
@@ -92,7 +127,7 @@ export function FileThumbnail({
             )}
           </>
         ) : (
-          <Icon className="size-12 text-muted-foreground shrink-0" />
+          <FileTypeIcon mimeType={mimeType} displayName={displayName} />
         )}
       </div>
     );
