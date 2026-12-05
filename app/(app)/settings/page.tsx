@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import { useSession, authClient, signOut } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -23,14 +22,12 @@ import { AvatarUploader } from "@/components/avatar-uploader";
 import { AccountSecurity } from "@/components/account-security";
 import { GoogleDriveSettings } from "@/components/google-drive-settings";
 import { PageHeader } from "@/components/page-header";
+import { ThemePalettePicker } from "@/components/theme-palette-picker";
 import {
-  Sun,
-  Moon,
   LogOut,
   Shield,
   Mail,
   CircleUser,
-  Laptop,
   KeyRound,
   Clock,
 } from "lucide-react";
@@ -50,7 +47,6 @@ const profileSchema = z.object({
 export default function SettingsPage() {
   const { data: session, isPending: sessionLoading } = useSession();
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
 
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -296,46 +292,12 @@ export default function SettingsPage() {
                 Appearance
               </CardTitle>
               <CardDescription className="text-xs">
-                Choose your preferred theme.
+                Pick a mode, then a color palette for light and dark.
               </CardDescription>
             </CardHeader>
             <Separator />
             <CardContent className="px-4 pt-4 pb-5 sm:px-6">
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  {
-                    value: "light",
-                    label: "Light",
-                    icon: <Sun className="size-4 text-amber-500" />,
-                  },
-                  {
-                    value: "dark",
-                    label: "Dark",
-                    icon: <Moon className="size-4 text-indigo-400" />,
-                  },
-                  {
-                    value: "system",
-                    label: "System",
-                    icon: <Laptop className="size-4 text-muted-foreground" />,
-                  },
-                ].map(({ value, label, icon }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setTheme(value)}
-                    aria-pressed={theme === value}
-                    className={[
-                      "flex min-h-16 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border py-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                      theme === value
-                        ? "border-primary bg-primary/8 text-primary ring-1 ring-primary/30"
-                        : "border-border bg-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground",
-                    ].join(" ")}
-                  >
-                    {icon}
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <ThemePalettePicker />
             </CardContent>
           </Card>
 

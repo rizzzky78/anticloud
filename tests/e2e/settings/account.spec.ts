@@ -192,10 +192,30 @@ test.describe("settings: profile and avatar", () => {
 
   test("switches the theme", async ({ page }) => {
     await page.goto("/settings");
-    await page.getByRole("button", { name: "Dark" }).click();
-    await expect(page.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+    const modes = page.getByRole("radiogroup", { name: "Color mode" });
+    await modes.getByRole("radio", { name: "Dark" }).click();
+    await expect(modes.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
     await expect(page.locator("html")).toHaveClass(/dark/);
-    await page.getByRole("button", { name: "Light" }).click();
+    await modes.getByRole("radio", { name: "Light" }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
+  });
+
+  test("picks a palette per mode and keeps it after reload", async ({ page }) => {
+    await page.goto("/settings");
+    const dark = page.getByRole("radiogroup", { name: "Dark theme" });
+    await dark.getByRole("radio", { name: "Midnight" }).click();
+    await expect(dark.getByRole("radio", { name: "Midnight" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-palette-dark", "midnight");
+
+    const light = page.getByRole("radiogroup", { name: "Light theme" });
+    await light.getByRole("radio", { name: "Evergreen" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-palette-light", "evergreen");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-palette-dark", "midnight");
+    await expect(page.locator("html")).toHaveAttribute("data-palette-light", "evergreen");
+
+    await light.getByRole("radio", { name: "Classic" }).click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-palette-light", /.*/);
   });
 });
