@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Card,
   CardContent,
@@ -267,6 +268,7 @@ export default function NotificationsPage() {
                 </p>
               </div>
             ) : (
+              <ScrollArea className="max-h-[min(40rem,70dvh)]">
               <ul className="divide-y divide-border/40">
                 {notifications.map((item) => {
                   const isUnread = !item.readAt;
@@ -312,6 +314,7 @@ export default function NotificationsPage() {
                   );
                 })}
               </ul>
+              </ScrollArea>
             )}
 
             {nextCursor && !loading && !loadError && (

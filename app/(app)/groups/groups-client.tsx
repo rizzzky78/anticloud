@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -270,7 +271,8 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
               {isAdmin && <span className="text-xs">Create one to share files with a team.</span>}
             </div>
           ) : (
-            <ul className="max-h-[40dvh] divide-y overflow-y-auto @3xl/main:max-h-[60dvh]">
+            <ScrollArea className="max-h-[40dvh] @3xl/main:max-h-[60dvh]">
+            <ul className="divide-y">
               {visibleGroups.map((g) => (
                 <li key={g.id}>
                   <button
@@ -297,6 +299,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                 </li>
               ))}
             </ul>
+            </ScrollArea>
           )}
         </CardContent>
       </Card>
@@ -366,7 +369,8 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                     disabled={isPending}
                   />
                   {memberHits.length > 0 && (
-                    <ul className="divide-y rounded-lg border">
+                    <ScrollArea className="max-h-48 rounded-lg border">
+                    <ul className="divide-y">
                       {memberHits.map((u) => (
                         <li key={u.id}>
                           <button
@@ -387,6 +391,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                         </li>
                       ))}
                     </ul>
+                    </ScrollArea>
                   )}
                 </div>
               )}
@@ -396,7 +401,8 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                 {detail.members.length === 0 ? (
                   <p className="text-sm text-muted-foreground">This group has no members yet.</p>
                 ) : (
-                  <ul className="divide-y rounded-lg border">
+                  <ScrollArea className="max-h-80 rounded-lg border">
+                  <ul className="divide-y">
                     {detail.members.map((m) => (
                       <li key={m.userId} className="flex items-center justify-between gap-2 py-2 pr-1.5 pl-3 sm:gap-3 sm:py-2.5 sm:pr-3">
                         <div className="flex items-center gap-3 min-w-0">
@@ -448,6 +454,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                       </li>
                     ))}
                   </ul>
+                  </ScrollArea>
                 )}
               </div>
             </CardContent>

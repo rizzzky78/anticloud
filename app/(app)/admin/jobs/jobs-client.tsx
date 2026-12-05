@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { retryDeadJob } from "@/actions/jobs";
 import { unwrap } from "@/lib/result";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Table,
   TableBody,
@@ -294,6 +295,7 @@ export function JobsClient({
               </TabsList>
             </CardHeader>
             <CardContent className="p-0">
+              <ScrollArea className="max-h-[min(36rem,65dvh)]">
               <Table className="table-fixed">
                 <TableHeader>
                   <TableRow>
@@ -392,6 +394,7 @@ export function JobsClient({
                   )}
                 </TableBody>
               </Table>
+              </ScrollArea>
             </CardContent>
           </Tabs>
         </Card>

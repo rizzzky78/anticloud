@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -261,6 +262,7 @@ export function AuditClient({
       <Card className="overflow-hidden border border-border/80 py-0 shadow-xs">
         <CardContent className="p-0">
           <div className="relative">
+            <ScrollArea className="max-h-[min(36rem,65dvh)]">
             <Table className="table-fixed">
               <TableHeader className="bg-muted/30">
                 <TableRow>
@@ -355,6 +357,7 @@ export function AuditClient({
                 )}
               </TableBody>
             </Table>
+            </ScrollArea>
           </div>
 
           {/* Pagination */}

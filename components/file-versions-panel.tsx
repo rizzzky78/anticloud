@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { Download, History, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -112,7 +113,8 @@ export function FileVersionsPanel({
           </span>
         </div>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ScrollArea className="max-h-96 rounded-lg border">
+        <ul className="divide-y">
           {versions?.map((v) => (
             <li key={v.id} className="flex items-center justify-between gap-2 py-2 pr-1.5 pl-3 sm:gap-3 sm:px-4 sm:py-3">
               <div className="flex flex-col min-w-0">
@@ -162,6 +164,7 @@ export function FileVersionsPanel({
             </li>
           ))}
         </ul>
+        </ScrollArea>
       )}
 
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>

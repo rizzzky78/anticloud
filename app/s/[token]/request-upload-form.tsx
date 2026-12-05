@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { CheckCircle2, Loader2, UploadCloud, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -154,7 +155,8 @@ export function RequestUploadForm({ token, maxBytes, allowedExtensions, uploadsL
       </label>
 
       {items.length > 0 && (
-        <ul className="divide-y rounded-lg border" aria-live="polite">
+        <ScrollArea className="max-h-72 rounded-lg border">
+        <ul className="divide-y" aria-live="polite">
           {items.map((it, i) => (
             <li key={i} className="space-y-1.5 px-3 py-2.5 text-sm">
               <div className="flex items-center gap-2">
@@ -173,6 +175,7 @@ export function RequestUploadForm({ token, maxBytes, allowedExtensions, uploadsL
             </li>
           ))}
         </ul>
+        </ScrollArea>
       )}
 
       {items.some((it) => it.status === "done") && !busy && (

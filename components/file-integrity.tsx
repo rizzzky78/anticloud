@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Fingerprint, Files } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { getFileIntegrity } from "@/actions/duplicates";
 import { unwrap } from "@/lib/result";
 import type { DuplicateFile } from "@/lib/duplicates";
@@ -66,6 +67,7 @@ export function FileIntegrity({ fileId, version }: { fileId: string; version: nu
           <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             <Files className="size-3.5" /> Identical files ({duplicates.length})
           </p>
+          <ScrollArea className="max-h-40">
           <ul className="space-y-1">
             {duplicates.map((d) => (
               <li key={d.id} className="text-sm">
@@ -80,6 +82,7 @@ export function FileIntegrity({ fileId, version }: { fileId: string; version: nu
               </li>
             ))}
           </ul>
+          </ScrollArea>
         </div>
       )}
     </div>

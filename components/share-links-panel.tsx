@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -136,7 +137,8 @@ function ActivityList({ linkId }: { linkId: string }) {
   }
   if (items.length === 0) return <p className="py-2 text-xs text-muted-foreground">No activity yet.</p>;
   return (
-    <ul className="max-h-56 space-y-1.5 overflow-y-auto py-2">
+    <ScrollArea className="max-h-56">
+    <ul className="space-y-1.5 py-2">
       {items.map((a) => {
         const { label, Icon } = EVENT_LABEL[a.event];
         return (
@@ -156,6 +158,7 @@ function ActivityList({ linkId }: { linkId: string }) {
         );
       })}
     </ul>
+    </ScrollArea>
   );
 }
 
@@ -329,7 +332,8 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
           <Loader2 className="size-4 animate-spin" /> Loading links…
         </div>
       ) : links.length > 0 ? (
-        <ul className="divide-y rounded-xl border">
+        <ScrollArea className="max-h-[28rem] rounded-xl border">
+        <ul className="divide-y">
           {links.map((link) => {
             const status = linkStatus(link);
             return (
@@ -477,6 +481,7 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
             );
           })}
         </ul>
+        </ScrollArea>
       ) : null}
 
       <ShareLinkQrDialog

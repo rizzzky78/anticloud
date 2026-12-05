@@ -11,6 +11,7 @@ import { unwrap } from "@/lib/result";
 import { canManage } from "@/lib/ui-access";
 import { GroupSharesPanel } from "@/components/group-shares-panel";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -542,6 +543,7 @@ export function FileSharingPanel({
           </div>
         ) : (
           <div className="border rounded-xl overflow-hidden shadow-xs bg-card">
+            <ScrollArea className="max-h-96">
             <div className="divide-y">
               {permissions.map((grant) => {
                 const grantUser = grant.user;
@@ -630,6 +632,7 @@ export function FileSharingPanel({
                 );
               })}
             </div>
+            </ScrollArea>
           </div>
         )}
       </div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { Loader2, Trash2, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -172,7 +173,8 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
       ) : grants.length === 0 ? (
         <p className="text-xs text-muted-foreground">Not shared with any group.</p>
       ) : (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ScrollArea className="max-h-80 rounded-xl border bg-card">
+        <ul className="divide-y">
           {grants.map((grant) => (
             <li key={grant.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
               <div className="min-w-0">
@@ -221,6 +223,7 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
             </li>
           ))}
         </ul>
+        </ScrollArea>
       )}
     </div>
   );

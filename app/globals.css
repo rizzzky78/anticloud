@@ -505,3 +505,16 @@
 .dark .markdown-preview .hljs-selector-pseudo { color: #7ee787; }
 .dark .markdown-preview .hljs-addition { color: #aff5b4; background: #033a16; }
 .dark .markdown-preview .hljs-deletion { color: #ffdcd7; background: #67060c; }
+
+/*
+ * A ScrollArea capped with `max-h-*` (rather than a fixed height) scrolls: the
+ * viewport inherits the root's max-height instead of growing past it.
+ */
+[data-slot="scroll-area"] > [data-slot="scroll-area-viewport"] {
+  max-height: inherit;
+}
+/* Radix wraps content in a `display: table` box that grows to its content's
+   width, which defeats `truncate` and fixed tables. Block keeps it at 100%. */
+[data-slot="scroll-area-viewport"] > div {
+  display: block !important;
+}

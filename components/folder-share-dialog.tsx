@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { Loader2, Share2, Trash2, User, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -178,7 +179,8 @@ function FolderPeoplePanel({
               </Button>
             )}
             {hits.length > 0 && (
-              <ul className="divide-y rounded-lg border max-h-40 overflow-y-auto">
+              <ScrollArea className="max-h-40 rounded-lg border">
+              <ul className="divide-y">
                 {hits.map((u) => (
                   <li key={u.id}>
                     <button
@@ -194,6 +196,7 @@ function FolderPeoplePanel({
                   </li>
                 ))}
               </ul>
+              </ScrollArea>
             )}
             {groups.length > 0 && (
               <Select
@@ -261,7 +264,8 @@ function FolderPeoplePanel({
         ) : shares.length === 0 ? (
           <p className="text-xs text-muted-foreground">This folder is not shared yet.</p>
         ) : (
-          <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
+          <ScrollArea className="max-h-64 rounded-lg border">
+          <ul className="divide-y">
             {shares.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2">
                 <div className="min-w-0 flex-1">
@@ -308,6 +312,7 @@ function FolderPeoplePanel({
               </li>
             ))}
           </ul>
+          </ScrollArea>
         )}
       </div>
       <div className="flex justify-start">

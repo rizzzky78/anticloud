@@ -8,6 +8,7 @@ import { listOwnDuplicateGroups } from "@/lib/duplicates";
 import { formatBytes } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { CategoryChart, TopUsersChart, UploadActivityChart, UsageDonut } from "@/components/storage-charts";
 import { PageHeader } from "@/components/page-header";
 
@@ -146,6 +147,7 @@ export default async function StoragePage() {
             {largest.length === 0 ? (
               <p className="text-sm text-muted-foreground">No files yet.</p>
             ) : (
+              <ScrollArea className="max-h-96">
               <ul className="divide-y">
                 {largest.map((f) => {
                   const Icon = getFileIcon(f.mimeType);
@@ -172,6 +174,7 @@ export default async function StoragePage() {
                   );
                 })}
               </ul>
+              </ScrollArea>
             )}
           </CardContent>
         </Card>
@@ -188,6 +191,7 @@ export default async function StoragePage() {
         </CardHeader>
         {duplicateGroups.length > 0 && (
           <CardContent>
+            <ScrollArea className="max-h-[28rem]">
             <ul className="space-y-4">
               {duplicateGroups.map((g) => (
                 <li key={g.sha256} className="space-y-1.5">
@@ -208,6 +212,7 @@ export default async function StoragePage() {
                 </li>
               ))}
             </ul>
+            </ScrollArea>
           </CardContent>
         )}
       </Card>

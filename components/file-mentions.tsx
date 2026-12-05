@@ -7,6 +7,7 @@ import {
   AvatarFallback as UiAvatarFallback,
 } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Popover,
   PopoverContent,
@@ -195,6 +196,7 @@ export function FileMentions({
         )}
       </div>
 
+      <ScrollArea className="max-h-64">
       <div className="flex flex-col gap-2">
         {mentions.map((user) => (
           <div
@@ -242,6 +244,7 @@ export function FileMentions({
           </p>
         )}
       </div>
+      </ScrollArea>
     </div>
   );
 }
