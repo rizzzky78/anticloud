@@ -72,8 +72,24 @@ describe("lib/permissions", () => {
 
     it("restricts anonymous callers to live, public, unrestricted files with no parameters", () => {
       const sql = accessibleFilesSql(null);
-      expect(sql.sql).toBe(`${LIVE} AND f.visibility = 'PUBLIC' AND f."isMentionRestricted" = false`);
+      expect(sql.sql.startsWith(`${LIVE} AND f.visibility = 'PUBLIC' AND f."isMentionRestricted" = false`)).toBe(true);
       expect(sql.values).toEqual([]);
+    });
+
+    it("hides every file inside an isolated folder from anonymous callers", () => {
+      const sql = accessibleFilesSql(null).sql.replace(/\s+/g, " ");
+      expect(sql).toContain(
+        `AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND (f."folderPath" = iso.path OR starts_with(f."folderPath", iso.path || '/')))`,
+      );
+    });
+
+    it.each(["ADMIN", "EDITOR", "VIEWER", "GUEST"])("applies the isolation gate with membership exemptions for %s", (role) => {
+      const sql = accessibleFilesSql({ id: "u1", role }).sql;
+      expect(sql).toContain("FROM folder iso");
+      expect(sql).toContain("iso.isolated");
+      for (const exemption of [`iso."ownerId" IS DISTINCT FROM`, `iso."dedicatedUserId" IS DISTINCT FROM`, "group_member igm", "folder_permission ifp"]) {
+        expect(sql).toContain(exemption);
+      }
     });
 
     it("lets SUPERADMIN see every live file", () => {

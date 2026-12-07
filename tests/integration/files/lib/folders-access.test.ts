@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { assertCanUpload, folderGrantForPath, getFolderAccess } from "@/lib/folders";
+import { assertCanUpload, folderGrantForPath, getFolderAccess, isIsolatedPath } from "@/lib/folders";
 import { assertEditAccess, assertNotReadOnly, assertWriteAccess } from "@/lib/file-access";
 import { AppError } from "@/lib/result";
 import { actAs, createUser, uploadFile } from "../../../helpers";
@@ -14,8 +14,8 @@ describe("lib/folders", () => {
   it("root and ungoverned paths are an open namespace", async () => {
     const user = await createUser();
     const u = { id: user.id, role: "VIEWER" as const };
-    expect(await folderGrantForPath(u, "/")).toEqual({ level: null, earliestExpiry: null, governed: false });
-    expect(await folderGrantForPath(u, "/free/zone")).toEqual({ level: null, earliestExpiry: null, governed: false });
+    expect(await folderGrantForPath(u, "/")).toEqual({ level: null, earliestExpiry: null, governed: false, blocked: false });
+    expect(await folderGrantForPath(u, "/free/zone")).toEqual({ level: null, earliestExpiry: null, governed: false, blocked: false });
 
     const root = await getFolderAccess(u, "/");
     expect(root).toMatchObject({ path: "/", exists: false, canUpload: true, canManage: false, level: null });
@@ -64,8 +64,8 @@ describe("lib/folders", () => {
     });
 
     const e = { id: editor.id, role: "VIEWER" as const };
-    expect(await folderGrantForPath(e, "/shared")).toEqual({ level: "VIEWER", earliestExpiry: null, governed: true });
-    expect(await folderGrantForPath(e, "/shared/sub/x")).toEqual({ level: "EDITOR", earliestExpiry: soon, governed: true });
+    expect(await folderGrantForPath(e, "/shared")).toEqual({ level: "VIEWER", earliestExpiry: null, governed: true, blocked: false });
+    expect(await folderGrantForPath(e, "/shared/sub/x")).toEqual({ level: "EDITOR", earliestExpiry: soon, governed: true, blocked: false });
     expect(await getFolderAccess(e, "/shared")).toMatchObject({ canUpload: false, canManage: false });
     expect(await getFolderAccess(e, "/shared/sub")).toMatchObject({ canUpload: true, canManage: false });
 
@@ -174,5 +174,38 @@ describe("lib/file-access", () => {
         expect(err).toMatchObject({ code: "READ_ONLY", status: 423, message: "This file is read-only" });
       }
     }
+  });
+
+  it("isolated folders block non-members on the whole subtree; members and SUPERADMIN pass", async () => {
+    const owner = await createUser();
+    const dedicated = await createUser();
+    const sharee = await createUser();
+    const stranger = await createUser();
+    const admin = await createUser({ role: "SUPERADMIN" });
+    const vault = await db.folder.create({
+      data: { path: "/vault", name: "vault", ownerId: owner.id, isolated: true, dedicatedUserId: dedicated.id, dedicatedRole: "VIEWER" },
+    });
+    await db.folderPermission.create({ data: { folderId: vault.id, userId: sharee.id, role: "EDITOR" } });
+    await db.folderPermission.create({
+      data: { folderId: vault.id, userId: stranger.id, role: "ADMIN", expiresAt: new Date(Date.now() - 1000) },
+    });
+
+    expect(await isIsolatedPath("/vault/deep/er")).toBe(true);
+    expect(await isIsolatedPath("/vaulted")).toBe(false);
+    expect(await isIsolatedPath("/")).toBe(false);
+
+    const s = { id: stranger.id, role: "ADMIN" as const };
+    // An expired share does not count as membership; a global ADMIN role does not bypass isolation.
+    expect(await folderGrantForPath(s, "/vault/deep")).toEqual({ level: null, earliestExpiry: null, governed: true, blocked: true });
+    expect(await getFolderAccess(s, "/vault")).toMatchObject({ exists: false, ownerId: null, isolated: false, level: null, canUpload: false });
+    const err = await assertCanUpload(s, "/vault/deep").catch((e) => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect(err.code).toBe("FORBIDDEN");
+
+    expect(await folderGrantForPath({ id: owner.id, role: "VIEWER" }, "/vault/x")).toMatchObject({ level: "ADMIN", blocked: false });
+    expect(await folderGrantForPath({ id: dedicated.id, role: "VIEWER" }, "/vault/x")).toMatchObject({ level: "VIEWER", blocked: false });
+    expect(await folderGrantForPath({ id: sharee.id, role: "VIEWER" }, "/vault/x")).toMatchObject({ level: "EDITOR", blocked: false });
+    expect(await folderGrantForPath({ id: admin.id, role: "SUPERADMIN" }, "/vault/x")).toMatchObject({ blocked: false });
+    expect(await folderGrantForPath(s, "/vaulted")).toMatchObject({ blocked: false, governed: false });
   });
 });
