@@ -2,34 +2,39 @@
 
 | Field | Value |
 |---|---|
-| Report ID | TR-2026-12-07-01 |
-| System under test | anticloud `0.1.0`, branch `main`, base commit `59ca753` + working-tree changes listed in §8 |
-| Test campaign | Regression after 20 feature commits (`926a84c`…`59ca753`) landed since the last green run (2026-12-05) |
-| Execution date | 2026-12-07, 09:43 – 11:10 UTC (16:43 – 18:10 WIB) |
+| Report ID | TR-2026-12-07-01, revision 2 |
+| System under test | anticloud `0.1.0`, branch `main` at `75956ff` (all changes committed and pushed, see §8) |
+| Test campaign | Phase A: regression after 20 feature commits (`926a84c`…`59ca753`) landed since the last green run (2026-12-05). Phase B: closing the coverage gaps found in phase A (§7.1) |
+| Execution date | 2026-12-07, 09:43 – 11:55 UTC (16:43 – 18:55 WIB) |
 | Entry point | `bun run test` → `scripts/test-runner.ts` (single command, all suites) |
 | Execution host | Local workstation, disposable Docker services |
-| **Final verdict** | **PASSED — 2,201 / 2,201 tests, 0 failed, 0 skipped, 0 flaky** |
+| **Final verdict** | **PASSED — 2,386 / 2,386 tests, 0 failed, 0 skipped, 0 flaky (iteration 9)** |
 
 ---
 
 ## 1. Executive summary
 
-The full suite was re-run against the current tip of `main`. The first iteration failed **67** tests and could not run the e2e suite at all (**87 skipped**). Over five iterations, every failure was traced to a root cause and fixed. The final run was a clean single execution of all four suites:
+The full suite was re-run against the tip of `main`. The first iteration failed **67** tests and could not run the e2e suite at all (**87 skipped**). Over five iterations (phase A), every failure was traced to a root cause and fixed, ending in a clean run of 2,201 tests. Phase B (iterations 6–9) then added focused tests for every module listed as a gap in §7.1. Those tests exposed two more product defects (D-13, D-14), both fixed. The final run was a clean single execution of all four suites:
 
 | Suite | Files | Tests | Passed | Failed | Skipped | Duration |
 |---|---:|---:|---:|---:|---:|---:|
-| Unit (Vitest, node) | 28 | 842 | 842 | 0 | 0 | 6.3 s |
-| Integration (Vitest, real Postgres/Redis/MinIO) | 47 | 575 | 575 | 0 | 0 | 232.5 s |
-| Components (Vitest, jsdom + Testing Library) | 60 | 694 | 694 | 0 | 0 | 74.4 s |
-| End-to-end (Playwright, Chromium, production build) | 11 | 90 | 90 | 0 | 0 | 326.0 s |
-| **Total** | **146** | **2,201** | **2,201** | **0** | **0** | **11 min 33 s** wall |
+| Unit (Vitest, node) | 29 | 885 | 885 | 0 | 0 | 6.0 s |
+| Integration (Vitest, real Postgres/Redis/MinIO) | 47 | 575 | 575 | 0 | 0 | 280.1 s |
+| Components (Vitest, jsdom + Testing Library) | 67 | 833 | 833 | 0 | 0 | 89.8 s |
+| End-to-end (Playwright, Chromium, production build) | 12 | 93 | 93 | 0 | 0 | 395.5 s |
+| **Total** | **155** | **2,386** | **2,386** | **0** | **0** | **13 min 49 s** wall |
 
-Key outcomes:
+Key outcomes of phase A:
 
 - **One product defect found and fixed (D-10, severity High).** Uploads and file replaces shared one rate-limit bucket with different ceilings (300/min and 20/min). After a folder upload of more than 20 files, the user couldn't replace any file for up to a minute ("Too many uploads"). An earlier e2e "dropped click" retry loop had hidden this bug; the loop has been removed.
 - **Two test-infrastructure defects fixed that could corrupt other runs (D-05, D-06).** A Playwright browser-revision mismatch skipped the whole e2e suite. An e2e background worker left orphaned on Windows drained the test job queue and broke 13 integration tests in the next run.
 - **One weakened assertion restored (D-07).** After the app-only file gate shipped, a password-lock e2e assertion (`status != 200`) passed only because of the gate's 403. It now asserts the real lock response (404).
 - **The suite grew by 25 tests (2,176 → 2,201),** covering features that had no tests: isolated folders, dedicated-folder settings, view preferences, infinite scroll, the app-only file gate, settings sections, the slide viewer and the rate-limit separation.
+
+Key outcomes of phase B:
+
+- **Two more product defects found and fixed.** D-13: the "Dedicated to" person/group picker had no accessible name, so screen readers announced an unnamed combobox. D-14: Markdown previews never showed embedded `data:image/` images, because react-markdown's default URL transform blanked them before the component's own sanitize rules ran. D-14 is verified in a real browser under the production CSP.
+- **Every §7.1 gap is closed, and the suite grew by 185 tests (2,201 → 2,386):** 43 unit, 139 component and 3 e2e, across 8 new component/unit files and 1 new e2e spec.
 
 ---
 
@@ -135,20 +140,26 @@ Ports are offset from the dev stack, so the suite runs alongside the running `an
 | 2 | 10:01:37 | `bun run test` | 2,198 | 2,157 | 41 | 0 | FAILED |
 | 3 | 10:40:05 | `bun run test --only=e2e --no-build` | 90 | 88 | 2 | 0 | FAILED |
 | 4 | 10:47:09 | `bun run test` | 2,201 | 2,200 | 1 | 0 | FAILED |
-| **5** | **10:58:41** | **`bun run test`** | **2,201** | **2,201** | **0** | **0** | **PASSED** |
+| 5 | 10:58:41 | `bun run test` | 2,201 | 2,201 | 0 | 0 | PASSED (end of phase A) |
+| 6 | ≈11:15–11:35 | Targeted `bunx vitest run <new file>` per gap module (8 files) | 185 new | — | — | — | Iterated to green per file (see §5.6) |
+| 7 | ≈11:36 | `bunx vitest run --project unit --project components` | 1,718 | 1,717 | 1 | 0 | FAILED |
+| 8 | 11:39:45 | `bun run test --only=e2e --filter=viewer` (fresh build) | 4 | 4 | 0 | 0 | PASSED |
+| **9** | **11:41:39** | **`bun run test`** | **2,386** | **2,386** | **0** | **0** | **PASSED** |
 
 ### Section matrix (status / duration)
 
-| Section | It. 1 | It. 2 | It. 3 | It. 4 | It. 5 |
-|---|---|---|---|---|---|
-| preflight | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s |
-| services | ✓ 5.2 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s | ✓ 1.1 s |
-| schema | ✓ 8.8 s | ✓ 5.9 s | ✓ 3.8 s | ✓ 3.9 s | ✓ 4.8 s |
-| unit | ✗ 7.3 s (836/837) | ✓ 6.2 s (842) | – | ✓ 4.3 s (842) | ✓ 6.3 s (842) |
-| integration | ✗ 249.4 s (571/573) | ✗ 273.6 s (561/574) | – | ✗ 219.4 s (574/575) | ✓ 232.5 s (575) |
-| components | ✗ 77.3 s (615/678) | ✓ 91.0 s (694) | – | ✓ 79.9 s (694) | ✓ 74.4 s (694) |
-| build | ✓ 56.8 s | ✓ 55.4 s | skipped (`--no-build`) | ✓ 50.3 s | ✓ 47.9 s |
-| e2e | ✗ 27.5 s (0/88, 87 not run) | ✗ 1,493.2 s (60/88) | ✗ 293.7 s (88/90) | ✓ 295.7 s (90) | ✓ 326.0 s (90) |
+| Section | It. 1 | It. 2 | It. 3 | It. 4 | It. 5 | It. 8 | It. 9 |
+|---|---|---|---|---|---|---|---|
+| preflight | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s |
+| services | ✓ 5.2 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s |
+| schema | ✓ 8.8 s | ✓ 5.9 s | ✓ 3.8 s | ✓ 3.9 s | ✓ 4.8 s | ✓ 4.5 s | ✓ 5.1 s |
+| unit | ✗ 7.3 s (836/837) | ✓ 6.2 s (842) | – | ✓ 4.3 s (842) | ✓ 6.3 s (842) | – | ✓ 6.0 s (885) |
+| integration | ✗ 249.4 s (571/573) | ✗ 273.6 s (561/574) | – | ✗ 219.4 s (574/575) | ✓ 232.5 s (575) | – | ✓ 280.1 s (575) |
+| components | ✗ 77.3 s (615/678) | ✓ 91.0 s (694) | – | ✓ 79.9 s (694) | ✓ 74.4 s (694) | – | ✓ 89.8 s (833) |
+| build | ✓ 56.8 s | ✓ 55.4 s | skipped (`--no-build`) | ✓ 50.3 s | ✓ 47.9 s | ✓ 45.1 s | ✓ 51.7 s |
+| e2e | ✗ 27.5 s (0/88, 87 not run) | ✗ 1,493.2 s (60/88) | ✗ 293.7 s (88/90) | ✓ 295.7 s (90) | ✓ 326.0 s (90) | ✓ 35.4 s (4, viewer only) | ✓ 395.5 s (93) |
+
+> Iteration 7 ran outside the runner (two Vitest projects directly), so it has no section row.
 
 > In iteration 2, e2e took 1,493 s because 28 specs each ran to their full 60–180 s timeout. With the drift fixed, e2e runs in about 5 minutes.
 
@@ -202,6 +213,37 @@ Unit and components fully green. 41 failures:
 
 The expected `ERROR [Better Auth]: Invalid password` / `User not found` log lines come from negative-path tests (wrong password, unknown user, throttling) and aren't failures.
 
+### 5.6 Iteration 6 — phase B, focused tests per gap module
+
+Each §7.1 module got a new test file, run on its own with `bunx vitest run --project <unit|components> <file>` until green, then committed separately. Results of the first run of each file:
+
+| File | Tests | First run | Outcome |
+|---|---:|---|---|
+| `tests/unit/lib/preview-kind.test.ts` | 43 | 43/43 | — |
+| `tests/components/infinite-list.test.tsx` | 26 | 26/26 | — |
+| `tests/components/theme-palette-picker.test.tsx` | 10 | 10/10 | — |
+| `tests/components/folder-dedication-fields.test.tsx` | 14 | 4/13 | **D-13** (product, 9 failures); then 1 expectation fixed → D-16 |
+| `tests/components/folder-picker.test.tsx` | 25 | 23/25 | D-16 (2 expectations) |
+| `tests/components/file-viewer.test.tsx` | 28 | 28/28 | — |
+| `tests/components/office-preview.test.tsx` | 19 | 18/19 | D-16 (ESM namespace spy) |
+| `tests/components/markdown-preview.test.tsx` | 17 | 16/17 | **D-14** (product) |
+
+### 5.7 Iteration 7 — unit + components together
+
+1,717/1,718. The one failure was the new 1,000-row spreadsheet test, which took 5.8 s against Vitest's 5 s default while both projects ran in parallel (it passes when run on its own) → **D-15**.
+
+### 5.8 Iteration 8 — new viewer e2e spec on a fresh build
+
+4/4 (setup + 3 viewer tests). The build included the D-14 fix; the spec checks that the embedded PNG actually decodes (`naturalWidth === 1`) under the production CSP (`img-src 'self' blob: data:`).
+
+> An earlier attempt at 11:38 used `--only=build,e2e` and was rejected by the runner's argument parser ("Unknown suite(s) in --only: build"): `build` isn't a selectable suite because `e2e` always builds unless `--no-build` is given. No tests ran; this is an operator error, not an iteration.
+
+### 5.9 Iteration 9 — final acceptance run
+
+**2,386/2,386 passed, 0 skipped, no retries** (`playwright.json` shows no result with `retry > 0`). The five slowest e2e tests: 2FA enable + TOTP sign-in 32.7 s · folder create/rename/delete 10.9 s · admin disable/enable 9.7 s · tags 9.6 s · share as viewer 9.0 s.
+
+The 2FA test takes 15–33 s depending on where the run falls in the 30-second TOTP window: `stableTotp()` waits for a fresh window so the code can't expire mid-submit. This is expected, not a slowdown.
+
 ---
 
 ## 6. Defect log
@@ -222,10 +264,16 @@ Severity: **High** = wrong product behaviour, or corrupts other test runs · **M
 | **D-10** | **Product defect** | **High** | After a folder upload of more than 20 files, replacing any file failed for up to 60 s with 429 "Too many uploads" | `app/api/files/upload/route.ts` (300/60 s) and `app/api/files/[id]/replace/route.ts` (20/60 s) both counted into the same sliding-window key `upload:{userId}`. An e2e retry loop added earlier, on a mistaken "dropped click" diagnosis, hid the failure | Separate buckets, `upload:{id}` and `replace:{id}`, with shared constants `UPLOAD_RATE_LIMIT` / `REPLACE_RATE_LIMIT` in `lib/rate-limit.ts`. Documented limits unchanged. Regression test: 25 recent uploads don't block a replace, and a replace doesn't use upload budget. Retry loop removed; the e2e test now does one click with a plain assertion | It. 5 |
 | D-11 | Test drift | Low | e2e expected the detail page after clicking a file name | `f7ca51b` opens the full-screen slide viewer from listings | The test goes through the viewer: locked-file notice, "1 of 2", "Next: …", then "Open details" | It. 4 |
 | D-12 | Test defect (new test) | Low | The D-10 regression test expected 25 bucket entries, found 26 | The setup `uploadFile()` also counts as an upload | Compares against the count taken just before the replace; also asserts the replace bucket has exactly 1 entry | It. 5 |
+| **D-13** | **Product defect (a11y)** | Medium | The "Dedicated to" person/group picker had no accessible name; 9 new tests couldn't find it by role and name | `components/folder-dedication-fields.tsx`: a `role="combobox"` button doesn't take its name from its content, and the visible `<Label>` wasn't associated with it. Affects the New folder and Dedicated folder settings dialogs | `TargetPicker` takes an `id` for its trigger; the label uses `htmlFor="dedication-target"`. Tests query the picker as `combobox "Dedicated to"` (commit `dfda57d`) | It. 6, 9 |
+| **D-14** | **Product defect** | Medium | Embedded `data:image/` images in Markdown previews always showed the "Image unavailable" placeholder | `components/markdown-preview.tsx` deliberately allows them (the sanitize schema adds `data` to `src` protocols; `MarkdownImage` accepts `data:image/`), but react-markdown's `defaultUrlTransform` allows only http(s)/irc(s)/mailto/xmpp and blanked them first | A `urlTransform` keeps `data:image/` on `src` only and passes everything else to `defaultUrlTransform`, so `data:` links are still removed. Images inside `<img>` can't run script, and the CSP already allows `img-src data:` (commit `21b3314`). Covered by a component test and the viewer e2e spec | It. 6, 8, 9 |
+| D-15 | Test defect (new test) | Low | The 1,000-row sheet cap test timed out at 5.8 s in a parallel run | Rendering 1,000 jsdom rows × 51 cells is CPU-bound; it passed alone | Explicit 20 s timeout on that one test; assertions unchanged (commit `fe58a2d`) | It. 9 |
+| D-16 | Test defect (new tests) | Low | 4 wrong expectations in new tests, caught on their first targeted run | cmdk shows `CommandEmpty` (the 2-character hint) only when no group matches; the folder picker shows a parent-path hint from depth 1, not 2; shadcn `CommandItem` renders its own hidden check icon; ESM module namespaces (`xlsx`) can't be spied on | Hint covered by its own case with no groups; expectations match the component; the picker's check is counted (2 on the current folder); the unreadable-workbook case uses real corrupt bytes (ZIP signature + garbage) | It. 6 |
 
 ---
 
 ## 7. Coverage changes
+
+Phase A:
 
 | Suite | Before (It. 1) | After (It. 5) | Δ | Added coverage |
 |---|---:|---:|---:|---|
@@ -235,25 +283,69 @@ Severity: **High** = wrong product behaviour, or corrupts other test runs · **M
 | E2E | 88 | 90 | +2 | App-only file gate; settings section navigation (and the slide viewer path inside an existing test) |
 | **Total** | **2,176** | **2,201** | **+25** | |
 
-### 7.1 Remaining gaps (not blocking; recommended next)
+Phase B:
 
-These modules from the new commits are covered only indirectly (through parents or e2e) and have no focused tests:
+| Suite | Before (It. 5) | After (It. 9) | Δ | Added coverage |
+|---|---:|---:|---:|---|
+| Unit | 842 | 885 | +43 | `lib/preview-kind.ts`: `fileExtension`, the MIME × extension matrix of `previewKindFor`, `PREVIEW_MAX_BYTES` |
+| Integration | 575 | 575 | 0 | — |
+| Components | 694 | 833 | +139 | Infinite list + `LoadMore` (+26), theme palette picker (+10), dedication fields (+14), folder picker (+25), file viewer + `usePreviewParam` + `viewerLinkClick` (+28), office previews (+19), Markdown preview (+17) |
+| E2E | 90 | 93 | +3 | `files/viewer.spec.ts`: arrow-key paging across Markdown/CSV/binary, `?preview=` URL state (Back, shared link, Close), modified clicks and detail links |
+| **Total** | **2,201** | **2,386** | **+185** | |
 
-| Module | Indirect coverage today | Suggested test |
-|---|---|---|
-| `components/file-viewer.tsx` (slide viewer) | e2e locked-file path | Component: keyboard prev/next, download/open-in-tab links, per-kind rendering |
-| `components/folder-picker.tsx` | mocked in `upload-dialog.test`, real render in `app-navigation.test` | Component: browse, create-new-folder validation, permission-check states (isolated/dedicated messages) |
-| `components/folder-dedication-fields.tsx` | toolbar configure test | Component: user/group search, role select, isolate switch copy |
-| `hooks/use-infinite-list.ts` / `components/load-more.tsx` | trash component tests, e2e | Unit/component: reset-token refetch, abort on unmount, overlap de-dup |
-| `components/office-preview.tsx`, `markdown-preview.tsx` | none | Component with fixture DOCX/XLSX/PPTX/MD |
-| `components/theme-palette-picker.tsx` | e2e appearance tests | Component: radiogroup keyboard nav, per-mode persistence |
-| `lib/preview-kind.ts` | through `FilePreview` | Unit: MIME/extension matrix and `PREVIEW_MAX_BYTES` |
+### 7.1 Gaps found in phase A — status
+
+All closed in phase B:
+
+| Module | Gap (phase A) | Closed by | Commit |
+|---|---|---|---|
+| `components/file-viewer.tsx` (slide viewer) | e2e locked-file path only | `tests/components/file-viewer.test.tsx` (28) + `tests/e2e/files/viewer.spec.ts` (3) | `57caf4c`, `75956ff` |
+| `components/folder-picker.tsx` | mocked or indirect | `tests/components/folder-picker.test.tsx` (25) | `1de2ce1` |
+| `components/folder-dedication-fields.tsx` | toolbar configure test only | `tests/components/folder-dedication-fields.test.tsx` (14), found D-13 | `dfda57d`, `1a44f02` |
+| `hooks/use-infinite-list.ts` / `components/load-more.tsx` | trash tests, e2e | `tests/components/infinite-list.test.tsx` (26) | `07595d0` |
+| `components/office-preview.tsx` | none | `tests/components/office-preview.test.tsx` (19) | `833b001`, `fe58a2d` |
+| `components/markdown-preview.tsx` | none | `tests/components/markdown-preview.test.tsx` (17), found D-14 | `21b3314`, `4fa8025` |
+| `components/theme-palette-picker.tsx` | e2e appearance tests | `tests/components/theme-palette-picker.test.tsx` (10) | `fd2e26a` |
+| `lib/preview-kind.ts` | through `FilePreview` | `tests/unit/lib/preview-kind.test.ts` (43) | `c023078` |
+
+Test doubles used, and why:
+- `docx-preview` and `pptx-preview` are stubbed: they need canvas and font layout, which jsdom lacks. The stubs inject representative markup, so link scrubbing, renderer options, failure and teardown paths still run.
+- SheetJS, the remark/rehype pipeline, KaTeX, highlight.js, next-themes and cmdk run for real.
+
+### 7.2 Remaining gaps (not blocking)
+
+- **DOCX/PPTX rendering fidelity.** Only covered through the stubs above. A Playwright test with a real `.docx`/`.pptx` fixture would cover the actual renderers.
+- **`usePreviewParam` popstate sync.** Covered in e2e (Back closes the viewer), but the component tests use a static `useSearchParams` shim.
 
 ---
 
 ## 8. Change inventory
 
-28 files changed, +673 / −159 lines (excluding this report).
+All changes are committed and pushed to `origin/main`, one contextual commit per step:
+
+| Commit | Type | Summary |
+|---|---|---|
+| `7f3888f` | fix(uploads) | D-10: replaces counted in their own rate-limit bucket + regression test |
+| `7064936` | test(runner) | D-05/D-06: process-tree teardown, stray-consumer guard, browser auto-install |
+| `2630ab0` | test(folders) | D-01: isolation gate SQL and isolated subtree access |
+| `f3fc590` | test(components) | D-02/D-04: app-root providers, zustand reset |
+| `ef5838c` | test(components) | D-03/D-04: specs aligned with the redesigned UI |
+| `c99935a` | test(e2e) | D-07/D-08/D-09/D-11: `appGet`, settings tabs, upload queue, viewer |
+| `4cc02ef` | docs(tests) | This report (revision 1) |
+| `c023078` | test(preview) | `lib/preview-kind.ts` unit tests |
+| `07595d0` | test(paging) | Infinite list + `LoadMore` |
+| `fd2e26a` | test(theme) | Theme palette picker |
+| `dfda57d` | fix(folders) | D-13: accessible name for the dedication picker |
+| `1a44f02` | test(folders) | Dedication fields + payload helpers |
+| `1de2ce1` | test(uploads) | Destination folder picker |
+| `57caf4c` | test(viewer) | Slide viewer, `usePreviewParam`, `viewerLinkClick`, `AppFileViewer` |
+| `833b001` | test(preview) | Office previews |
+| `21b3314` | fix(preview) | D-14: embedded `data:` images in Markdown previews |
+| `4fa8025` | test(preview) | Markdown preview |
+| `fe58a2d` | test(preview) | D-15: timeout for the 1,000-row sheet test |
+| `75956ff` | test(e2e) | Viewer e2e spec |
+
+Phase A detail (28 files changed, +673 / −159 lines):
 
 **Product code (D-10):**
 - `lib/rate-limit.ts` — `UPLOAD_RATE_LIMIT`, `REPLACE_RATE_LIMIT`, `uploadRateKey()`, `replaceRateKey()`
@@ -267,11 +359,17 @@ These modules from the new commits are covered only indirectly (through parents 
 - `tests/helpers/components-render.tsx` — app-root `TooltipProvider` in `setup()`
 - `tests/setup/components.ts` — global zustand store reset + `localStorage.clear()` after each test
 
-**Test specs:**
+**Test specs (phase A):**
 - Unit: `tests/unit/lib/permissions.test.ts`
 - Integration: `tests/integration/files/lib/folders-access.test.ts`, `tests/integration/files/api/replace-versions.test.ts`
 - Components: `account-security`, `app-navigation`, `app/(app)/trash/trash-client`, `avatar-uploader`, `file-detail-client`, `file-list`, `folder-toolbar`, `google-drive-settings`
 - E2E: `admin/admin`, `auth/sign-in`, `auth/sign-up`, `auth/two-factor`, `files/browse`, `files/detail`, `jobs/jobs`, `settings/account`, `sharing/sharing`
+
+**Phase B:**
+- Product code: `components/folder-dedication-fields.tsx` (D-13), `components/markdown-preview.tsx` (D-14)
+- New unit test: `tests/unit/lib/preview-kind.test.ts`
+- New component tests: `tests/components/{infinite-list,theme-palette-picker,folder-dedication-fields,folder-picker,file-viewer,office-preview,markdown-preview}.test.tsx`
+- New e2e spec: `tests/e2e/files/viewer.spec.ts`
 
 ---
 
@@ -281,7 +379,8 @@ These modules from the new commits are covered only indirectly (through parents 
 2. **Windows process semantics.** Any new `spawn(..., { shell: true })` in the test harness must end its process tree. The runner guard catches stray queue consumers but not other orphans (for example a server holding port 3100).
 3. **Browser revision drift.** Handled automatically now. The first run after a Playwright bump downloads about 250 MB.
 4. **Radix + jsdom.** Submenus are driven by keyboard in component tests, because pointer-grace geometry doesn't exist in jsdom. Real pointer behaviour is still exercised in e2e.
-5. **Not committed.** All changes are in the working tree on `main`; nothing has been committed or pushed.
+5. **Parallel CPU load in component tests.** Heavy jsdom renders can exceed the 5 s default when unit and components run together (D-15). Give large-DOM tests an explicit timeout rather than shrinking what they check.
+6. **Stubbed renderers.** `docx-preview`/`pptx-preview` output is stubbed in component tests (§7.2). A renderer upgrade that changes its DOM won't be caught there.
 
 ---
 
@@ -289,10 +388,11 @@ These modules from the new commits are covered only indirectly (through parents 
 
 | Criterion | Status |
 |---|---|
-| All suites executed in one clean `bun run test` run | ✅ It. 5 |
+| All suites executed in one clean `bun run test` run | ✅ It. 5 (phase A), It. 9 (phase B) |
 | 0 failed, 0 skipped, no retries | ✅ |
-| Every failure root-caused and classified | ✅ D-01 … D-12 |
-| Product defects fixed with a regression test | ✅ D-10 |
+| Every failure root-caused and classified | ✅ D-01 … D-16 |
+| Product defects fixed with a regression test | ✅ D-10, D-13, D-14 |
+| Every §7.1 coverage gap has focused tests | ✅ 8/8 modules |
 | No assertion weakened; retry/force workarounds removed where a root cause was found | ✅ |
 | Test-harness leaks that affect later runs eliminated | ✅ D-06 (teardown + guard) |
 
@@ -307,6 +407,8 @@ bun run test
 # Subsets used during the iterations
 bun run test --only=unit,components
 bun run test --only=e2e --no-build
+bun run test --only=e2e --filter=viewer          # builds first (no --no-build)
+bunx vitest run --project components tests/components/markdown-preview.test.tsx
 bun run test --only=integration --filter=tests/integration/files/api/replace-versions.test.ts --no-services
 
 # Stop the test containers afterwards
