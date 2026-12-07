@@ -14,7 +14,7 @@
  *   5 integration Vitest project "integration"   (real Postgres/Redis/MinIO)
  *   6 components  Vitest project "components"    (jsdom)
  *   7 build       next build (production) for e2e
- *   8 e2e         Playwright (chromium) against next start + worker
+ *   8 e2e         Playwright (chromium, auto-installed if missing) against next start + worker
  *
  * Flags:
  *   --only=unit,integration,components,e2e   run a subset of suites
@@ -28,6 +28,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import Redis from "ioredis";
 import { loadTestEnv } from "../tests/setup/load-env";
 import { prepareDatabase } from "../tests/setup/prepare-db";
 
@@ -262,6 +263,28 @@ async function waitForStorage(vars: Record<string, string>, timeoutMs = 60_000):
 }
 
 // --------------------------------------------------------------------- main
+/**
+ * Background-job consumers already attached to the test Redis (a worker left
+ * behind by an aborted e2e run, or a dev worker pointed at the wrong URL).
+ * They drain `job:queue` and process jobs mid-test, so integration tests that
+ * assert on the queue fail in confusing ways. The worker blocks on BLMOVE.
+ */
+async function strayJobConsumers(redisUrl: string): Promise<string[]> {
+  const redis = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
+  try {
+    await redis.connect();
+    const list = (await redis.client("LIST")) as string;
+    return list
+      .split("\n")
+      .filter((line) => /\bcmd=blmove\b/.test(line))
+      .map((line) => line.match(/\baddr=(\S+)/)?.[1] ?? "unknown");
+  } catch {
+    return []; // Redis unreachable: the integration suite reports that itself.
+  } finally {
+    redis.disconnect();
+  }
+}
+
 async function main() {
   const opts = parseArgs();
   const startedAt = new Date();
@@ -306,6 +329,15 @@ async function main() {
     if (!opts.suites.includes(suite)) continue;
     await timed(sections, suite, async () => {
       if (suite === "integration" && !backendReady) return { status: "skipped", note: "database not prepared" };
+      if (suite === "integration" && testEnv.REDIS_URL) {
+        const stray = await strayJobConsumers(testEnv.REDIS_URL);
+        if (stray.length) {
+          return {
+            status: "failed",
+            note: `a background worker is consuming the test job queue (${stray.join(", ")}); stop it (e.g. a leftover \`bun run worker.ts\`) and re-run`,
+          };
+        }
+      }
       const code = run("bunx", vitestArgs(suite), env);
       const found = readVitest(resolve(OUT, `vitest-${suite}.json`), suite);
       cases.push(...found);
@@ -323,6 +355,12 @@ async function main() {
     await timed(sections, "e2e", async () => {
       if (!backendReady) return { status: "skipped", note: "database not prepared" };
       if (built === "failed") return { status: "skipped", note: "build failed" };
+      // The browser revision is pinned to the installed @playwright/test; a
+      // version bump otherwise fails every spec with "Executable doesn't exist".
+      // Idempotent: returns at once when the matching build is present.
+      if (run("bunx", ["playwright", "install", "chromium"], process.env) !== 0) {
+        return { status: "failed", note: "could not install the Playwright Chromium build" };
+      }
       const a = ["playwright", "test", "--pass-with-no-tests"];
       if (opts.grep) a.push("--grep", opts.grep);
       if (opts.filter) a.push(opts.filter.replace(/^tests\/e2e\//, ""));
