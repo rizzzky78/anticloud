@@ -60,10 +60,12 @@ interface Hit {
 
 /** Searchable person/group picker (people need 2+ characters). */
 function TargetPicker({
+  id,
   value,
   onChange,
   disabled,
 }: {
+  id: string;
   value: DedicationValue["target"];
   onChange: (t: DedicationValue["target"]) => void;
   disabled?: boolean;
@@ -123,6 +125,7 @@ function TargetPicker({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            id={id}
             type="button"
             variant="outline"
             role="combobox"
@@ -236,8 +239,10 @@ export function FolderDedicationFields({
   return (
     <div className="space-y-4 rounded-lg border bg-muted/30 p-3 sm:p-4">
       <div className="space-y-1.5">
-        <Label>Dedicated to</Label>
+        {/* A combobox takes no name from its content: label it explicitly. */}
+        <Label htmlFor="dedication-target">Dedicated to</Label>
         <TargetPicker
+          id="dedication-target"
           value={value.target}
           onChange={(target) => onChange({ ...value, target })}
           disabled={disabled}
