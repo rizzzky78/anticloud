@@ -1,7 +1,8 @@
 import { vi } from "vitest";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { render, type RenderOptions } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ActionResult, AppErrorCode } from "@/lib/result";
 
 /** Successful server-action result. */
@@ -25,10 +26,21 @@ export function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** `render` + a `userEvent` instance bound to it. */
+/**
+ * App-root providers every client component can rely on: app/layout.tsx wraps
+ * the whole tree in a TooltipProvider, so a bare <Tooltip> works in the app
+ * and must work in tests too. A caller-supplied wrapper is nested inside.
+ */
+function withAppProviders(Inner?: RenderOptions["wrapper"]) {
+  return function AppProviders({ children }: { children: ReactNode }) {
+    return <TooltipProvider>{Inner ? <Inner>{children}</Inner> : children}</TooltipProvider>;
+  };
+}
+
+/** `render` (inside the app-root providers) + a `userEvent` instance bound to it. */
 export function setup(ui: ReactElement, options?: RenderOptions) {
   const user = userEvent.setup();
-  return { user, ...render(ui, options) };
+  return { user, ...render(ui, { ...options, wrapper: withAppProviders(options?.wrapper) }) };
 }
 
 /**
