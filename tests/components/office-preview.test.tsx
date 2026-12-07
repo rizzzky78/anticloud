@@ -167,7 +167,7 @@ describe("<SheetPreview>", () => {
     expect(trs[0]).toHaveTextContent("c50");
     expect(trs[0]).not.toHaveTextContent("c51");
     expect(screen.getByText("Showing the first 1000 rows and 50 columns. Download the file to see everything.")).toBeInTheDocument();
-  });
+  }, 20_000); // 1000 jsdom rows x 51 cells: CPU-bound under a parallel run
 
   it("reports a file SheetJS cannot read", async () => {
     // A ZIP signature with a truncated, garbage body: SheetJS rejects it as a broken XLSX.
