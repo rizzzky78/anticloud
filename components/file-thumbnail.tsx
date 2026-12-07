@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Play } from "lucide-react";
 import { getFileIcon } from "@/components/file-list-types";
 import { fileExtension } from "@/lib/preview-kind";
@@ -79,9 +79,19 @@ export function FileThumbnail({
 
   const src = `/api/files/${fileId}?preview=1`;
 
+  // A server-rendered <img> can finish loading (or fail) before React
+  // hydrates and attaches onLoad/onError, so those events are missed and the
+  // thumbnail would stay invisible. Read the element's state on mount instead.
+  const imgRef = useCallback((img: HTMLImageElement | null) => {
+    if (!img?.complete) return;
+    if (img.naturalWidth > 0) setLoaded(true);
+    else setErrored(true);
+  }, []);
+
   const media = isImage ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      ref={imgRef}
       src={src}
       alt={displayName}
       loading="lazy"
