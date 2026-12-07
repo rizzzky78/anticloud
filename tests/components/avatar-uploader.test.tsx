@@ -29,8 +29,8 @@ describe("<AvatarUploader>", () => {
   it("shows initials and only a change button when there is no image", () => {
     setup(<AvatarUploader image={null} name="Alice" initials="AL" />);
     expect(screen.getByText("AL")).toBeInTheDocument();
-    expect(screen.getByTitle("Change profile picture")).toBeEnabled();
-    expect(screen.queryByTitle("Remove profile picture")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload picture" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
   });
 
   it("accepts only image types", () => {
@@ -41,7 +41,7 @@ describe("<AvatarUploader>", () => {
   it("change button opens the file picker", async () => {
     const { user, container } = setup(<AvatarUploader image={null} name="Alice" initials="AL" />);
     const click = vi.spyOn(fileInput(container), "click");
-    await user.click(screen.getByTitle("Change profile picture"));
+    await user.click(screen.getByRole("button", { name: "Upload picture" }));
     expect(click).toHaveBeenCalled();
   });
 
@@ -57,14 +57,14 @@ describe("<AvatarUploader>", () => {
       headers: { "Content-Type": "image/png" },
       body: file,
     });
-    expect(screen.getByTitle("Change profile picture")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Upload picture" })).toBeDisabled();
 
     pending.resolve(json(200, { image: "/api/avatars/u1?v=2" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Profile picture updated"));
     expect(authClient.getSession).toHaveBeenCalledWith({ query: { disableCookieCache: true } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
-    expect(screen.getByTitle("Change profile picture")).toBeEnabled();
-    expect(screen.getByTitle("Remove profile picture")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change picture" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
   });
 
   it("rejects images over 5 MB without uploading", async () => {
@@ -81,8 +81,8 @@ describe("<AvatarUploader>", () => {
     await user.upload(fileInput(container), new File(["x"], "a.gif", { type: "image/gif" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Unsupported image type"));
     expect(routerMock.refresh).not.toHaveBeenCalled();
-    expect(screen.queryByTitle("Remove profile picture")).not.toBeInTheDocument();
-    expect(screen.getByTitle("Change profile picture")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload picture" })).toBeEnabled();
   });
 
   it("uses a generic message when the error body is not JSON", async () => {
@@ -102,19 +102,21 @@ describe("<AvatarUploader>", () => {
   it("removes the current picture", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     const { user } = setup(<AvatarUploader image="/api/avatars/u1" name="Alice" initials="AL" />);
-    await user.click(screen.getByTitle("Remove profile picture"));
+    expect(screen.getByRole("button", { name: "Change picture" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(fetchMock).toHaveBeenCalledWith("/api/account/avatar", { method: "DELETE" });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Profile picture removed"));
-    expect(screen.queryByTitle("Remove profile picture")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload picture" })).toBeEnabled();
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   });
 
   it("keeps the picture and toasts when removal fails", async () => {
     fetchMock.mockResolvedValue(json(500, { code: "INTERNAL", message: "x" }));
     const { user } = setup(<AvatarUploader image="/api/avatars/u1" name="Alice" initials="AL" />);
-    await user.click(screen.getByTitle("Remove profile picture"));
+    await user.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to remove picture"));
-    expect(screen.getByTitle("Remove profile picture")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled();
     expect(routerMock.refresh).not.toHaveBeenCalled();
   });
 });

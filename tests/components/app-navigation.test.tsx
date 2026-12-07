@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { Home, Settings2 } from "lucide-react";
 import { getJob } from "@/actions/jobs";
 import { getNotifications, getUnreadCount } from "@/actions/notifications";
 import { search } from "@/actions/search";
+import { checkUploadTarget } from "@/actions/folders";
 import { signOut, useSession } from "@/lib/auth-client";
 import { AppSidebar } from "@/components/app-sidebar";
 import { JobsProvider } from "@/components/jobs-context";
@@ -22,6 +23,14 @@ vi.mock("sonner", () => import("../helpers/components-sonner"));
 vi.mock("@/lib/auth-client", () => ({ signOut: vi.fn(), useSession: vi.fn() }));
 vi.mock("@/actions/jobs", () => ({ getJob: vi.fn() }));
 vi.mock("@/actions/search", () => ({ search: vi.fn() }));
+// Upload dialog's destination picker: folder list + live permission check.
+vi.mock("@/actions/folders", () => ({
+  listFolderTargets: vi.fn(async () => ({ ok: true, data: ["/", "/docs", "/docs/2026"] })),
+  checkUploadTarget: vi.fn(async ({ path }: { path: string }) => ({
+    ok: true,
+    data: { path, ok: true, message: null, willCreate: false, isolated: false, dedicatedTo: null },
+  })),
+}));
 vi.mock("@/actions/notifications", () => ({
   getNotifications: vi.fn(),
   getUnreadCount: vi.fn(),
@@ -101,6 +110,24 @@ describe("<NavSecondary>", () => {
 describe("<NavUser>", () => {
   const user = { name: "ana maria lima", email: "ana@example.com", avatar: "" };
 
+  /**
+   * Open a submenu of the user menu with the keyboard; resolves to the
+   * submenu's own menu element. (Radix's pointer-grace logic needs layout
+   * rects jsdom does not have, so pointer moves would close the submenu.)
+   */
+  async function openSubmenu(u: ReturnType<typeof setup>["user"], menu: HTMLElement, name: string) {
+    act(() => within(menu).getByRole("menuitem", { name }).focus());
+    await u.keyboard("{ArrowRight}");
+    await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(2));
+    return screen.getAllByRole("menu")[1];
+  }
+
+  /** Choose a radio item of an open submenu with the keyboard. */
+  async function choose(u: ReturnType<typeof setup>["user"], sub: HTMLElement, name: string) {
+    act(() => within(sub).getByRole("menuitemradio", { name }).focus());
+    await u.keyboard("{Enter}");
+  }
+
   async function openMenu() {
     const utils = withSidebar(<NavUser user={user} />);
     await utils.user.click(screen.getByRole("button", { name: /ana maria lima/ }));
@@ -126,14 +153,28 @@ describe("<NavUser>", () => {
     ["System", "system"],
   ])("switches the theme to %s", async (label, value) => {
     const { user: u, menu } = await openMenu();
-    await u.click(within(menu).getByRole("menuitem", { name: label }));
+    const sub = await openSubmenu(u, menu, "Theme");
+    await choose(u, sub, label);
     await waitFor(() => expect(localStorage.getItem("theme")).toBe(value));
   });
 
-  it("applies the dark class to the document", async () => {
+  it("marks the active theme and applies the dark class to the document", async () => {
     const { user: u, menu } = await openMenu();
-    await u.click(within(menu).getByRole("menuitem", { name: "Dark" }));
+    const sub = await openSubmenu(u, menu, "Theme");
+    expect(within(sub).getByRole("menuitemradio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+    await choose(u, sub, "Dark");
     await waitFor(() => expect(document.documentElement).toHaveClass("dark"));
+  });
+
+  it("applies and persists a color palette for the current mode", async () => {
+    const { user: u, menu } = await openMenu();
+    const sub = await openSubmenu(u, menu, "Color palette");
+    expect(within(sub).getByText("Light mode palette")).toBeInTheDocument();
+    expect(within(sub).getByRole("menuitemradio", { name: "Classic" })).toHaveAttribute("aria-checked", "true");
+    await choose(u, sub, "Evergreen");
+    expect(document.documentElement).toHaveAttribute("data-palette-light", "evergreen");
+    expect(localStorage.getItem("anticloud-palette-light")).toBe("evergreen");
+    document.documentElement.removeAttribute("data-palette-light");
   });
 
   it("signs out, then goes to the sign-in page and refreshes", async () => {
@@ -193,8 +234,9 @@ describe("<AppSidebar>", () => {
     navigationState.searchParams = new URLSearchParams("folderPath=%2Fdocs%2F2026");
     const { user } = withSidebar(<AppSidebar user={{ ...base, role: "VIEWER" }} />);
     await user.click(screen.getByRole("button", { name: "Upload File" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Destination Folder")).toHaveValue("/docs/2026");
+    const dialog = await screen.findByRole("dialog", { name: "Upload Files" });
+    expect(within(dialog).getByRole("combobox", { name: /Destination folder/ })).toHaveTextContent("/docs/2026");
+    await waitFor(() => expect(checkUploadTarget).toHaveBeenCalledWith({ path: "/docs/2026" }));
   });
 
   it("keeps the layout for guests but disables or hides account-only parts", () => {
@@ -215,8 +257,9 @@ describe("<AppSidebar>", () => {
   it("uploads to the root folder when none is selected", async () => {
     const { user } = withSidebar(<AppSidebar user={{ ...base, role: "VIEWER" }} />);
     await user.click(screen.getByRole("button", { name: "Upload File" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Destination Folder")).toHaveValue("/");
+    const dialog = await screen.findByRole("dialog", { name: "Upload Files" });
+    expect(within(dialog).getByRole("combobox", { name: /Destination folder/ })).toHaveTextContent("/");
+    await waitFor(() => expect(checkUploadTarget).toHaveBeenCalledWith({ path: "/" }));
   });
 });
 

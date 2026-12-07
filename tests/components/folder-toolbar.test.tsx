@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
-import { createFolder, deleteFolder, moveFolder, renameFolder } from "@/actions/folders";
+import { configureFolder, createFolder, deleteFolder, getFolderInfo, moveFolder, renameFolder } from "@/actions/folders";
 import { FolderToolbar } from "@/components/folder-toolbar";
 import { routerMock } from "../helpers/next-runtime";
 import { deferred, fail, ok, setup } from "../helpers/components-render";
 
 vi.mock("sonner", () => import("../helpers/components-sonner"));
 vi.mock("@/actions/folders", () => ({
+  configureFolder: vi.fn(),
   createFolder: vi.fn(),
   deleteFolder: vi.fn(),
+  getFolderInfo: vi.fn(async () => ({ ok: true, data: null })),
   moveFolder: vi.fn(),
   renameFolder: vi.fn(),
   listFolderShares: vi.fn(async () => ({ ok: true, data: [] })),
@@ -155,5 +157,91 @@ describe("<FolderToolbar>", () => {
     const { user } = renderBar();
     await user.click(screen.getByRole("button", { name: "Share folder" }));
     expect(await screen.findByRole("dialog", { name: "Share folder" })).toHaveTextContent("/projects/q3");
+  });
+
+  describe("dedicated and isolated folders", () => {
+    const info = (over: Record<string, unknown> = {}) => ({
+      ok: true as const,
+      data: {
+        path: "/projects/q3",
+        exists: true,
+        ownerId: "u1",
+        ownerName: "Alice",
+        level: "ADMIN",
+        canUpload: true,
+        canManage: true,
+        canConfigure: true,
+        dedication: { kind: "user", id: "u2", name: "Bob", role: "EDITOR" },
+        isolated: true,
+        insideIsolated: true,
+        ...over,
+      },
+    });
+
+    it("does not load folder info at the root", () => {
+      renderBar({ currentFolderPath: "/" });
+      expect(getFolderInfo).not.toHaveBeenCalled();
+    });
+
+    it("shows the dedication and isolation badges from the folder info", async () => {
+      vi.mocked(getFolderInfo).mockResolvedValueOnce(info() as never);
+      renderBar();
+      expect(await screen.findByText("Dedicated to Bob")).toBeInTheDocument();
+      expect(screen.getByText("Isolated")).toBeInTheDocument();
+      expect(getFolderInfo).toHaveBeenCalledWith({ path: "/projects/q3" });
+    });
+
+    it("marks subfolders of an isolated folder, without a dedication badge", async () => {
+      vi.mocked(getFolderInfo).mockResolvedValueOnce(info({ dedication: null, isolated: false }) as never);
+      renderBar();
+      expect(await screen.findByText("Isolated")).toBeInTheDocument();
+      expect(screen.queryByText(/Dedicated to/)).not.toBeInTheDocument();
+    });
+
+    it("hides Dedicated settings from managers who cannot configure", async () => {
+      vi.mocked(getFolderInfo).mockResolvedValueOnce(info({ canConfigure: false }) as never);
+      const { user } = renderBar();
+      await screen.findByText("Dedicated to Bob");
+      await user.click(screen.getByRole("button", { name: "Folder actions" }));
+      const menu = await screen.findByRole("menu");
+      expect(within(menu).getByRole("menuitem", { name: "Rename" })).toBeInTheDocument();
+      expect(within(menu).queryByRole("menuitem", { name: "Dedicated settings" })).not.toBeInTheDocument();
+    });
+
+    it("saves dedicated settings prefilled from the folder info and reloads it", async () => {
+      vi.mocked(getFolderInfo).mockResolvedValue(info() as never);
+      vi.mocked(configureFolder).mockResolvedValueOnce(ok({}) as never);
+      const { user } = renderBar();
+      await screen.findByText("Dedicated to Bob");
+      await menuItem(user, "Dedicated settings");
+      const dialog = await screen.findByRole("dialog", { name: "Dedicated folder settings" });
+      const isolate = within(dialog).getByRole("switch", { name: /Isolate this folder/ });
+      expect(isolate).toBeChecked();
+      await user.click(isolate);
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(configureFolder).toHaveBeenCalledWith({
+          path: "/projects/q3",
+          target: { type: "user", id: "u2" },
+          role: "EDITOR",
+          isolated: false,
+        }),
+      );
+      expect(toast.success).toHaveBeenCalledWith("Dedicated folder settings saved");
+      expect(routerMock.refresh).toHaveBeenCalled();
+      await waitFor(() => expect(getFolderInfo).toHaveBeenCalledTimes(2));
+    });
+
+    it("toasts a failed save and keeps the dialog open", async () => {
+      vi.mocked(getFolderInfo).mockResolvedValue(info() as never);
+      vi.mocked(configureFolder).mockResolvedValueOnce(fail("FORBIDDEN", "Only the folder owner can change this") as never);
+      const { user } = renderBar();
+      await screen.findByText("Dedicated to Bob");
+      await menuItem(user, "Dedicated settings");
+      const dialog = await screen.findByRole("dialog", { name: "Dedicated folder settings" });
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Only the folder owner can change this"));
+      expect(screen.getByRole("dialog", { name: "Dedicated folder settings" })).toBeInTheDocument();
+    });
   });
 });

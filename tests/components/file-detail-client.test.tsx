@@ -324,7 +324,21 @@ describe("<FileDetailClient>", () => {
   describe("preview", () => {
     it("embeds PDFs without the toolbar", () => {
       renderDetail();
-      expect(screen.getByTitle("PDF Preview")).toHaveAttribute("src", "/api/files/file-123#toolbar=0");
+      expect(screen.getByTitle("report.pdf preview")).toHaveAttribute("src", "/api/files/file-123#toolbar=0");
+    });
+
+    it("offers Expand and Open in new tab for previewable files", async () => {
+      const { user } = renderDetail();
+      expect(screen.getByRole("link", { name: "Open preview in new tab" })).toHaveAttribute("href", "/view/file-123");
+      await user.click(screen.getByRole("button", { name: "Expand preview" }));
+      const dialog = await screen.findByRole("dialog", { name: "report.pdf" });
+      expect(within(dialog).getByTitle("report.pdf preview")).toHaveAttribute("src", "/api/files/file-123#toolbar=0");
+    });
+
+    it("explains when a text file is too large to preview, without preview actions", () => {
+      renderDetail({ file: { mimeType: "text/plain", displayName: "huge.log", size: String(6 * 1024 * 1024) } });
+      expect(screen.getByText("File too large to preview")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Expand preview" })).not.toBeInTheDocument();
     });
 
     it("uses the image viewer for images", () => {
@@ -343,7 +357,9 @@ describe("<FileDetailClient>", () => {
 
     it("explains when there is no preview", () => {
       renderDetail({ file: { mimeType: "application/x-msdownload", displayName: "setup.exe" } });
-      expect(screen.getByText("No Preview Available")).toBeInTheDocument();
+      expect(screen.getByText("No preview available")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Expand preview" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Open preview in new tab" })).not.toBeInTheDocument();
     });
   });
 

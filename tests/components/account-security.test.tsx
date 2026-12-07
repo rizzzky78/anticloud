@@ -188,14 +188,17 @@ describe("<AccountSecurity> sessions", () => {
     expect(within(items[1]).getByText("This device")).toBeInTheDocument();
     expect(within(items[1]).queryByRole("button")).not.toBeInTheDocument();
     expect(items[0]).toHaveTextContent("Unknown IP");
-    expect(screen.getAllByRole("button", { name: "Sign out this device" })).toHaveLength(2);
+    // Each revoke button names the device it signs out (title keeps the short hint).
+    expect(within(items[0]).getByRole("button", { name: "Sign out Safari on iOS" })).toHaveAttribute("title", "Sign out this device");
+    expect(within(items[2]).getByRole("button", { name: "Sign out Unknown device" })).toBeInTheDocument();
+    expect(screen.getAllByTitle("Sign out this device")).toHaveLength(2);
   });
 
   it("signs out one device and reloads", async () => {
     vi.mocked(authClient.revokeSession).mockResolvedValue(okRes({}));
     const { user } = renderIt();
     const items = await screen.findAllByRole("listitem");
-    await user.click(within(items[0]).getByRole("button", { name: "Sign out this device" }));
+    await user.click(within(items[0]).getByRole("button", { name: "Sign out Safari on iOS" }));
     expect(authClient.revokeSession).toHaveBeenCalledWith({ token: "tok-phone" });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Device signed out"));
     expect(authClient.listSessions).toHaveBeenCalledTimes(2);
@@ -214,7 +217,7 @@ describe("<AccountSecurity> sessions", () => {
     vi.mocked(authClient.revokeOtherSessions).mockResolvedValue(errRes("Too many requests"));
     const { user } = renderIt();
     const items = await screen.findAllByRole("listitem");
-    await user.click(within(items[0]).getByRole("button", { name: "Sign out this device" }));
+    await user.click(within(items[0]).getByRole("button", { name: "Sign out Safari on iOS" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Session not found"));
     await user.click(screen.getByRole("button", { name: "Sign out others" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Too many requests"));

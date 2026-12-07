@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -30,6 +30,11 @@ async function renderWith(s: DriveStatus) {
   return utils;
 }
 
+/** Value shown under a stat label ("Linked files", "Failed to sync"). */
+function stat(label: string) {
+  return screen.getByText(label, { selector: "dt" }).nextElementSibling;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState(null, "", "/settings");
@@ -37,18 +42,30 @@ beforeEach(() => {
 afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("<GoogleDriveSettings>", () => {
-  it("renders nothing when Drive is not configured", async () => {
-    vi.mocked(getDriveStatus).mockResolvedValue(ok(status({ enabled: false })));
-    const { container } = render(<GoogleDriveSettings />);
-    await waitFor(() => expect(getDriveStatus).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+  it("shows a loading skeleton until the status arrives", async () => {
+    const pending = deferred<Awaited<ReturnType<typeof getDriveStatus>>>();
+    vi.mocked(getDriveStatus).mockReturnValue(pending.promise);
+    setup(<GoogleDriveSettings />);
+    expect(screen.getByRole("status", { name: "Loading integrations" })).toBeInTheDocument();
+    expect(screen.queryByText("Google Drive")).not.toBeInTheDocument();
+    pending.resolve(ok(status()));
+    expect(await screen.findByText("Google Drive")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Loading integrations" })).not.toBeInTheDocument();
   });
 
-  it("renders nothing when the status request fails", async () => {
+  it("shows an empty state when Drive is not configured", async () => {
+    vi.mocked(getDriveStatus).mockResolvedValue(ok(status({ enabled: false })));
+    setup(<GoogleDriveSettings />);
+    expect(await screen.findByText("No integrations available")).toBeInTheDocument();
+    expect(screen.getByText(/Google Drive sync hasn.t been set up on this server/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows the same empty state when the status request fails", async () => {
     vi.mocked(getDriveStatus).mockResolvedValue(fail("UNAUTHORIZED", "Sign in required"));
-    const { container } = render(<GoogleDriveSettings />);
-    await waitFor(() => expect(getDriveStatus).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    setup(<GoogleDriveSettings />);
+    expect(await screen.findByText("No integrations available")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("offers Connect when not connected", async () => {
@@ -56,7 +73,7 @@ describe("<GoogleDriveSettings>", () => {
     expect(screen.getByText("Not connected")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect Google Drive" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/linked/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Linked files")).not.toBeInTheDocument();
   });
 
   it("starts the Google consent flow with the settings callbacks", async () => {
@@ -66,8 +83,8 @@ describe("<GoogleDriveSettings>", () => {
     await user.click(screen.getByRole("button", { name: "Connect Google Drive" }));
     expect(authClient.linkSocial).toHaveBeenCalledWith({
       provider: "google",
-      callbackURL: "/settings?drive=connected",
-      errorCallbackURL: "/settings?drive=error",
+      callbackURL: "/settings?tab=integrations&drive=connected",
+      errorCallbackURL: "/settings?tab=integrations&drive=error",
     });
     // Busy until the browser leaves for Google.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Connect Google Drive" })).not.toBeInTheDocument());
@@ -91,7 +108,8 @@ describe("<GoogleDriveSettings>", () => {
   it("shows a healthy connection with linked count and only Disconnect", async () => {
     await renderWith(status({ connected: true, linkedFiles: 1 }));
     expect(screen.getByText("Connected")).toBeInTheDocument();
-    expect(screen.getByText("1 file linked")).toBeInTheDocument();
+    expect(stat("Linked files")).toHaveTextContent("1");
+    expect(stat("Failed to sync")).toHaveTextContent("0");
     expect(screen.queryByRole("button", { name: /Connect|Reconnect/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry failed" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
@@ -100,15 +118,16 @@ describe("<GoogleDriveSettings>", () => {
   it("warns about a missing Drive scope and offers Reconnect", async () => {
     await renderWith(status({ connected: true, scopeMissing: true, linkedFiles: 0 }));
     expect(screen.getByText("Permission missing")).toBeInTheDocument();
-    expect(screen.getByText(/Drive access was not granted/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Drive access was not granted/);
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
-    expect(screen.getByText("0 files linked")).toBeInTheDocument();
+    expect(stat("Linked files")).toHaveTextContent("0");
   });
 
   it("retries failed syncs and reloads the status", async () => {
     vi.mocked(retryFailedDriveSyncs).mockResolvedValue(ok({ queued: 2 }) as never);
     const { user } = await renderWith(status({ connected: true, linkedFiles: 5, failedFiles: 2 }));
-    expect(screen.getByText(/5 files linked/)).toHaveTextContent("5 files linked · 2 failed to sync");
+    expect(stat("Linked files")).toHaveTextContent("5");
+    expect(stat("Failed to sync")).toHaveTextContent("2");
     vi.mocked(getDriveStatus).mockResolvedValue(ok(status({ connected: true, linkedFiles: 5, failedFiles: 0 })));
     await user.click(screen.getByRole("button", { name: "Retry failed" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Retrying 2 files"));
@@ -214,7 +233,8 @@ describe("<GoogleDriveSettings>", () => {
       window.history.replaceState(null, "", "/settings?drive=error&error=access_denied");
       await renderWith(status());
       expect(toast.error).toHaveBeenCalledWith("Google Drive was not connected. Please try again.");
-      expect(window.location.pathname + window.location.search).toBe("/settings");
+      // Lands back on the Integrations section once the result param is gone.
+      expect(window.location.pathname + window.location.search).toBe("/settings?tab=integrations");
     });
 
     it("does nothing without a drive param", async () => {

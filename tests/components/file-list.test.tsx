@@ -97,12 +97,42 @@ describe("<FileList>", () => {
     expect(screen.getByRole("link", { name: "mine.pdf" })).toBeInTheDocument();
   });
 
+  it("merges date sections into one and back, persisting the choice", async () => {
+    const { user } = renderList();
+    const toggle = screen.getByRole("button", { name: "Group by date" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Yesterday" })).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("heading", { name: "All files" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Today" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem("anticloud-view-preferences")!).state).toMatchObject({ groupByDate: false });
+
+    await user.click(toggle);
+    expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
+  });
+
+  it("offers no merge toggle when there is only one date section", () => {
+    renderList({ buckets: [buckets[0]] });
+    expect(screen.queryByRole("button", { name: "Group by date" })).not.toBeInTheDocument();
+  });
+
+  it("restores the saved grid view after mount", async () => {
+    localStorage.setItem("anticloud-view-preferences", JSON.stringify({ state: { viewMode: "grid", groupByDate: true }, version: 1 }));
+    renderList();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("selects files individually and per section, with a counting toolbar", async () => {
     const { user } = renderList();
     expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select mine.pdf" }));
     expect(toolbar()).toHaveTextContent("1 file selected");
-    const [todayAll] = screen.getAllByRole("checkbox", { name: "Select all files in this section" });
+    const [todayAll] = screen.getAllByRole("checkbox", { name: "Select all loaded files in this section" });
     await user.click(todayAll);
     expect(toolbar()).toHaveTextContent("2 files selected");
     expect(todayAll).toBeChecked();
