@@ -2,27 +2,27 @@
 
 | Field | Value |
 |---|---|
-| Report ID | TR-2026-12-07-01, revision 3 |
-| System under test | anticloud `0.1.0`, branch `main` at `17bd3f9` (all changes committed and pushed, see §8) |
-| Test campaign | Phase A: regression after 20 feature commits (`926a84c`…`59ca753`) landed since the last green run (2026-12-05). Phase B: closing the coverage gaps found in phase A (§7.1). Phase C: browser tests with real document fixtures (`.docx`, Markdown with embedded images) |
-| Execution date | 2026-12-07, 09:43 – 12:43 UTC (16:43 – 19:43 WIB) |
+| Report ID | TR-2026-12-07-01, revision 4 |
+| System under test | anticloud `0.1.0`, branch `main` at `bab2c65` (all changes committed and pushed, see §8) |
+| Test campaign | Phase A: regression after 20 feature commits (`926a84c`…`59ca753`) landed since the last green run (2026-12-05). Phase B: closing the coverage gaps found in phase A (§7.1). Phase C: browser tests with real document fixtures (`.docx`, Markdown with embedded images). Phase D: an asserted Playwright snapshot of every page route, tab and dialog (§12) |
+| Execution date | 2026-12-07, 09:43 – 14:56 UTC (16:43 – 21:56 WIB) |
 | Entry point | `bun run test` → `scripts/test-runner.ts` (single command, all suites) |
 | Execution host | Local workstation, disposable Docker services |
-| **Final verdict** | **PASSED — 2,389 / 2,389 tests, 0 failed, 0 skipped, 0 flaky (iteration 11)** |
+| **Final verdict** | **PASSED — 2,398 / 2,398 tests, 0 failed, 0 skipped, 0 flaky (iteration 18)** |
 
 ---
 
 ## 1. Executive summary
 
-The full suite was re-run against the tip of `main`. The first iteration failed **67** tests and could not run the e2e suite at all (**87 skipped**). Over five iterations (phase A), every failure was traced to a root cause and fixed, ending in a clean run of 2,201 tests. Phase B (iterations 6–9) then added focused tests for every module listed as a gap in §7.1. Those tests exposed two more product defects (D-13, D-14), both fixed. Phase C (iterations 10–11) added a Playwright spec that previews a real Word document and a Markdown file with embedded images, built from reviewable fixtures. The final run was a clean single execution of all four suites:
+The full suite was re-run against the tip of `main`. The first iteration failed **67** tests and could not run the e2e suite at all (**87 skipped**). Over five iterations (phase A), every failure was traced to a root cause and fixed, ending in a clean run of 2,201 tests. Phase B (iterations 6–9) then added focused tests for every module listed as a gap in §7.1. Those tests exposed two more product defects (D-13, D-14), both fixed. Phase C (iterations 10–11) added a Playwright spec that previews a real Word document and a Markdown file with embedded images, built from reviewable fixtures. Phase D (iterations 12–18) added a Playwright walk-through that asserts and captures every page route, tab and dialog: 44 snapshots over all 23 routes, catalogued with their technical details in §12. It found one more product defect (D-18) and two e2e races (D-19, D-20), all fixed. The final run was a clean single execution of all four suites:
 
 | Suite | Files | Tests | Passed | Failed | Skipped | Duration |
 |---|---:|---:|---:|---:|---:|---:|
-| Unit (Vitest, node) | 29 | 885 | 885 | 0 | 0 | 4.2 s |
-| Integration (Vitest, real Postgres/Redis/MinIO) | 47 | 575 | 575 | 0 | 0 | 236.7 s |
-| Components (Vitest, jsdom + Testing Library) | 67 | 833 | 833 | 0 | 0 | 69.6 s |
-| End-to-end (Playwright, Chromium, production build) | 13 | 96 | 96 | 0 | 0 | 340.6 s |
-| **Total** | **156** | **2,389** | **2,389** | **0** | **0** | **11 min 37 s** wall |
+| Unit (Vitest, node) | 29 | 885 | 885 | 0 | 0 | 5.3 s |
+| Integration (Vitest, real Postgres/Redis/MinIO) | 47 | 575 | 575 | 0 | 0 | 275.7 s |
+| Components (Vitest, jsdom + Testing Library) | 67 | 833 | 833 | 0 | 0 | 96.6 s |
+| End-to-end (Playwright, Chromium, production build) | 14 | 105 | 105 | 0 | 0 | 455.7 s |
+| **Total** | **157** | **2,398** | **2,398** | **0** | **0** | **14 min 49 s** wall |
 
 Key outcomes of phase A:
 
@@ -42,6 +42,13 @@ Key outcomes of phase C:
 - **Markdown embedded images are verified end to end:** inline and reference-style PNG/SVG `data:` images decode, while relative, `javascript:` and event-handler sources are refused. This re-confirms the D-14 fix with a committed fixture.
 - **Fixtures are reproducible, not opaque.** `tests/e2e/fixtures/build-fixtures.ts` regenerates them byte for byte.
 - **One repository-config slip was caught and fixed in the same phase (D-17).**
+
+Key outcomes of phase D:
+
+- **Every page route has an asserted snapshot.** `tests/e2e/snapshots/route-snapshots.spec.ts` (9 tests) visits all 23 `page.tsx` routes as a guest, a fresh member and the SUPERADMIN. It asserts each screen's landmarks, then captures it: 44 PNGs covering pages, tabs, sub-tabs, dialogs, menus and empty or error states. §12 maps routes to snapshots and gives each one its route, URL, account, scope, size and what was verified, with the image.
+- **One product defect found and fixed (D-18).** List and grid thumbnails that loaded before React hydrated stayed invisible, because the missed `onLoad` left them at `opacity-0`. The snapshots showed blank thumbnails on `/starred` and `/files`.
+- **Two e2e races found and fixed (D-19, D-20).** Label and text locators also matched the hidden copy React keeps in its Suspense container (`div#S:0`) until a streamed page is revealed. The window grew as the shared test database gained rows. Three locators were scoped to roles or landmarks; no app change was needed.
+- **Every snapshot was reviewed by eye, and the captures were made trustworthy (D-21).** That review fixed blank strips under the sidebar, toasts covering dialogs, a loading skeleton captured as content, a dialog cut off by its own scroll area, and asserts that described things not on screen.
 
 ---
 
@@ -153,11 +160,22 @@ Ports are offset from the dev stack, so the suite runs alongside the running `an
 | 8 | 11:39:45 | `bun run test --only=e2e --filter=viewer` (fresh build) | 4 | 4 | 0 | 0 | PASSED |
 | 9 | 11:41:39 | `bun run test` | 2,386 | 2,386 | 0 | 0 | PASSED (end of phase B) |
 | 10 | 12:01:15 | `bun run test --only=e2e --no-build --filter=document-previews` | 4 | 4 | 0 | 0 | PASSED |
-| **11** | **12:31:58** | **`bun run test`** | **2,389** | **2,389** | **0** | **0** | **PASSED** |
+| 11 | 12:31:58 | `bun run test` | 2,389 | 2,389 | 0 | 0 | PASSED (end of phase C) |
+| 12 | — | `bun run test --only=e2e --no-build --filter=snapshots` | 10 | 10 | 0 | 0 | PASSED, but the screenshot review failed (D-21) |
+| 13 | — | same, after the capture fixes (run twice) | 10 | 10 | 0 | 0 | PASSED |
+| 14 | — | same, with the stricter image wait | 10 | 6 | 1 | 3 | FAILED (D-18 found) |
+| 15 | — | `bun run test --only=e2e --filter=snapshots` (fresh build) | 10 | 10 | 0 | 0 | PASSED |
+| 16 | 14:00:06 | `bun run test` | 2,398 | 2,397 | 1 | 0 | FAILED (D-19) |
+| 17 | 14:25:05 | `bun run test` | 2,398 | 2,393 | 2 | 3 | FAILED (D-20) |
+| **18** | **14:41:17** | **`bun run test`** | **2,398** | **2,398** | **0** | **0** | **PASSED** |
 
 ### Section matrix (status / duration)
 
 | Section | It. 1 | It. 2 | It. 3 | It. 4 | It. 5 | It. 8 | It. 9 | It. 10 | It. 11 |
+| **D-18** | **Product defect** | Medium | List and grid thumbnails sometimes stayed blank (seen on `/starred` and the admin's `/files`) | `components/file-thumbnail.tsx` shows the `<img>` only after React's `onLoad` sets `loaded`. A server-rendered image that finishes loading, or fails, before hydration never delivers `onLoad`/`onError` to React, so it stayed at `opacity-0`. Cached thumbnails hit this most | An `imgRef` callback reads `img.complete` on mount: `naturalWidth > 0` sets `loaded`, otherwise `errored` (type-icon fallback). Images still loading keep the event path. The snapshot helper now waits for on-screen images to be complete and visible, so a regression fails the spec instead of producing a blank capture (commit `f12a464`) | It. 15, 18 |
+| D-19 | Test defect (race) | Medium | `admin.spec.ts` › disable/enable failed: `getByLabel('Search users')` resolved to 2 elements | Right after `page.goto()` resolves, a streamed page can still sit in React's hidden Suspense container (`div#S:0`, from `app/(app)/loading.tsx`) before it is revealed. `getByLabel` also matches `display:none` elements. The window grew as the persistent test database gained users, so `getUsers()` streamed later | `getByRole('textbox', { name: 'Search users' })`: role queries skip hidden elements and wait for the rendered one. No app change (commit `47245e9`) | It. 18 |
+| D-20 | Test defect (race) | Medium | `organize.spec.ts` tags test and the snapshot spec's `/trash` check failed strict mode the same way | Same as D-19, with `getByText` | Scoped to `getByRole('main')` and `getByRole('table')`; the hidden container sits outside both (commit `b233471`) | It. 18 |
+| D-21 | Test defect (new test) | Low | The first snapshot run passed, but its images didn't match their descriptions | Fixed-height sidebar in full-page captures; toasts over dialogs; a loading skeleton captured as content; a dialog cut off by its own scroll area; asserts written before the screens were seen | Viewport grown to the document height; toast, image and data waits; element capture at a taller viewport; asserts rewritten from the images. All fixed before the spec was committed (`9488636`) | It. 13 |
 |---|---|---|---|---|---|---|---|---|---|
 | preflight | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s |
 | services | ✓ 5.2 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s | ✓ 0.8 s | ✓ 0.9 s |
@@ -169,6 +187,21 @@ Ports are offset from the dev stack, so the suite runs alongside the running `an
 | e2e | ✗ 27.5 s (0/88, 87 not run) | ✗ 1,493.2 s (60/88) | ✗ 293.7 s (88/90) | ✓ 295.7 s (90) | ✓ 326.0 s (90) | ✓ 35.4 s (4, viewer only) | ✓ 395.5 s (93) | ✓ 20.8 s (4, document previews only) | ✓ 340.6 s (96) |
 
 > Iteration 7 ran outside the runner (two Vitest projects directly), so it has no section row. Iteration 10 reused the iteration-9 build. No product code changed between them, so the build already contained the D-14 fix.
+
+Phase D full runs:
+
+| Section | It. 16 | It. 17 | It. 18 |
+|---|---|---|---|
+| preflight | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s |
+| services | ✓ 1.2 s | ✓ 1.0 s | ✓ 0.9 s |
+| schema | ✓ 6.5 s | ✓ 6.4 s | ✓ 4.8 s |
+| unit | ✓ 6.4 s (885) | ✓ 4.6 s (885) | ✓ 5.3 s (885) |
+| integration | ✓ 308.4 s (575) | ✓ 300.9 s (575) | ✓ 275.7 s (575) |
+| components | ✓ 72.0 s (833) | ✓ 69.7 s (833) | ✓ 96.6 s (833) |
+| build | ✓ 46.2 s | ✓ 46.9 s | ✓ 50.0 s |
+| e2e | ✗ 398.1 s (104/105) | ✗ 362.9 s (100/105, 3 not run) | ✓ 455.7 s (105) |
+
+> Iterations 12–15 ran only the snapshot spec, so they have no section rows. Their start times weren't recorded (—); they ran in that order between 12:43 and 14:00 UTC. Between iterations, targeted re-runs (`--filter=tests/e2e/admin/admin.spec.ts`, `--filter=organize`, `--filter=snapshots`) reproduced and verified each fix. A throwaway probe spec, deleted afterwards and never committed, recorded the DOM after `goto` for D-19.
 
 > In iteration 2, e2e took 1,493 s because 28 specs each ran to their full 60–180 s timeout. With the drift fixed, e2e runs in about 5 minutes.
 
@@ -278,6 +311,48 @@ Each test has a `page.on("dialog")` guard that fails it if any alert or confirm 
 
 ---
 
+### 5.12 Iteration 12 — phase D, first snapshot run
+
+10/10 (setup + 9 tests), 44 PNGs and a manifest written to `test-results/route-snapshots/`. The suite passed, but every image was then opened and compared with its manifest entry, and that review didn't pass (D-21). Problems found:
+
+- Full-page captures had a blank strip under the sidebar, which is sized to the viewport.
+- The "2 files uploaded" toast covered the new-folder dialog, the row menu and the viewer.
+- The upload dialog's file list was cut off by the dialog's own scroll area.
+- `/notifications` was captured while its loading skeleton was still showing.
+- Two thumbnails were blank (`/starred`, the admin's `/files`).
+- Several `asserts` strings described things that weren't on screen, such as a password-policy hint on sign-up, a "New version" action and Requests sub-tabs.
+
+### 5.13 Iteration 13 — capture fixes
+
+10/10, run twice (the second time for the taller upload-dialog capture). Changes:
+
+- `snap()` grows the viewport to the document height for full-page captures, waits for fonts and on-screen images, and records the captured size.
+- The spec waits for toasts to clear, waits for the share notification, and captures the upload dialog as an element at a 1280×1400 viewport so it fits without scrolling.
+- It now also asserts that the listing refreshes with the two uploaded files.
+- Every `asserts` entry was rewritten from what the image shows.
+
+### 5.14 Iteration 14 — stricter image wait, D-18 found
+
+6 passed, 1 failed, 3 not run (serial mode). The image wait now also required thumbnails to drop `opacity-0`. `/recent` never did, which surfaced D-18. The blank thumbnails from iteration 12 had the same cause.
+
+### 5.15 Iteration 15 — fresh build with the D-18 fix
+
+10/10. The `/starred`, `/files` (admin) and `/files?folderPath=/Photos` (grid) thumbnails all render.
+
+### 5.16 Iteration 16 — full run, D-19
+
+2,397/2,398. `admin.spec.ts` › "disables an account…" failed strict mode: `getByLabel('Search users')` resolved to 2 elements. The failure reproduced 3/3 alone, and also with the pre-D-18 thumbnail component rebuilt, so D-18 was ruled out. A probe showed the streamed page in a hidden `div#S:0` right after `goto` resolves (D-19).
+
+### 5.17 Iteration 17 — full run, D-20
+
+2,393 passed, 2 failed, 3 not run. Two more locators hit the same race: `organize.spec.ts` (`getByText('No tags added yet')`) and the snapshot spec's `/trash` check (`getByText('Old draft.txt')`). The 3 not run are the snapshot spec's serial tests after its failure.
+
+### 5.18 Iteration 18 — final acceptance run
+
+**2,398/2,398 passed, 0 skipped, no retries** (`playwright.json`: no result with `retry > 0`; 14 spec files). The snapshot spec's 9 tests took 2.7 s, 4.0 s, 4.7 s, 10.1 s, 5.8 s, 11.2 s, 1.0 s, 2.4 s and 5.2 s. The 44 snapshots in `docs/test-snapshots/` and §12 come from this run.
+
+---
+
 ## 6. Defect log
 
 Severity: **High** = wrong product behaviour, or corrupts other test runs · **Medium** = blocks a suite or hides coverage · **Low** = stale test or test only.
@@ -332,6 +407,13 @@ Phase C:
 |---|---:|---:|---:|---|
 | E2E | 93 | 96 | +3 | `files/document-previews.spec.ts`: real `.docx` through docx-preview (detail page and viewer), Markdown `data:` image embeds and refused sources |
 | **Total** | **2,386** | **2,389** | **+3** | |
+
+Phase D:
+
+| Suite | Before (It. 11) | After (It. 18) | Δ | Added coverage |
+|---|---:|---:|---:|---|
+| E2E | 96 | 105 | +9 | `snapshots/route-snapshots.spec.ts`: all 23 page routes, as guest, member and admin, with their tabs, dialogs, menus and empty/error states (44 asserted snapshots, §12) |
+| **Total** | **2,389** | **2,398** | **+9** | |
 
 ### 7.1 Gaps found in phase A — status
 
@@ -390,6 +472,13 @@ All changes are committed and pushed to `origin/main`, one contextual commit per
 | `b26613c` | test(e2e) | Reproducible `.docx` and Markdown fixtures + generator; `.gitattributes` entries |
 | `ea145c1` | test(e2e) | Document previews spec |
 | `17bd3f9` | fix(repo) | D-17: `.gitattributes` rule split |
+| `7f95d75` | docs(tests) | This report (revision 3) |
+| `65f461e` | refactor(e2e) | PNG encoder extracted to `tests/e2e/fixtures/png.ts` |
+| `f12a464` | fix(files) | D-18: thumbnails that load before hydration |
+| `9488636` | test(e2e) | Snapshot helper + route snapshot spec |
+| `47245e9` | test(e2e) | D-19: admin user search by role |
+| `b233471` | test(e2e) | D-20: text assertions scoped to rendered landmarks |
+| `bab2c65` | docs(tests) | The 44 snapshots + manifest in `docs/test-snapshots/` |
 
 Phase A detail (28 files changed, +673 / −159 lines):
 
@@ -422,6 +511,14 @@ Phase A detail (28 files changed, +673 / −159 lines):
 - New e2e spec: `tests/e2e/files/document-previews.spec.ts`
 - Repository config: `.gitattributes` (`*.docx`/`*.xlsx`/`*.pptx` binary, fixture Markdown pinned to LF; D-17)
 
+**Phase D:**
+- Product code: `components/file-thumbnail.tsx` (D-18)
+- New fixture helper: `tests/e2e/fixtures/png.ts` (`solidPng`), now shared by `build-fixtures.ts` (fixtures unchanged, byte-identical)
+- New support module: `tests/e2e/support/snapshots.ts` (`snap`, `waitForToastsToClear`, `SNAPSHOT_DIR`)
+- New e2e spec: `tests/e2e/snapshots/route-snapshots.spec.ts`
+- Spec fixes: `tests/e2e/admin/admin.spec.ts` (D-19), `tests/e2e/organize/organize.spec.ts` (D-20)
+- Report assets: `docs/test-snapshots/*.png` (44) + `manifest.jsonl`
+
 ---
 
 ## 9. Risks & observations
@@ -433,6 +530,11 @@ Phase A detail (28 files changed, +673 / −159 lines):
 5. **Parallel CPU load in component tests.** Heavy jsdom renders can exceed the 5 s default when unit and components run together (D-15). Give large-DOM tests an explicit timeout rather than shrinking what they check.
 6. **Stubbed renderers.** `docx-preview`/`pptx-preview` output is stubbed in component tests. A `docx-preview` upgrade is now caught by the phase C e2e spec (it selects `section.docx`), but a `pptx-preview` upgrade still isn't (§7.2).
 7. **Fixture drift.** The fixture sizes in `document-previews.spec.ts` must match `DOCX_IMAGE`/`MD_IMAGES` in `build-fixtures.ts`. After changing the generator, rebuild the fixtures and update both.
+8. **Streamed pages in e2e.** Pages under `app/(app)` stream behind `loading.tsx`, and for a moment after `goto` a hidden copy sits in `div#S:0` (D-19, D-20). Prefer role queries, or scope text queries to `main` or a table. Bare `getByLabel`/`getByText` may pass on an empty database and fail once it has grown.
+9. **Shared database growth.** The test containers keep their data between runs until `bun run test:services:down`, so later runs are slower and race windows wider. That is what exposed D-19/D-20. A fresh database would hide them, which is why the fixes are in the locators.
+10. **Snapshots are evidence, not baselines.** The route snapshots are reviewed images, not `toHaveScreenshot` comparisons, so a visual change fails a run only if it breaks an assertion. Times, ids and user names change on every run.
+11. **PDF frames in headless Chromium.** Playwright's `chromium-headless-shell` has no built-in PDF viewer, so PDF iframes (`07-public-file`, `09-share-link-open`) capture as blank frames. The specs assert the frame and its title, not the rendered pages; PDF content is covered by the integration download tests.
+12. **SUPERADMIN listing scope.** `44-admin-navigation` shows other users' files and folders in the admin's root listing. This is by design (`lib/file-list.ts`: "SUPERADMIN → all non-deleted files"), not a leak, but worth knowing when reading admin screenshots.
 
 ---
 
@@ -440,14 +542,16 @@ Phase A detail (28 files changed, +673 / −159 lines):
 
 | Criterion | Status |
 |---|---|
-| All suites executed in one clean `bun run test` run | ✅ It. 5 (phase A), It. 9 (phase B), It. 11 (phase C) |
+| All suites executed in one clean `bun run test` run | ✅ It. 5 (phase A), It. 9 (phase B), It. 11 (phase C), It. 18 (phase D) |
 | 0 failed, 0 skipped, no retries | ✅ |
-| Every failure root-caused and classified | ✅ D-01 … D-17 |
-| Product defects fixed with a regression test | ✅ D-10, D-13, D-14 |
+| Every failure root-caused and classified | ✅ D-01 … D-21 |
+| Product defects fixed with a regression test | ✅ D-10, D-13, D-14, D-18 |
 | Every §7.1 coverage gap has focused tests | ✅ 8/8 modules |
 | Office/Markdown previews verified with real files in a browser | ✅ `.docx` + Markdown (PPTX/XLSX: see §7.2) |
 | No assertion weakened; retry/force workarounds removed where a root cause was found | ✅ |
 | Test-harness leaks that affect later runs eliminated | ✅ D-06 (teardown + guard) |
+| Every page route has an asserted, reviewed snapshot | ✅ 23/23 routes, 44 snapshots (§12) |
+| Final clean run on the tip of `main` | ✅ It. 18 (phase D): 2,398/2,398 |
 
 ---
 
@@ -470,6 +574,520 @@ bun run test --only=integration --filter=tests/integration/files/api/replace-ver
 
 # Stop the test containers afterwards
 bun run test:services:down
+
+# Route snapshots only (writes test-results/route-snapshots/*.png + manifest.jsonl)
+bun run test --only=e2e --filter=snapshots
 ```
 
-Artifacts from the final run: `test-results/REPORT.md`, `test-results/report.json`, `test-results/vitest-{unit,integration,components}.json`, `test-results/playwright.json`, `playwright-report/index.html`.
+Artifacts from the final run: `test-results/route-snapshots/` (copied to `docs/test-snapshots/`), `test-results/REPORT.md`, `test-results/report.json`, `test-results/vitest-{unit,integration,components}.json`, `test-results/playwright.json`, `playwright-report/index.html`.
+
+---
+
+## 12. Route snapshot catalog
+
+Produced by `tests/e2e/snapshots/route-snapshots.spec.ts` in iteration 18 (`bun run test`, production build, Chromium headless shell rev 1255). The images are committed in `docs/test-snapshots/`, and the manifest each entry below is generated from is `docs/test-snapshots/manifest.jsonl`. Every snapshot is also attached to that test in the Playwright HTML report.
+
+### 12.1 How the snapshots are taken
+
+| Aspect | Detail |
+|---|---|
+| Spec | 9 tests in `test.describe.configure({ mode: "serial" })`, grouped as anonymous, member and admin routes |
+| Viewport | 1280×800 (`test.use`); the upload dialog is captured at 1280×1400 so it fits without its own scrolling |
+| Accounts | **anonymous**: a fresh context with no cookies. **member**: a brand-new VIEWER account per run (`freshAccount("snapshot")`), plus a second one (`snap2fa`) for 2FA. **admin**: the seeded SUPERADMIN (`storageStateFor("admin")`). Alice, a seeded VIEWER, shares a file with the member through the UI for `/shared` and `/notifications` |
+| Seed data | Uploaded through the real `/api/files/upload` API before the first test. `/Projects`: `Q3 report.docx` (fixture), `Field notes.md` (fixture), `Budget 2026.csv`. `/Photos`: `Team photo.png`, `Sunset.png` (640×360 PNGs from `solidPng`). `/`: `Handbook.pdf`, `Meeting notes.txt`, `Old draft.txt`. `/Public`: `Press kit <uid>.pdf` (PUBLIC). Created through the UI during the run: the "Vendor review" password link (`vendorpass1`), uploads `Kickoff agenda.txt` and `Logo.png`, a star, a share, and a delete |
+| Order of work | Each step first asserts the screen's landmarks (headings, roles, URL, `aria-current`, `aria-selected`, `aria-pressed`, row content, toasts), and only then captures |
+| Capture (`support/snapshots.ts`) | Waits for `document.fonts.ready` and for every on-screen `<img>` to be complete and visible (D-18). Full-page captures grow the viewport to `scrollHeight` (max 4000 px), then restore it. `animations: "disabled"`, `caret: "hide"` |
+| Scopes | **full page**: the whole document. **viewport**: what a user sees, used for dialogs, menus and overlays. **element**: just the dialog |
+| Values that vary per run | File ids, user names (`Fresh snapshot_<uid>`), relative times, audit timestamps, share-link tokens |
+
+### 12.2 Route coverage
+
+All 23 `page.tsx` routes in `app/`:
+
+| # | Route | Page file | Viewed as | Snapshots |
+|---|---|---|---|---|
+| 1 | `/` | `app/page.tsx` | anonymous | 01 (redirect to `/sign-in` asserted) |
+| 2 | `/sign-in` | `app/(auth)/sign-in/page.tsx` | anonymous | 01, 02 |
+| 3 | `/sign-up` | `app/(auth)/sign-up/page.tsx` | anonymous | 03 |
+| 4 | `/two-factor` | `app/(auth)/two-factor/page.tsx` | anonymous (password accepted, 2FA pending) | 05 |
+| 5 | `/public` | `app/public/page.tsx` | anonymous | 06 |
+| 6 | `/public/[id]` | `app/public/[id]/page.tsx` | anonymous | 07 |
+| 7 | `/s/[token]` | `app/s/[token]/page.tsx` | anonymous | 08, 09 |
+| 8 | `/files` | `app/(app)/files/page.tsx` | member, admin | 10–17, 44 |
+| 9 | `/files/[id]` | `app/(app)/files/[id]/page.tsx` | member | 18–24, 26 |
+| 10 | `/view/[id]` | `app/view/[id]/page.tsx` | member | 25 |
+| 11 | `/recent` | `app/(app)/recent/page.tsx` | member | 27 |
+| 12 | `/starred` | `app/(app)/starred/page.tsx` | member | 28 |
+| 13 | `/shared` | `app/(app)/shared/page.tsx` | member | 29 |
+| 14 | `/search` | `app/(app)/search/page.tsx` | member | 30 |
+| 15 | `/trash` | `app/(app)/trash/page.tsx` | member | 31 |
+| 16 | `/storage` | `app/(app)/storage/page.tsx` | member | 32 |
+| 17 | `/notifications` | `app/(app)/notifications/page.tsx` | member | 33 |
+| 18 | `/groups` | `app/(app)/groups/page.tsx` | member | 34 |
+| 19 | `/settings` | `app/(app)/settings/page.tsx` | member | 04, 35–38 |
+| 20 | `/admin/users` | `app/(app)/admin/users/page.tsx` | admin | 39, 40 |
+| 21 | `/admin/jobs` | `app/(app)/admin/jobs/page.tsx` | admin | 41 |
+| 22 | `/admin/audit` | `app/(app)/admin/audit/page.tsx` | admin | 42 |
+| 23 | `/admin/recycle-bin` | `app/(app)/admin/recycle-bin/page.tsx` | admin | 43 |
+
+Sub-sections captured within routes: 2FA setup dialog (04); grid view (12); upload dialog, upload tray, new-folder dialog, row menu and slide viewer (13–17); Overview, Versions, Sharing (People), Notes and Sharing › Links tabs (18–22); Markdown preview (23); Replace File Binary dialog (24); not-found state (26); four settings sections (35–38); Add user dialog (40); admin sidebar (44).
+
+### 12.3 Snapshots
+
+#### auth pages: /, /sign-in, /sign-up
+
+##### `01-sign-in` — Sign-in form (reached from / and every protected route)
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/sign-in` | `/sign-in` | anonymous | full page | 1280x800 |
+
+Verified on screen: / redirects an anonymous visitor to /sign-in; heading Sign in; Email or Username and Password fields.
+
+<img src="docs/test-snapshots/01-sign-in.png" alt="01-sign-in: Sign-in form (reached from / and every protected route)" width="640">
+
+##### `02-sign-in-validation` — Client-side validation
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/sign-in` | `/sign-in` | anonymous | full page | 1280x800 viewport, captured at 1280x861 |
+
+Verified on screen: submitting the empty form shows Email or username is required; and Password is required, both labels turn red; Continue as guest and Sign up remain available.
+
+<img src="docs/test-snapshots/02-sign-in-validation.png" alt="02-sign-in-validation: Client-side validation" width="640">
+
+##### `03-sign-up` — Registration form
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/sign-up` | `/sign-up` | anonymous | full page | 1280x800 viewport, captured at 1280x809 |
+
+Verified on screen: heading Create account; Full Name, Username, Email, Password and Confirm Password fields; link back to Sign in.
+
+<img src="docs/test-snapshots/03-sign-up.png" alt="03-sign-up: Registration form" width="640">
+
+#### two-factor check: /two-factor
+
+##### `04-settings-2fa-setup-dialog` — Dialog: Set up two-factor authentication (QR step)
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/settings?tab=security` | `/settings?tab=security` | member | viewport | 1280x800 |
+
+Verified on screen: password confirmed; QR code image Two-factor QR code; manual key shown under Can't scan?.
+
+<img src="docs/test-snapshots/04-settings-2fa-setup-dialog.png" alt="04-settings-2fa-setup-dialog: Dialog: Set up two-factor authentication (QR step)" width="640">
+
+##### `05-two-factor` — Second-factor prompt after a correct password
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/two-factor` | `/two-factor` | anonymous | full page | 1280x800 |
+
+Verified on screen: sign-in with a 2FA account lands on /two-factor; heading Two-factor check; 6-digit code input.
+
+<img src="docs/test-snapshots/05-two-factor.png" alt="05-two-factor: Second-factor prompt after a correct password" width="640">
+
+#### guest pages: /public, /public/[id], /s/[token]
+
+##### `06-public` — Public file listing for guests
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/public` | `/public` | anonymous | full page | 1280x800 |
+
+Verified on screen: heading Public files; the member's PUBLIC file is listed; no sign-in required.
+
+<img src="docs/test-snapshots/06-public.png" alt="06-public: Public file listing for guests" width="640">
+
+##### `07-public-file` — Public file page with inline PDF preview
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/public/[id]` | `/public/0b163129-e8e9-4315-afd2-9644a0af324a` | anonymous | full page | 1280x800 viewport, captured at 1280x999 |
+
+Verified on screen: heading is the file name; preview and download offered to guests.
+
+<img src="docs/test-snapshots/07-public-file.png" alt="07-public-file: Public file page with inline PDF preview" width="640">
+
+##### `08-share-link-locked` — Share link: password gate
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/s/[token]` | `/s/EMWxu7v80moc5N7B5M28OGQN2UrnhDDEgDeA8s3AmBY` | anonymous | full page | 1280x800 |
+
+Verified on screen: file name shown; password field This link is password protected; content withheld until unlocked.
+
+<img src="docs/test-snapshots/08-share-link-locked.png" alt="08-share-link-locked: Share link: password gate" width="640">
+
+##### `09-share-link-open` — Share link: unlocked file
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/s/[token]` | `/s/EMWxu7v80moc5N7B5M28OGQN2UrnhDDEgDeA8s3AmBY` | anonymous | full page | 1280x800 viewport, captured at 1280x878 |
+
+Verified on screen: correct password accepted; PDF rendered in iframe titled Handbook.pdf.
+
+<img src="docs/test-snapshots/09-share-link-open.png" alt="09-share-link-open: Share link: unlocked file" width="640">
+
+#### file browser: /files and its dialogs
+
+##### `10-files-root` — My Files root, list view
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files` | `/files` | member | full page | 1280x800 |
+
+Verified on screen: folders Projects, Photos, Public listed; root files listed with size and date; Upload File and New folder actions.
+
+<img src="docs/test-snapshots/10-files-root.png" alt="10-files-root: My Files root, list view" width="640">
+
+##### `11-files-folder` — Folder listing with breadcrumbs
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files?folderPath=/Projects` | `/files?folderPath=%2FProjects` | member | full page | 1280x800 |
+
+Verified on screen: heading Projects; docx, md and csv files listed; breadcrumb back to My Files.
+
+<img src="docs/test-snapshots/11-files-folder.png" alt="11-files-folder: Folder listing with breadcrumbs" width="640">
+
+##### `12-files-grid` — Grid view with thumbnails
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files?folderPath=/Photos` | `/files?folderPath=%2FPhotos` | member | full page | 1280x800 |
+
+Verified on screen: Grid view pressed; no table rendered; image tiles shown.
+
+<img src="docs/test-snapshots/12-files-grid.png" alt="12-files-grid: Grid view with thumbnails" width="640">
+
+##### `13-files-upload-dialog` — Dialog: Upload Files
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files` | `/files` | member | element | 1280x1400 |
+
+Verified on screen: Destination folder combobox on My Files; live permission check You can upload here; Selected (2 files) listing Kickoff agenda.txt and Logo.png; Visibility Private, Access Password (optional, 4–8 characters), Auto Expiration Never expires.
+
+<img src="docs/test-snapshots/13-files-upload-dialog.png" alt="13-files-upload-dialog: Dialog: Upload Files" width="360">
+
+##### `14-files-upload-tray` — Background upload tray
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files` | `/files` | member | viewport | 1280x800 |
+
+Verified on screen: dialog closes as soon as uploading starts; tray region Uploads shows 2 uploads complete and the toast 2 files uploaded; listing refreshes with Kickoff agenda.txt and Logo.png.
+
+<img src="docs/test-snapshots/14-files-upload-tray.png" alt="14-files-upload-tray: Background upload tray" width="640">
+
+##### `15-files-new-folder-dialog` — Dialog: New folder (with dedicated-folder settings)
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files` | `/files` | member | viewport | 1280x800 |
+
+Verified on screen: Name field filled with Contracts; Create enabled; Dedicated folder (optional) disclosure collapsed.
+
+<img src="docs/test-snapshots/15-files-new-folder-dialog.png" alt="15-files-new-folder-dialog: Dialog: New folder (with dedicated-folder settings)" width="640">
+
+##### `16-files-row-menu` — Row actions menu
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files` | `/files` | member | viewport | 1280x800 |
+
+Verified on screen: menu opened from Actions for Meeting notes.txt; Download, Configure, Rename, Move, Visibility, Share, Replace items; Delete set apart in red.
+
+<img src="docs/test-snapshots/16-files-row-menu.png" alt="16-files-row-menu: Row actions menu" width="640">
+
+##### `17-files-viewer` — Slide viewer over the listing
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files?preview=[id]` | `/files?preview=0902a892-4b03-42f5-ab4c-823c844fde6e` | member | viewport | 1280x800 |
+
+Verified on screen: dialog named after the file, subtitle n of N · size · type; plain text rendered in place; ?preview=<id> in the URL; Previous/Next, Download, Open in new tab, Details and Close actions.
+
+<img src="docs/test-snapshots/17-files-viewer.png" alt="17-files-viewer: Slide viewer over the listing" width="640">
+
+#### file detail: /files/[id] tabs and dialogs, /view/[id]
+
+##### `18-detail-overview` — Overview tab with Word preview
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/e35ff4a8-12cb-49b5-823a-6dc04ef94ed0` | member | full page | 1280x800 viewport, captured at 1280x1992 |
+
+Verified on screen: heading is the file name with its id and Private badge; docx rendered in the browser: heading, paragraph, table, embedded image, links; Owner, Size, MIME Type, Created, Last Modified and Virtual Path cards; Tags and Mentions panel, SHA-256 and Compress File.
+
+<img src="docs/test-snapshots/18-detail-overview.png" alt="18-detail-overview: Overview tab with Word preview" width="640">
+
+##### `19-detail-versions` — Versions tab
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/e35ff4a8-12cb-49b5-823a-6dc04ef94ed0` | member | full page | 1280x800 |
+
+Verified on screen: Versions tab selected; Version History: Version 1 marked Current with size and age; No previous versions empty state.
+
+<img src="docs/test-snapshots/19-detail-versions.png" alt="19-detail-versions: Versions tab" width="640">
+
+##### `20-detail-sharing` — Sharing tab
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/e35ff4a8-12cb-49b5-823a-6dc04ef94ed0` | member | full page | 1280x800 viewport, captured at 1280x1128 |
+
+Verified on screen: Sharing tab selected, People sub-tab (Links, Email beside it); Private Link card with Change Visibility and Config Gating; Grant Access person search with role and expiry; Explicit Access Grants empty state and Groups share row.
+
+<img src="docs/test-snapshots/20-detail-sharing.png" alt="20-detail-sharing: Sharing tab" width="640">
+
+##### `21-detail-notes` — Notes tab
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/e35ff4a8-12cb-49b5-823a-6dc04ef94ed0` | member | full page | 1280x800 viewport, captured at 1280x868 |
+
+Verified on screen: Notes tab selected; Collaborative Notes header with Note History; File Note editor, Save enabled after edits (Ctrl+S).
+
+<img src="docs/test-snapshots/21-detail-notes.png" alt="21-detail-notes: Notes tab" width="640">
+
+##### `22-detail-share-links` — Sharing › Links (password link created earlier)
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/badc75da-e04c-47bb-ad70-152a5c58c83d` | member | full page | 1280x800 |
+
+Verified on screen: Share by link card with New link; Vendor review listed with Active and Password badges, URL, open/download counts and expiry; copy, QR and more actions.
+
+<img src="docs/test-snapshots/22-detail-share-links.png" alt="22-detail-share-links: Sharing › Links (password link created earlier)" width="640">
+
+##### `23-detail-markdown` — Markdown preview with embedded images
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/60367443-73c2-4f2f-8b5d-b668e6d3808d` | member | full page | 1280x800 viewport, captured at 1280x1894 |
+
+Verified on screen: GFM rendered: heading, paragraphs, table; embedded data: PNG (blue) and SVG (green) images displayed; Preview / Source toggle; metadata cards and SHA-256.
+
+<img src="docs/test-snapshots/23-detail-markdown.png" alt="23-detail-markdown: Markdown preview with embedded images" width="640">
+
+##### `24-detail-replace-dialog` — Dialog: Replace File Binary
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/2d0c74e4-6ea6-4409-a571-59f33ece817c` | member | viewport | 1280x800 |
+
+Verified on screen: Destructive Action warning naming Budget 2026.csv; current content kept in the Versions tab; Click to select new file (size cap 2 GiB); Replace Binary disabled until a file is chosen.
+
+<img src="docs/test-snapshots/24-detail-replace-dialog.png" alt="24-detail-replace-dialog: Dialog: Replace File Binary" width="640">
+
+##### `25-view` — Standalone full-window preview (Open in new tab)
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/view/[id]` | `/view/2d0c74e4-6ea6-4409-a571-59f33ece817c` | member | full page | 1280x800 |
+
+Verified on screen: CSV rendered as a table with row numbers; file name, size and type with Back and Download; no sidebar or top bar.
+
+<img src="docs/test-snapshots/25-view.png" alt="25-view: Standalone full-window preview (Open in new tab)" width="640">
+
+##### `26-detail-not-found` — Unknown or inaccessible file
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files/[id]` | `/files/00000000-0000-0000-0000-000000000000` | member | full page | 1280x800 |
+
+Verified on screen: Page not found inside the app shell instead of an error page; same message for missing and inaccessible files; Go to your files action.
+
+<img src="docs/test-snapshots/26-detail-not-found.png" alt="26-detail-not-found: Unknown or inaccessible file" width="640">
+
+#### collections: /recent, /starred, /shared, /search, /trash, /storage
+
+##### `27-recent` — Recently uploaded files
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/recent` | `/recent` | member | full page | 1280x800 viewport, captured at 1280x882 |
+
+Verified on screen: heading Recent; files uploaded, opened or edited in the last 30 days; image thumbnails loaded.
+
+<img src="docs/test-snapshots/27-recent.png" alt="27-recent: Recently uploaded files" width="640">
+
+##### `28-starred` — Starred files
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/starred` | `/starred` | member | full page | 1280x800 |
+
+Verified on screen: heading Starred; Team photo.png starred from its detail page, star marker in the row.
+
+<img src="docs/test-snapshots/28-starred.png" alt="28-starred: Starred files" width="640">
+
+##### `29-shared` — Shared › With me
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/shared` | `/shared` | member | full page | 1280x800 |
+
+Verified on screen: heading Shared; Partner brief.txt shared by E2E alice with Viewer access; With me / By me tabs with counts; Filter by name.
+
+<img src="docs/test-snapshots/29-shared.png" alt="29-shared: Shared › With me" width="640">
+
+##### `30-search` — Full-text search results with filters
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/search?q=notes` | `/search?q=notes` | member | full page | 1280x800 |
+
+Verified on screen: heading Search; query notes returns 2 results: Meeting notes.txt and Field notes.md; Filters: Date uploaded, tags, Uploaded by, File type.
+
+<img src="docs/test-snapshots/30-search.png" alt="30-search: Full-text search results with filters" width="640">
+
+##### `31-trash` — Recycle Bin
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/trash` | `/trash` | member | full page | 1280x800 |
+
+Verified on screen: heading Recycle Bin with the 30-day retention notice; Old draft.txt (deleted from its row menu) with time left; Delete and Restore actions.
+
+<img src="docs/test-snapshots/31-trash.png" alt="31-trash: Recycle Bin" width="640">
+
+##### `32-storage` — Storage usage
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/storage` | `/storage` | member | full page | 1280x800 viewport, captured at 1280x1824 |
+
+Verified on screen: heading Storage; usage donut: files, recycle bin, versions; By type bars; Upload activity for 30 days; Largest files and Duplicate files.
+
+<img src="docs/test-snapshots/32-storage.png" alt="32-storage: Storage usage" width="640">
+
+#### people: /notifications, /groups
+
+##### `33-notifications` — Notification inbox
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/notifications` | `/notifications` | member | full page | 1280x800 |
+
+Verified on screen: heading Notifications with Mark all read; All / Unread (2) tabs; unread share notification from alice for Partner brief.txt; share link Vendor review was opened, from the guest step.
+
+<img src="docs/test-snapshots/33-notifications.png" alt="33-notifications: Notification inbox" width="640">
+
+##### `34-groups` — Groups (member view)
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/groups` | `/groups` | member | full page | 1280x800 |
+
+Verified on screen: heading Groups; All groups (0) with filter, No groups yet; member panel: Select a group to see its members; no create action for non-admins.
+
+<img src="docs/test-snapshots/34-groups.png" alt="34-groups: Groups (member view)" width="640">
+
+#### settings: /settings sections
+
+##### `35-settings-profile` — Profile section
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/settings?tab=profile` | `/settings?tab=profile` | member | full page | 1280x800 viewport, captured at 1280x1031 |
+
+Verified on screen: Profile is aria-current in Settings sections; Public profile: Upload picture, Full name, Username; Account details: email (cannot be changed), role VIEWER, member since, user ID.
+
+<img src="docs/test-snapshots/35-settings-profile.png" alt="35-settings-profile: Profile section" width="640">
+
+##### `36-settings-appearance` — Appearance section
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/settings?tab=appearance` | `/settings?tab=appearance` | member | full page | 1280x800 viewport, captured at 1280x1216 |
+
+Verified on screen: Appearance is aria-current in Settings sections; color mode Light / Dark / System (System selected); Light theme and Dark theme palettes, Classic selected in both.
+
+<img src="docs/test-snapshots/36-settings-appearance.png" alt="36-settings-appearance: Appearance section" width="640">
+
+##### `37-settings-security` — Security section
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/settings?tab=security` | `/settings?tab=security` | member | full page | 1280x800 viewport, captured at 1280x1227 |
+
+Verified on screen: Security is aria-current in Settings sections; Password change (at least 12 characters, sign out other devices); Two-factor authentication Off with Turn on; Active sessions with This device; Sign out of this device.
+
+<img src="docs/test-snapshots/37-settings-security.png" alt="37-settings-security: Security section" width="640">
+
+##### `38-settings-integrations` — Integrations section
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/settings?tab=integrations` | `/settings?tab=integrations` | member | full page | 1280x800 |
+
+Verified on screen: Integrations is aria-current in Settings sections; No integrations available: Google Drive sync is not configured in the test environment.
+
+<img src="docs/test-snapshots/38-settings-integrations.png" alt="38-settings-integrations: Integrations section" width="640">
+
+#### admin consoles: users, jobs, audit, recycle bin
+
+##### `39-admin-users` — User directory
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/admin/users` | `/admin/users` | admin | full page | 1280x800 |
+
+Verified on screen: heading Users & Accounts; users with role badge, 2FA badge, storage and role select; Add user and search.
+
+<img src="docs/test-snapshots/39-admin-users.png" alt="39-admin-users: User directory" width="640">
+
+##### `40-admin-add-user-dialog` — Dialog: Add user
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/admin/users` | `/admin/users` | admin | viewport | 1280x800 |
+
+Verified on screen: Full name, Email, Username (optional), Initial password (at least 12 characters), Role Viewer; Create account disabled until the form is valid.
+
+<img src="docs/test-snapshots/40-admin-add-user-dialog.png" alt="40-admin-add-user-dialog: Dialog: Add user" width="640">
+
+##### `41-admin-jobs` — Background jobs
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/admin/jobs` | `/admin/jobs` | admin | full page | 1280x800 viewport, captured at 1280x1048 |
+
+Verified on screen: heading Background Jobs Console; System Telemetry, Active Workers and Dead Letter Queue cards; All / Pending / Running / Completed / Failed / DLQ tabs; THUMBNAIL jobs from this run's image uploads.
+
+<img src="docs/test-snapshots/41-admin-jobs.png" alt="41-admin-jobs: Background jobs" width="640">
+
+##### `42-admin-audit` — Audit log
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/admin/audit` | `/admin/audit` | admin | full page | 1280x800 viewport, captured at 1280x1195 |
+
+Verified on screen: heading Security Audit Logs; Filters: Actor, Target ID, Action type, Start and End date; paged log with timestamp, actor, action and target (this run's uploads, shares, deletes).
+
+<img src="docs/test-snapshots/42-admin-audit.png" alt="42-admin-audit: Audit log" width="640">
+
+##### `43-admin-recycle-bin` — System-wide recycle bin
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/admin/recycle-bin` | `/admin/recycle-bin` | admin | full page | 1280x800 |
+
+Verified on screen: heading Recycle Bin; deleted files of every user with an Owner column (the member's Old draft.txt); Delete and Restore actions.
+
+<img src="docs/test-snapshots/43-admin-recycle-bin.png" alt="43-admin-recycle-bin: System-wide recycle bin" width="640">
+
+##### `44-admin-navigation` — Sidebar with the Admin section
+
+| Route | URL visited | Account | Scope | Size |
+|---|---|---|---|---|
+| `/files` | `/files` | admin | viewport | 1280x800 |
+
+Verified on screen: Admin group with Users & Roles, Recycle Bin, Jobs and Audit links (hidden for members, see 10-files-root).
+
+<img src="docs/test-snapshots/44-admin-navigation.png" alt="44-admin-navigation: Sidebar with the Admin section" width="640">
