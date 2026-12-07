@@ -19,7 +19,9 @@ test.describe("organize: tags", () => {
 
     // Create a new tag on the first file.
     await page.goto(`/files/${first.id}`);
-    await expect(page.getByText("No tags added yet")).toBeVisible();
+    // Scoped to <main>: until React reveals the streamed page, a hidden copy of
+    // it sits outside main in a Suspense container (div#S:0).
+    await expect(page.getByRole("main").getByText("No tags added yet")).toBeVisible();
     await addTag(page, tag);
     await page.getByRole("option", { name: `Create "#${tag}"` }).click();
     await expectToast(page, `Tag "${tag}" added`);

@@ -463,7 +463,8 @@ test.describe("member routes", () => {
     await expectToast(page, "File moved to recycle bin");
     await page.goto("/trash");
     await expect(heading(page, "Recycle Bin")).toBeVisible();
-    await expect(page.getByText("Old draft.txt")).toBeVisible();
+    // Scoped to the rendered table, not the hidden streamed copy (div#S:0).
+    await expect(page.getByRole("table").getByText("Old draft.txt")).toBeVisible();
     await snap(page, info, { id: "31-trash", route: "/trash", as: "member", section: "Recycle Bin", asserts: ["heading Recycle Bin with the 30-day retention notice", "Old draft.txt (deleted from its row menu) with time left", "Delete and Restore actions"] });
 
     await page.goto("/storage");
