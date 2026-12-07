@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { db } from "@/lib/db";
 import { buildObjectKey, putObject, removeObject, abortIncompleteUpload } from "@/lib/storage";
 import { getCachedAccess, hasMinimumLevel } from "@/lib/permissions";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { REPLACE_RATE_LIMIT, checkRateLimit, replaceRateKey } from "@/lib/rate-limit";
 import { mimeTypeSchema } from "@/lib/paths";
 import { replaceFileContent } from "@/lib/versions";
 import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
@@ -66,7 +66,11 @@ export async function PUT(
       );
     }
 
-    const limit = await checkRateLimit(`upload:${session.user.id}`, 20, 60);
+    const limit = await checkRateLimit(
+      replaceRateKey(session.user.id),
+      REPLACE_RATE_LIMIT.max,
+      REPLACE_RATE_LIMIT.windowSeconds,
+    );
     if (!limit.allowed) {
       return Response.json(
         { code: "RATE_LIMITED", message: "Too many uploads" },

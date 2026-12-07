@@ -193,7 +193,7 @@ describe("PUT /api/files/[id]/replace", () => {
     const owner = await createUser();
     actAs(owner);
     const { id } = await uploadFile();
-    const key = redisKey(NS.ratelimit, `upload:${owner.id}`);
+    const key = redisKey(NS.ratelimit, `replace:${owner.id}`);
     const now = Date.now();
     const members: (string | number)[] = [];
     for (let i = 0; i < 20; i++) members.push(now, `${now}:seed-${i}`);
@@ -202,6 +202,25 @@ describe("PUT /api/files/[id]/replace", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("60");
     expect(await readJson(res)).toEqual({ code: "RATE_LIMITED", message: "Too many uploads" });
+  });
+
+  it("does not count recent uploads against the replace budget (folder upload, then replace)", async () => {
+    const owner = await createUser();
+    actAs(owner);
+    const { id } = await uploadFile({ content: "before" });
+    // 25 uploads in the last minute: well within the 300/min upload limit,
+    // and above the 20/min replace limit if the two shared a bucket.
+    const key = redisKey(NS.ratelimit, `upload:${owner.id}`);
+    const now = Date.now();
+    const members: (string | number)[] = [];
+    for (let i = 0; i < 25; i++) members.push(now, `${now}:seed-${i}`);
+    await redis.zadd(key, ...members);
+    const uploadsBefore = await redis.zcard(key); // 25 seeded + the setup upload
+
+    expect((await put(id, "after")).status).toBe(200);
+    // ...and a replace does not consume upload budget either.
+    expect(await redis.zcard(key)).toBe(uploadsBefore);
+    expect(await redis.zcard(redisKey(NS.ratelimit, `replace:${owner.id}`))).toBe(1);
   });
 
   it("prunes history to FILE_VERSION_LIMIT (5) across repeated replaces", async () => {

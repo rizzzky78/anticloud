@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth-context";
 import { db } from "@/lib/db";
 import { buildObjectKey, putObjectCompensated } from "@/lib/storage";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { UPLOAD_RATE_LIMIT, checkRateLimit, uploadRateKey } from "@/lib/rate-limit";
 import { AppError, toApiError, statusFor } from "@/lib/result";
 import { displayNameSchema, folderPathSchema, mimeTypeSchema } from "@/lib/paths";
 import { assertCanUpload } from "@/lib/folders";
@@ -20,9 +20,6 @@ export const runtime = "nodejs";
 // 2 GiB hard cap per request.
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 
-// Per-user upload rate limit; sized for folder uploads of many small files.
-const UPLOAD_RATE_MAX = 300;
-const UPLOAD_RATE_WINDOW = 60;
 
 const metaSchema = z.object({
   displayName: displayNameSchema,
@@ -80,10 +77,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Sized for folder uploads of many small files (see lib/rate-limit.ts).
     const limitResult = await checkRateLimit(
-      `upload:${session.user.id}`,
-      UPLOAD_RATE_MAX,
-      UPLOAD_RATE_WINDOW,
+      uploadRateKey(session.user.id),
+      UPLOAD_RATE_LIMIT.max,
+      UPLOAD_RATE_LIMIT.windowSeconds,
     );
     if (!limitResult.allowed) {
       return Response.json(

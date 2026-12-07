@@ -1,6 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { redis, redisKey, NS } from "@/lib/redis";
 
+/**
+ * Per-user limits for content writes. Uploads and replaces are counted in
+ * SEPARATE buckets: a folder upload of a few hundred small files must not
+ * leave the user unable to replace a file for the rest of the minute.
+ */
+export const UPLOAD_RATE_LIMIT = { max: 300, windowSeconds: 60 } as const;
+export const REPLACE_RATE_LIMIT = { max: 20, windowSeconds: 60 } as const;
+
+export const uploadRateKey = (userId: string) => `upload:${userId}`;
+export const replaceRateKey = (userId: string) => `replace:${userId}`;
+
 export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
