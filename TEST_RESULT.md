@@ -2,27 +2,27 @@
 
 | Field | Value |
 |---|---|
-| Report ID | TR-2026-12-07-01, revision 2 |
-| System under test | anticloud `0.1.0`, branch `main` at `75956ff` (all changes committed and pushed, see §8) |
-| Test campaign | Phase A: regression after 20 feature commits (`926a84c`…`59ca753`) landed since the last green run (2026-12-05). Phase B: closing the coverage gaps found in phase A (§7.1) |
-| Execution date | 2026-12-07, 09:43 – 11:55 UTC (16:43 – 18:55 WIB) |
+| Report ID | TR-2026-12-07-01, revision 3 |
+| System under test | anticloud `0.1.0`, branch `main` at `17bd3f9` (all changes committed and pushed, see §8) |
+| Test campaign | Phase A: regression after 20 feature commits (`926a84c`…`59ca753`) landed since the last green run (2026-12-05). Phase B: closing the coverage gaps found in phase A (§7.1). Phase C: browser tests with real document fixtures (`.docx`, Markdown with embedded images) |
+| Execution date | 2026-12-07, 09:43 – 12:43 UTC (16:43 – 19:43 WIB) |
 | Entry point | `bun run test` → `scripts/test-runner.ts` (single command, all suites) |
 | Execution host | Local workstation, disposable Docker services |
-| **Final verdict** | **PASSED — 2,386 / 2,386 tests, 0 failed, 0 skipped, 0 flaky (iteration 9)** |
+| **Final verdict** | **PASSED — 2,389 / 2,389 tests, 0 failed, 0 skipped, 0 flaky (iteration 11)** |
 
 ---
 
 ## 1. Executive summary
 
-The full suite was re-run against the tip of `main`. The first iteration failed **67** tests and could not run the e2e suite at all (**87 skipped**). Over five iterations (phase A), every failure was traced to a root cause and fixed, ending in a clean run of 2,201 tests. Phase B (iterations 6–9) then added focused tests for every module listed as a gap in §7.1. Those tests exposed two more product defects (D-13, D-14), both fixed. The final run was a clean single execution of all four suites:
+The full suite was re-run against the tip of `main`. The first iteration failed **67** tests and could not run the e2e suite at all (**87 skipped**). Over five iterations (phase A), every failure was traced to a root cause and fixed, ending in a clean run of 2,201 tests. Phase B (iterations 6–9) then added focused tests for every module listed as a gap in §7.1. Those tests exposed two more product defects (D-13, D-14), both fixed. Phase C (iterations 10–11) added a Playwright spec that previews a real Word document and a Markdown file with embedded images, built from reviewable fixtures. The final run was a clean single execution of all four suites:
 
 | Suite | Files | Tests | Passed | Failed | Skipped | Duration |
 |---|---:|---:|---:|---:|---:|---:|
-| Unit (Vitest, node) | 29 | 885 | 885 | 0 | 0 | 6.0 s |
-| Integration (Vitest, real Postgres/Redis/MinIO) | 47 | 575 | 575 | 0 | 0 | 280.1 s |
-| Components (Vitest, jsdom + Testing Library) | 67 | 833 | 833 | 0 | 0 | 89.8 s |
-| End-to-end (Playwright, Chromium, production build) | 12 | 93 | 93 | 0 | 0 | 395.5 s |
-| **Total** | **155** | **2,386** | **2,386** | **0** | **0** | **13 min 49 s** wall |
+| Unit (Vitest, node) | 29 | 885 | 885 | 0 | 0 | 4.2 s |
+| Integration (Vitest, real Postgres/Redis/MinIO) | 47 | 575 | 575 | 0 | 0 | 236.7 s |
+| Components (Vitest, jsdom + Testing Library) | 67 | 833 | 833 | 0 | 0 | 69.6 s |
+| End-to-end (Playwright, Chromium, production build) | 13 | 96 | 96 | 0 | 0 | 340.6 s |
+| **Total** | **156** | **2,389** | **2,389** | **0** | **0** | **11 min 37 s** wall |
 
 Key outcomes of phase A:
 
@@ -35,6 +35,13 @@ Key outcomes of phase B:
 
 - **Two more product defects found and fixed.** D-13: the "Dedicated to" person/group picker had no accessible name, so screen readers announced an unnamed combobox. D-14: Markdown previews never showed embedded `data:image/` images, because react-markdown's default URL transform blanked them before the component's own sanitize rules ran. D-14 is verified in a real browser under the production CSP.
 - **Every §7.1 gap is closed, and the suite grew by 185 tests (2,201 → 2,386):** 43 unit, 139 component and 3 e2e, across 8 new component/unit files and 1 new e2e spec.
+
+Key outcomes of phase C:
+
+- **The Word preview is now tested with a real document in a real browser,** closing the main remaining gap from §7.2. Component tests had only exercised it through a stub. The real renderer showed the table, the embedded image (decoded at its true size) and the links, with the `javascript:` link defused.
+- **Markdown embedded images are verified end to end:** inline and reference-style PNG/SVG `data:` images decode, while relative, `javascript:` and event-handler sources are refused. This re-confirms the D-14 fix with a committed fixture.
+- **Fixtures are reproducible, not opaque.** `tests/e2e/fixtures/build-fixtures.ts` regenerates them byte for byte.
+- **One repository-config slip was caught and fixed in the same phase (D-17).**
 
 ---
 
@@ -144,22 +151,24 @@ Ports are offset from the dev stack, so the suite runs alongside the running `an
 | 6 | ≈11:15–11:35 | Targeted `bunx vitest run <new file>` per gap module (8 files) | 185 new | — | — | — | Iterated to green per file (see §5.6) |
 | 7 | ≈11:36 | `bunx vitest run --project unit --project components` | 1,718 | 1,717 | 1 | 0 | FAILED |
 | 8 | 11:39:45 | `bun run test --only=e2e --filter=viewer` (fresh build) | 4 | 4 | 0 | 0 | PASSED |
-| **9** | **11:41:39** | **`bun run test`** | **2,386** | **2,386** | **0** | **0** | **PASSED** |
+| 9 | 11:41:39 | `bun run test` | 2,386 | 2,386 | 0 | 0 | PASSED (end of phase B) |
+| 10 | 12:01:15 | `bun run test --only=e2e --no-build --filter=document-previews` | 4 | 4 | 0 | 0 | PASSED |
+| **11** | **12:31:58** | **`bun run test`** | **2,389** | **2,389** | **0** | **0** | **PASSED** |
 
 ### Section matrix (status / duration)
 
-| Section | It. 1 | It. 2 | It. 3 | It. 4 | It. 5 | It. 8 | It. 9 |
-|---|---|---|---|---|---|---|---|
-| preflight | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s |
-| services | ✓ 5.2 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s |
-| schema | ✓ 8.8 s | ✓ 5.9 s | ✓ 3.8 s | ✓ 3.9 s | ✓ 4.8 s | ✓ 4.5 s | ✓ 5.1 s |
-| unit | ✗ 7.3 s (836/837) | ✓ 6.2 s (842) | – | ✓ 4.3 s (842) | ✓ 6.3 s (842) | – | ✓ 6.0 s (885) |
-| integration | ✗ 249.4 s (571/573) | ✗ 273.6 s (561/574) | – | ✗ 219.4 s (574/575) | ✓ 232.5 s (575) | – | ✓ 280.1 s (575) |
-| components | ✗ 77.3 s (615/678) | ✓ 91.0 s (694) | – | ✓ 79.9 s (694) | ✓ 74.4 s (694) | – | ✓ 89.8 s (833) |
-| build | ✓ 56.8 s | ✓ 55.4 s | skipped (`--no-build`) | ✓ 50.3 s | ✓ 47.9 s | ✓ 45.1 s | ✓ 51.7 s |
-| e2e | ✗ 27.5 s (0/88, 87 not run) | ✗ 1,493.2 s (60/88) | ✗ 293.7 s (88/90) | ✓ 295.7 s (90) | ✓ 326.0 s (90) | ✓ 35.4 s (4, viewer only) | ✓ 395.5 s (93) |
+| Section | It. 1 | It. 2 | It. 3 | It. 4 | It. 5 | It. 8 | It. 9 | It. 10 | It. 11 |
+|---|---|---|---|---|---|---|---|---|---|
+| preflight | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s | ✓ 0.0 s |
+| services | ✓ 5.2 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s | ✓ 1.1 s | ✓ 0.9 s | ✓ 1.0 s | ✓ 0.8 s | ✓ 0.9 s |
+| schema | ✓ 8.8 s | ✓ 5.9 s | ✓ 3.8 s | ✓ 3.9 s | ✓ 4.8 s | ✓ 4.5 s | ✓ 5.1 s | ✓ 3.5 s | ✓ 3.3 s |
+| unit | ✗ 7.3 s (836/837) | ✓ 6.2 s (842) | – | ✓ 4.3 s (842) | ✓ 6.3 s (842) | – | ✓ 6.0 s (885) | – | ✓ 4.2 s (885) |
+| integration | ✗ 249.4 s (571/573) | ✗ 273.6 s (561/574) | – | ✗ 219.4 s (574/575) | ✓ 232.5 s (575) | – | ✓ 280.1 s (575) | – | ✓ 236.7 s (575) |
+| components | ✗ 77.3 s (615/678) | ✓ 91.0 s (694) | – | ✓ 79.9 s (694) | ✓ 74.4 s (694) | – | ✓ 89.8 s (833) | – | ✓ 69.6 s (833) |
+| build | ✓ 56.8 s | ✓ 55.4 s | skipped (`--no-build`) | ✓ 50.3 s | ✓ 47.9 s | ✓ 45.1 s | ✓ 51.7 s | skipped (`--no-build`) | ✓ 41.9 s |
+| e2e | ✗ 27.5 s (0/88, 87 not run) | ✗ 1,493.2 s (60/88) | ✗ 293.7 s (88/90) | ✓ 295.7 s (90) | ✓ 326.0 s (90) | ✓ 35.4 s (4, viewer only) | ✓ 395.5 s (93) | ✓ 20.8 s (4, document previews only) | ✓ 340.6 s (96) |
 
-> Iteration 7 ran outside the runner (two Vitest projects directly), so it has no section row.
+> Iteration 7 ran outside the runner (two Vitest projects directly), so it has no section row. Iteration 10 reused the iteration-9 build. No product code changed between them, so the build already contained the D-14 fix.
 
 > In iteration 2, e2e took 1,493 s because 28 specs each ran to their full 60–180 s timeout. With the drift fixed, e2e runs in about 5 minutes.
 
@@ -244,6 +253,29 @@ Each §7.1 module got a new test file, run on its own with `bunx vitest run --pr
 
 The 2FA test takes 15–33 s depending on where the run falls in the 30-second TOTP window: `stableTotp()` waits for a fresh window so the code can't expire mid-submit. This is expected, not a slowdown.
 
+### 5.10 Iteration 10 — phase C, document previews with real fixtures
+
+4/4 (setup + 3 tests), passing on the first run. Fixtures, all in `tests/e2e/fixtures/`, generated by `build-fixtures.ts`:
+
+| Fixture | Bytes | Content |
+|---|---:|---|
+| `report.docx` | 3,492 | Real OOXML package (7 parts, DEFLATE): `[Content_Types].xml`, package/document relationships, core properties, styles, `word/document.xml` with a Heading1, a paragraph, a 3×2 table, an inline DrawingML picture (`word/media/chart.png`, 48×24), an external `https` hyperlink and a `javascript:` hyperlink |
+| `embedded-images.md` | 847 | Inline `data:image/png` (20×10), reference-style `data:image/svg+xml` (30×15), a GFM table, and sources that must be refused: relative path, `javascript:` image, raw HTML `<img onerror=…>` |
+
+Determinism check: two consecutive generator runs produced identical SHA-1s (`fa577fab…` for the docx, `1a3df45e…` for the Markdown), and the committed blobs match them. The first draft wasn't deterministic, because JSZip auto-creates folder entries stamped with the current time; `createFolders: false` fixed it, matching how Word writes packages.
+
+| Test | Asserts |
+|---|---|
+| Word document on `/files/<id>` | One same-origin `GET /api/files/<id>` → 200. `section.docx` shows the heading, paragraph and 3 table rows. The picture is inlined as `data:image/png` and decodes to 48×24. "Full results" keeps its `https` URL with `target=_blank` and `rel="noopener noreferrer nofollow"`. The `javascript:` link has no `href`, and clicking it opens no dialog and doesn't navigate |
+| Word document in the slide viewer | The listing click opens the viewer with `?preview=<id>` and "1 of 1". The document and its image render and decode. "Open in new tab" points to `/view/<id>` |
+| Markdown on `/files/<id>` | Inline PNG decodes to 20×10 and reference-style SVG to 30×15. The raw HTML `<img>` keeps its `data:` source but loses `onerror`. Relative and `javascript:` images show only their alt text (exactly 3 `<img>`). The Source view equals the fixture file |
+
+Each test has a `page.on("dialog")` guard that fails it if any alert or confirm opens, which would mean a `javascript:` URL or event handler ran.
+
+### 5.11 Iteration 11 — final acceptance run
+
+**2,389/2,389 passed, 0 skipped, no retries.** The new specs took 2.1 s (Word, detail page), 1.4 s (Word, viewer) and 1.5 s (Markdown).
+
 ---
 
 ## 6. Defect log
@@ -268,6 +300,7 @@ Severity: **High** = wrong product behaviour, or corrupts other test runs · **M
 | **D-14** | **Product defect** | Medium | Embedded `data:image/` images in Markdown previews always showed the "Image unavailable" placeholder | `components/markdown-preview.tsx` deliberately allows them (the sanitize schema adds `data` to `src` protocols; `MarkdownImage` accepts `data:image/`), but react-markdown's `defaultUrlTransform` allows only http(s)/irc(s)/mailto/xmpp and blanked them first | A `urlTransform` keeps `data:image/` on `src` only and passes everything else to `defaultUrlTransform`, so `data:` links are still removed. Images inside `<img>` can't run script, and the CSP already allows `img-src data:` (commit `21b3314`). Covered by a component test and the viewer e2e spec | It. 6, 8, 9 |
 | D-15 | Test defect (new test) | Low | The 1,000-row sheet cap test timed out at 5.8 s in a parallel run | Rendering 1,000 jsdom rows × 51 cells is CPU-bound; it passed alone | Explicit 20 s timeout on that one test; assertions unchanged (commit `fe58a2d`) | It. 9 |
 | D-16 | Test defect (new tests) | Low | 4 wrong expectations in new tests, caught on their first targeted run | cmdk shows `CommandEmpty` (the 2-character hint) only when no group matches; the folder picker shows a parent-path hint from depth 1, not 2; shadcn `CommandItem` renders its own hidden check icon; ESM module namespaces (`xlsx`) can't be spied on | Hint covered by its own case with no groups; expectations match the component; the picker's check is counted (2 on the current folder); the unreadable-workbook case uses real corrupt bytes (ZIP signature + garbage) | It. 6 |
+| D-17 | Repository config (introduced in phase C) | Low | `git` warned "binary*.docx is not a valid attribute name" while the fixtures were committed | `.gitattributes` had no trailing newline, so the appended rules joined its last line into `*.pdf  binary*.docx binary`. That dropped the `binary` attribute from PDFs and never applied it to `.docx` | Rules split onto separate lines (commit `17bd3f9`). `git check-attr` confirms `*.pdf`/`*.docx` are binary and the Markdown fixture is text with `eol=lf`. The committed fixture blobs were byte-identical to the generator output, because git had auto-detected the docx as binary from its NUL bytes | It. 11 |
 
 ---
 
@@ -293,6 +326,13 @@ Phase B:
 | E2E | 90 | 93 | +3 | `files/viewer.spec.ts`: arrow-key paging across Markdown/CSV/binary, `?preview=` URL state (Back, shared link, Close), modified clicks and detail links |
 | **Total** | **2,201** | **2,386** | **+185** | |
 
+Phase C:
+
+| Suite | Before (It. 9) | After (It. 11) | Δ | Added coverage |
+|---|---:|---:|---:|---|
+| E2E | 93 | 96 | +3 | `files/document-previews.spec.ts`: real `.docx` through docx-preview (detail page and viewer), Markdown `data:` image embeds and refused sources |
+| **Total** | **2,386** | **2,389** | **+3** | |
+
 ### 7.1 Gaps found in phase A — status
 
 All closed in phase B:
@@ -314,7 +354,9 @@ Test doubles used, and why:
 
 ### 7.2 Remaining gaps (not blocking)
 
-- **DOCX/PPTX rendering fidelity.** Only covered through the stubs above. A Playwright test with a real `.docx`/`.pptx` fixture would cover the actual renderers.
+- ~~DOCX rendering fidelity~~ — **closed in phase C** by `files/document-previews.spec.ts` with a real `.docx` fixture.
+- **PPTX rendering fidelity.** Still only covered through the component-test stub. A real `.pptx` fixture can be added to `build-fixtures.ts` the same way.
+- **XLSX in the browser.** SheetJS parsing runs for real in component tests; only the CSV path is checked in e2e (`files/viewer.spec.ts`).
 - **`usePreviewParam` popstate sync.** Covered in e2e (Back closes the viewer), but the component tests use a static `useSearchParams` shim.
 
 ---
@@ -344,6 +386,10 @@ All changes are committed and pushed to `origin/main`, one contextual commit per
 | `4fa8025` | test(preview) | Markdown preview |
 | `fe58a2d` | test(preview) | D-15: timeout for the 1,000-row sheet test |
 | `75956ff` | test(e2e) | Viewer e2e spec |
+| `9089175` | docs(tests) | This report (revision 2) |
+| `b26613c` | test(e2e) | Reproducible `.docx` and Markdown fixtures + generator; `.gitattributes` entries |
+| `ea145c1` | test(e2e) | Document previews spec |
+| `17bd3f9` | fix(repo) | D-17: `.gitattributes` rule split |
 
 Phase A detail (28 files changed, +673 / −159 lines):
 
@@ -371,6 +417,11 @@ Phase A detail (28 files changed, +673 / −159 lines):
 - New component tests: `tests/components/{infinite-list,theme-palette-picker,folder-dedication-fields,folder-picker,file-viewer,office-preview,markdown-preview}.test.tsx`
 - New e2e spec: `tests/e2e/files/viewer.spec.ts`
 
+**Phase C:**
+- New fixtures: `tests/e2e/fixtures/build-fixtures.ts`, `report.docx`, `embedded-images.md`
+- New e2e spec: `tests/e2e/files/document-previews.spec.ts`
+- Repository config: `.gitattributes` (`*.docx`/`*.xlsx`/`*.pptx` binary, fixture Markdown pinned to LF; D-17)
+
 ---
 
 ## 9. Risks & observations
@@ -380,7 +431,8 @@ Phase A detail (28 files changed, +673 / −159 lines):
 3. **Browser revision drift.** Handled automatically now. The first run after a Playwright bump downloads about 250 MB.
 4. **Radix + jsdom.** Submenus are driven by keyboard in component tests, because pointer-grace geometry doesn't exist in jsdom. Real pointer behaviour is still exercised in e2e.
 5. **Parallel CPU load in component tests.** Heavy jsdom renders can exceed the 5 s default when unit and components run together (D-15). Give large-DOM tests an explicit timeout rather than shrinking what they check.
-6. **Stubbed renderers.** `docx-preview`/`pptx-preview` output is stubbed in component tests (§7.2). A renderer upgrade that changes its DOM won't be caught there.
+6. **Stubbed renderers.** `docx-preview`/`pptx-preview` output is stubbed in component tests. A `docx-preview` upgrade is now caught by the phase C e2e spec (it selects `section.docx`), but a `pptx-preview` upgrade still isn't (§7.2).
+7. **Fixture drift.** The fixture sizes in `document-previews.spec.ts` must match `DOCX_IMAGE`/`MD_IMAGES` in `build-fixtures.ts`. After changing the generator, rebuild the fixtures and update both.
 
 ---
 
@@ -388,11 +440,12 @@ Phase A detail (28 files changed, +673 / −159 lines):
 
 | Criterion | Status |
 |---|---|
-| All suites executed in one clean `bun run test` run | ✅ It. 5 (phase A), It. 9 (phase B) |
+| All suites executed in one clean `bun run test` run | ✅ It. 5 (phase A), It. 9 (phase B), It. 11 (phase C) |
 | 0 failed, 0 skipped, no retries | ✅ |
-| Every failure root-caused and classified | ✅ D-01 … D-16 |
+| Every failure root-caused and classified | ✅ D-01 … D-17 |
 | Product defects fixed with a regression test | ✅ D-10, D-13, D-14 |
 | Every §7.1 coverage gap has focused tests | ✅ 8/8 modules |
+| Office/Markdown previews verified with real files in a browser | ✅ `.docx` + Markdown (PPTX/XLSX: see §7.2) |
 | No assertion weakened; retry/force workarounds removed where a root cause was found | ✅ |
 | Test-harness leaks that affect later runs eliminated | ✅ D-06 (teardown + guard) |
 
@@ -408,6 +461,10 @@ bun run test
 bun run test --only=unit,components
 bun run test --only=e2e --no-build
 bun run test --only=e2e --filter=viewer          # builds first (no --no-build)
+bun run test --only=e2e --no-build --filter=document-previews
+
+# Rebuild the e2e document fixtures (deterministic output)
+bun tests/e2e/fixtures/build-fixtures.ts
 bunx vitest run --project components tests/components/markdown-preview.test.tsx
 bun run test --only=integration --filter=tests/integration/files/api/replace-versions.test.ts --no-services
 
