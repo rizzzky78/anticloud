@@ -31,7 +31,9 @@ async function createUserViaConsole(page: Page, role: "Admin" | "Viewer" | "Gues
 
 async function findUserRow(page: Page, query: string) {
   await page.goto("/admin/users");
-  await page.getByLabel("Search users").fill(query);
+  // By role, not label: until React reveals the streamed page, a hidden copy
+  // sits in its Suspense container (div#S:0), and getByLabel matches both.
+  await page.getByRole("textbox", { name: "Search users" }).fill(query);
   return page.getByRole("row").filter({ hasText: query });
 }
 
