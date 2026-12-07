@@ -7,11 +7,36 @@ import {
   signInViaForm,
 } from "../support/e2e-helpers";
 
+test.describe("settings: sections", () => {
+  test("opens Profile by default and switches sections through linkable tabs", async ({ page }) => {
+    await page.goto("/settings");
+    const nav = page.getByRole("navigation", { name: "Settings sections" });
+    await expect(page.getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /^Profile/ })).toHaveAttribute("aria-current", "page");
+
+    await nav.getByRole("link", { name: /^Security/ }).click();
+    await expect(page).toHaveURL(/\/settings\?tab=security$/);
+    await expect(page.getByRole("heading", { level: 2, name: "Security" })).toBeFocused();
+    await expect(page.getByText("Active sessions", { exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /^Profile/ })).not.toHaveAttribute("aria-current", "page");
+
+    // Deep links open their section directly; unknown tabs fall back to Profile.
+    await page.goto("/settings?tab=appearance");
+    await expect(page.getByRole("radiogroup", { name: "Color mode" })).toBeVisible();
+    await page.goto("/settings?tab=nope");
+    await expect(page.getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
+    // The Google consent round-trip lands on Integrations.
+    await page.goto("/settings?drive=error");
+    await expect(page.getByRole("heading", { level: 2, name: "Integrations" })).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\?tab=integrations$/);
+  });
+});
+
 test.describe("settings: password", () => {
   test("validates locally, rejects a wrong current password, then changes it", async ({ browser }, info) => {
     const account = await freshAccount(browser, info, "pw");
     const { page } = account;
-    await page.goto("/settings");
+    await page.goto("/settings?tab=security");
 
     const current = page.getByLabel("Current password");
     const next = page.getByLabel("New password", { exact: true });
@@ -62,7 +87,7 @@ test.describe("settings: password", () => {
     await expect(otherPage).toHaveURL(/\/files/);
 
     const { page } = account;
-    await page.goto("/settings");
+    await page.goto("/settings?tab=security");
     await page.getByLabel("Current password").fill(account.password);
     await page.getByLabel("New password", { exact: true }).fill("Rotated-Password-77");
     await page.getByLabel("Confirm new password").fill("Rotated-Password-77");
@@ -89,10 +114,11 @@ test.describe("settings: sessions", () => {
     await expect(otherPage).toHaveURL(/\/files/);
 
     const { page } = account;
-    await page.goto("/settings");
+    await page.goto("/settings?tab=security");
     const card = page.locator("div").filter({ has: page.getByText("Active sessions", { exact: true }) }).last();
     await expect(page.getByText("This device")).toBeVisible();
-    const revokeButtons = page.getByRole("button", { name: "Sign out this device" });
+    // Each revoke button is named after its device; the title is the short hint.
+    const revokeButtons = page.getByTitle("Sign out this device");
     await expect(revokeButtons).toHaveCount(1);
     await revokeButtons.first().click();
     await expectToast(page, "Device signed out");
@@ -117,11 +143,11 @@ test.describe("settings: sessions", () => {
     }
 
     const { page } = account;
-    await page.goto("/settings");
-    await expect(page.getByRole("button", { name: "Sign out this device" })).toHaveCount(2);
+    await page.goto("/settings?tab=security");
+    await expect(page.getByTitle("Sign out this device")).toHaveCount(2);
     await page.getByRole("button", { name: "Sign out others" }).click();
     await expectToast(page, "Signed out of all other devices");
-    await expect(page.getByRole("button", { name: "Sign out this device" })).toHaveCount(0);
+    await expect(page.getByTitle("Sign out this device")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sign out others" })).toHaveCount(0);
 
     for (const p of pages) {
@@ -139,10 +165,10 @@ test.describe("settings: profile and avatar", () => {
   test("uploads, shows and removes a profile picture", async ({ browser }, info) => {
     const account = await freshAccount(browser, info, "ava");
     const { page } = account;
-    await page.goto("/settings");
+    await page.goto("/settings?tab=profile");
 
     const chooser = page.waitForEvent("filechooser");
-    await page.getByTitle("Change profile picture").click();
+    await page.getByRole("button", { name: "Upload picture" }).click();
     await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: PNG_1X1 });
     await expectToast(page, "Profile picture updated");
 
@@ -151,7 +177,8 @@ test.describe("settings: profile and avatar", () => {
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toMatch(/^image\//);
 
-    await page.getByTitle("Remove profile picture").click({ force: true });
+    await expect(page.getByRole("button", { name: "Change picture" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expectToast(page, "Profile picture removed");
     expect((await page.request.get(`/api/avatars/${account.id}`)).status()).toBe(404);
     await account.context.close();
@@ -160,9 +187,9 @@ test.describe("settings: profile and avatar", () => {
   test("rejects a file that is not an image", async ({ browser }, info) => {
     const account = await freshAccount(browser, info, "avb");
     const { page } = account;
-    await page.goto("/settings");
+    await page.goto("/settings?tab=profile");
     const chooser = page.waitForEvent("filechooser");
-    await page.getByTitle("Change profile picture").click();
+    await page.getByRole("button", { name: "Upload picture" }).click();
     await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: Buffer.from("not really a png") });
     await expect(page.locator("[data-sonner-toast][data-type='error']").first()).toBeVisible();
     expect((await page.request.get(`/api/avatars/${account.id}`)).status()).toBe(404);
@@ -172,7 +199,7 @@ test.describe("settings: profile and avatar", () => {
   test("updates the display name and validates the username", async ({ browser }, info) => {
     const account = await freshAccount(browser, info, "prof");
     const { page } = account;
-    await page.goto("/settings");
+    await page.goto("/settings?tab=profile");
     const save = page.getByRole("button", { name: "Save Changes" });
     await expect(save).toBeDisabled();
 
@@ -191,7 +218,7 @@ test.describe("settings: profile and avatar", () => {
   });
 
   test("switches the theme", async ({ page }) => {
-    await page.goto("/settings");
+    await page.goto("/settings?tab=appearance");
     const modes = page.getByRole("radiogroup", { name: "Color mode" });
     await modes.getByRole("radio", { name: "Dark" }).click();
     await expect(modes.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
@@ -201,7 +228,7 @@ test.describe("settings: profile and avatar", () => {
   });
 
   test("picks a palette per mode and keeps it after reload", async ({ page }) => {
-    await page.goto("/settings");
+    await page.goto("/settings?tab=appearance");
     const dark = page.getByRole("radiogroup", { name: "Dark theme" });
     await dark.getByRole("radio", { name: "Midnight" }).click();
     await expect(dark.getByRole("radio", { name: "Midnight" })).toHaveAttribute("aria-checked", "true");

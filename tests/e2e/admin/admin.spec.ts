@@ -210,7 +210,7 @@ test.describe("admin: audit, jobs, recycle bin", () => {
     await expectToast(alice, "File moved to recycle bin");
 
     await page.goto("/admin/recycle-bin");
-    await page.getByLabel("Search deleted files").fill(name);
+    await page.getByLabel(/^(Search|Filter loaded) deleted files$/).fill(name);
     const row = page.getByRole("row").filter({ hasText: name });
     await expect(row).toContainText(accounts.alice.name);
     await row.getByRole("button", { name: `Restore ${name}` }).click();

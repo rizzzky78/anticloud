@@ -1,6 +1,6 @@
 import { test, expect } from "../support/fixtures";
 import type { Page } from "@playwright/test";
-import { apiUpload, expectToast, openRowMenu, uid } from "../support/e2e-helpers";
+import { apiUpload, appGet, expectToast, openRowMenu, uid } from "../support/e2e-helpers";
 
 /** Every test works inside its own folder so listings never mix. */
 function folderOf(prefix: string) {
@@ -22,19 +22,28 @@ test.describe("files: upload dialog", () => {
 
     await page.getByRole("button", { name: "Upload File" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Upload Files" });
-    await expect(dialog.getByLabel("Destination Folder")).toHaveValue(folder);
+    // The destination picker opens on the current folder and confirms it is writable.
+    await expect(dialog.getByRole("combobox", { name: /Destination folder/ })).toContainText(folder);
     await dialog.locator('input[type="file"]').first().setInputFiles([
       { name: "one.txt", mimeType: "text/plain", buffer: Buffer.from(`one ${uid()}`) },
       { name: "two.md", mimeType: "text/markdown", buffer: Buffer.from(`# two ${uid()}`) },
     ]);
-    await expect(dialog.getByText("Upload Queue (2 files)")).toBeVisible();
+    await expect(dialog.getByText("Selected (2 files)")).toBeVisible();
     await dialog.getByRole("button", { name: "Start Uploading" }).click();
-    await expectToast(page, "All uploads completed");
-    await expect(dialog.getByText("Complete")).toHaveCount(2);
-    await dialog.getByRole("button", { name: "Close" }).first().click();
 
+    // Uploads continue in the background tray; the dialog closes at once.
+    await expect(dialog).toBeHidden();
+    await expectToast(page, "Uploading 2 files in the background");
+    const tray = page.getByRole("region", { name: "Uploads" });
+    await expectToast(page, "2 files uploaded");
+    await expect(tray.getByRole("heading", { name: "2 uploads complete" })).toBeVisible();
+    await expect(tray.getByText(`Uploaded to ${folder}`)).toHaveCount(2);
+
+    // The listing refreshes by itself once the queue drains.
     await expect(fileLink(page, "one.txt")).toBeVisible();
     await expect(fileLink(page, "two.md")).toBeVisible();
+    await tray.getByRole("button", { name: "Close uploads" }).click();
+    await expect(tray).toBeHidden();
   });
 
   test("uploads a public, password-protected file that expires", async ({ page }) => {
@@ -62,14 +71,21 @@ test.describe("files: upload dialog", () => {
 
     await dialog.getByLabel("Access Password (optional)").fill("s3cret");
     await dialog.getByRole("button", { name: "Start Uploading" }).click();
-    await expectToast(page, "All uploads completed");
-    await dialog.getByRole("button", { name: "Close" }).first().click();
+    await expect(dialog).toBeHidden();
+    await expectToast(page, "1 file uploaded");
 
     const row = page.getByRole("row").filter({ has: fileLink(page, name) });
     await expect(row.getByText("Public", { exact: true }).first()).toBeVisible();
     await expect(row.getByTitle("Password protected")).toBeVisible();
 
+    // A click opens the full-screen viewer, which keeps a locked file's bytes
+    // hidden and points to its details page; the folder's other file is one slide away.
     await fileLink(page, name).click();
+    const viewer = page.getByRole("dialog", { name });
+    await expect(viewer.getByText("This file is password-protected")).toBeVisible();
+    await expect(viewer.getByText("1 of 2", { exact: false })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "Next: seed.txt" })).toBeVisible();
+    await viewer.getByRole("link", { name: "Open details" }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await expect(page.getByText(/Expires: \d/)).toBeVisible();
   });
@@ -108,7 +124,7 @@ test.describe("files: upload dialog", () => {
 });
 
 test.describe("files: listing", () => {
-  test("sorts by name and size, and paginates", async ({ page }) => {
+  test("sorts by name and size, and loads further pages by cursor", async ({ page }) => {
     const folder = folderOf("sort");
     await apiUpload(page.request, test.info(), { name: "b-medium.txt", folderPath: folder, content: "x".repeat(200) });
     await apiUpload(page.request, test.info(), { name: "a-large.txt", folderPath: folder, content: "x".repeat(900) });
@@ -130,13 +146,17 @@ test.describe("files: listing", () => {
     await page.getByRole("option").filter({ hasText: /name/i }).first().click();
     await expect(page).toHaveURL(/sort=name/);
 
-    // Two per page: next and previous pages are reachable.
+    // Two per page: the server renders the first page, infinite scroll fetches
+    // the rest with the keyset cursor, keeping the sort order across pages.
+    const nextPage = page.waitForResponse(
+      (r) => r.url().includes("/api/files?") && r.url().includes("cursor=") && r.request().method() === "GET",
+    );
     await openFolder(page, folder, "&sort=name&dir=asc&pageSize=2");
-    await expect.poll(names).toEqual(["a-large.txt", "b-medium.txt"]);
-    await page.getByRole("link", { name: /next/i }).click();
-    await expect.poll(names).toEqual(["c-small.txt"]);
-    await page.getByRole("link", { name: /previous/i }).click();
-    await expect.poll(names).toEqual(["a-large.txt", "b-medium.txt"]);
+    const res = await nextPage;
+    expect(res.status()).toBe(200);
+    expect(new URL(res.url()).searchParams.get("sort")).toBe("name");
+    await expect.poll(names).toEqual(["a-large.txt", "b-medium.txt", "c-small.txt"]);
+    await expect(page.getByText("End of list · 3 files")).toBeVisible();
   });
 
   test("switches between list and grid views", async ({ page }) => {
@@ -205,7 +225,7 @@ test.describe("files: rename, move, delete", () => {
     await expect(fileLink(page, name)).toHaveCount(0);
 
     await page.goto("/trash");
-    await page.getByLabel("Search deleted files").fill(name);
+    await page.getByLabel(/^(Search|Filter loaded) deleted files$/).fill(name);
     await expect(page.getByTitle(name)).toBeVisible();
     await page.getByRole("button", { name: `Restore ${name}` }).click();
     await expectToast(page, `Restored "${name}"`);
@@ -219,14 +239,14 @@ test.describe("files: rename, move, delete", () => {
     await expectToast(page, "File moved to recycle bin");
 
     await page.goto("/trash");
-    await page.getByLabel("Search deleted files").fill(name);
+    await page.getByLabel(/^(Search|Filter loaded) deleted files$/).fill(name);
     await page.getByRole("button", { name: `Delete ${name} permanently` }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete permanently" }).click();
     await expectToast(page, `Permanently deleted "${name}"`);
     await expect(page.getByText("No matching deleted files")).toBeVisible();
 
     // Gone for good: the file and its content no longer exist.
-    expect((await page.request.get(`/api/files/${id}`)).status()).toBe(404);
+    expect((await appGet(page, `/api/files/${id}`)).status).toBe(404);
   });
 
   test("bulk-deletes the selected files", async ({ page }) => {
@@ -280,7 +300,7 @@ test.describe("files: folders", () => {
 
     // Files inside went to the recycle bin.
     await page.goto("/trash");
-    await page.getByLabel("Search deleted files").fill("inside.txt");
+    await page.getByLabel(/^(Search|Filter loaded) deleted files$/).fill("inside.txt");
     await expect(page.getByText(`${parent}/archive`)).toBeVisible();
   });
 });

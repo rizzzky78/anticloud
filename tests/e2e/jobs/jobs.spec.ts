@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { test, expect } from "../support/fixtures";
-import { apiUpload, expectToast, uid } from "../support/e2e-helpers";
+import { apiUpload, appGet, expectToast, uid } from "../support/e2e-helpers";
 
 // Jobs run on the real background worker started by global-setup.ts.
 test.describe("jobs: compression", () => {
@@ -25,9 +25,9 @@ test.describe("jobs: compression", () => {
     await expect(page).not.toHaveURL(new RegExp(`/files/${id}$`));
     await expect(page.getByText("This is a compressed gzip file.").or(page.getByRole("heading", { level: 1 }))).toBeVisible();
     const derivedId = page.url().split("/files/")[1];
-    const gz = await page.request.get(`/api/files/${derivedId}?download=1`);
-    expect(gz.status()).toBe(200);
-    expect(gunzipSync(await gz.body()).toString()).toBe(content);
+    const gz = await appGet(page, `/api/files/${derivedId}?download=1`);
+    expect(gz.status).toBe(200);
+    expect(gunzipSync(gz.body).toString()).toBe(content);
 
     // The original lists it as a derived version.
     await page.goto(`/files/${id}`);
@@ -53,7 +53,7 @@ test.describe("jobs: bulk download", () => {
     await apiUpload(page.request, test.info(), { name: "z1.txt", folderPath: folder });
     await apiUpload(page.request, test.info(), { name: "z2.txt", folderPath: folder });
     await page.goto(`/files?folderPath=${encodeURIComponent(folder)}`);
-    await page.getByLabel("Select all files in this section").check();
+    await page.getByLabel("Select all loaded files in this section").check();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download selected files" }).click();
     const file = await download;
@@ -71,7 +71,7 @@ test.describe("jobs: bulk download", () => {
       await apiUpload(page.request, test.info(), { name: `f${String(i).padStart(2, "0")}.txt`, folderPath: folder });
     }
     await page.goto(`/files?folderPath=${encodeURIComponent(folder)}&pageSize=100`);
-    await page.getByLabel("Select all files in this section").check();
+    await page.getByLabel("Select all loaded files in this section").check();
     await page.getByRole("button", { name: "Download selected files" }).click();
     await expectToast(page, "Download job enqueued!");
 
@@ -80,9 +80,9 @@ test.describe("jobs: bulk download", () => {
     await expect(drawer.getByText("Bulk Download Archive")).toBeVisible();
     const zipLink = drawer.getByRole("link", { name: "Download ZIP" });
     await expect(zipLink).toBeVisible({ timeout: 120_000 });
-    const res = await page.request.get((await zipLink.getAttribute("href"))!);
-    expect(res.status()).toBe(200);
-    expect((await res.body()).subarray(0, 2).toString()).toBe("PK");
+    const res = await appGet(page, (await zipLink.getAttribute("href"))!);
+    expect(res.status).toBe(200);
+    expect(res.body.subarray(0, 2).toString()).toBe("PK");
 
     await drawer.getByRole("button", { name: "Close tasks console" }).click();
     await expect(drawer).toBeHidden();
@@ -95,7 +95,7 @@ test.describe("jobs: bulk download", () => {
       await apiUpload(page.request, test.info(), { name: `p${i}.txt`, folderPath: folder });
     }
     await page.goto(`/files?folderPath=${encodeURIComponent(folder)}&pageSize=100`);
-    await page.getByLabel("Select all files in this section").check();
+    await page.getByLabel("Select all loaded files in this section").check();
     await page.getByRole("button", { name: "Download selected files" }).click();
     await page.getByRole("button", { name: /^Tasks console/ }).click();
     const zipLink = page.getByRole("dialog").getByRole("link", { name: "Download ZIP" });
@@ -103,8 +103,9 @@ test.describe("jobs: bulk download", () => {
     const href = (await zipLink.getAttribute("href"))!;
 
     const bob = await pageAs("bob");
-    const res = await bob.request.get(href);
-    expect(res.status()).not.toBe(200);
+    // Even from inside the app (a same-origin request), bob cannot fetch it.
+    const res = await appGet(bob, href);
+    expect(res.status).toBe(404);
   });
 });
 

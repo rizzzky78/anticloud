@@ -4,6 +4,7 @@ import { test, expect } from "../support/fixtures";
 import {
   PNG_1X1,
   apiUpload,
+  appGet,
   expectToast,
   minimalPdf,
   silentWav,
@@ -43,10 +44,34 @@ test.describe("files: preview", () => {
       folderPath: `/pv-${uid()}`,
     });
     await page.goto(`/files/${id}`);
-    const frame = page.locator('iframe[title="PDF Preview"]');
+    const frame = page.locator('iframe[title="doc.pdf preview"]');
     await expect(frame).toHaveAttribute("src", new RegExp(`/api/files/${id}`));
-    const res = await page.request.get(`/api/files/${id}`);
-    expect(res.headers()["content-type"]).toBe("application/pdf");
+    const res = await appGet(page, `/api/files/${id}`);
+    expect(res.status).toBe(200);
+    expect(res.contentType).toBe("application/pdf");
+  });
+
+  test("serves file bytes only to the app's own pages", async ({ page }) => {
+    const name = `gate-${uid()}.txt`;
+    const { id } = await apiUpload(page.request, test.info(), { name, content: "app only", folderPath: `/gate-${uid()}` });
+
+    // A non-browser client (no Fetch-Metadata) is refused even with a valid session.
+    const direct = await page.request.get(`/api/files/${id}`);
+    expect(direct.status()).toBe(403);
+    expect(direct.headers()["cache-control"]).toBe("no-store");
+    expect(await direct.json()).toMatchObject({ code: "FORBIDDEN" });
+
+    // A pasted URL (top-level navigation) lands on the gated in-app viewer.
+    await page.goto(`/api/files/${id}`);
+    await expect(page).toHaveURL(new RegExp(`/view/${id}$`));
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+    // The app's own same-origin requests are served, locked to same-origin embedding.
+    const inApp = await page.evaluate(async (u) => {
+      const r = await fetch(u);
+      return { status: r.status, corp: r.headers.get("cross-origin-resource-policy"), text: await r.text() };
+    }, `/api/files/${id}`);
+    expect(inApp).toEqual({ status: 200, corp: "same-origin", text: "app only" });
   });
 
   test("plays audio through the media player", async ({ page }) => {
@@ -70,7 +95,7 @@ test.describe("files: preview", () => {
       folderPath: `/pv-${uid()}`,
     });
     await page.goto(`/files/${id}`);
-    await expect(page.getByText("No Preview Available")).toBeVisible();
+    await expect(page.getByText("No preview available")).toBeVisible();
   });
 });
 
@@ -133,15 +158,11 @@ test.describe("files: versions", () => {
       buffer: Buffer.from(v2),
     });
     await expect(dialog.getByText("new.txt")).toBeVisible();
-    // Opened from a closing dropdown, the dialog occasionally drops the very
-    // first click; retry only while the upload has not started (the button
-    // reads "Uploading..." once it has, and the dialog closes on success).
-    const replaced = page.locator("[data-sonner-toast]").filter({ hasText: "File content replaced successfully" });
-    await expect(async () => {
-      const button = dialog.getByRole("button", { name: "Replace Binary" });
-      if (await button.isVisible()) await button.click();
-      await expect(replaced.first()).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: 30_000 });
+    // Replaces have their own rate-limit bucket: the many uploads earlier in
+    // the suite (same account) must not get this rejected as "Too many uploads".
+    await dialog.getByRole("button", { name: "Replace Binary" }).click();
+    await expectToast(page, "File content replaced successfully");
+    await expect(dialog).toBeHidden();
 
     await page.reload();
     await page.getByRole("tab", { name: "Overview" }).click();
@@ -153,11 +174,9 @@ test.describe("files: versions", () => {
     await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
 
     // The old content is downloadable from the history.
-    const old = await page.request.get(
-      (await page.getByRole("link", { name: "Download version 1" }).getAttribute("href"))!,
-    );
-    expect(old.status()).toBe(200);
-    expect(await old.text()).toBe(v1);
+    const old = await appGet(page, (await page.getByRole("link", { name: "Download version 1" }).getAttribute("href"))!);
+    expect(old.status).toBe(200);
+    expect(old.text()).toBe(v1);
 
     await page.getByRole("button", { name: "Restore version 1" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: /restore/i }).click();
@@ -186,8 +205,8 @@ test.describe("files: visibility", () => {
     await expectToast(page, "File visibility updated");
 
     const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-    const res = await anon.request.get(`/api/files/${id}`);
-    expect(res.status()).toBe(200);
+    const res = await appGet(await anon.newPage(), `/api/files/${id}`);
+    expect(res.status).toBe(200);
     await anon.close();
   });
 });

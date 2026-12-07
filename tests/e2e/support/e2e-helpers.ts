@@ -129,6 +129,34 @@ export async function apiUploadRaw(request: APIRequestContext, info: TestInfo, o
 }
 
 /** Expects a sonner toast with the given text. */
+export interface AppResponse {
+  status: number;
+  contentType: string | null;
+  body: Buffer;
+  text(): string;
+}
+
+/**
+ * GET app content the way the app's own pages do: a same-origin `fetch` run
+ * inside the page, with the page's cookies. The proxy serves file bytes
+ * (`/api/files/*`, `/api/jobs/*`) only to requests the browser labels
+ * `Sec-Fetch-Site: same-origin`; Playwright's `page.request` client sends no
+ * Fetch-Metadata headers and is refused like any non-browser client. A page
+ * that is not on the app yet is first sent to `/public` (open to everyone).
+ */
+export async function appGet(page: Page, url: string): Promise<AppResponse> {
+  if (!/^https?:/.test(page.url())) await page.goto("/public");
+  const res = await page.evaluate(async (u) => {
+    const r = await fetch(u, { credentials: "same-origin", cache: "no-store" });
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { status: r.status, contentType: r.headers.get("content-type"), base64: btoa(bin) };
+  }, url);
+  const body = Buffer.from(res.base64, "base64");
+  return { status: res.status, contentType: res.contentType, body, text: () => body.toString("utf8") };
+}
+
 export async function expectToast(page: Page, text: string | RegExp): Promise<void> {
   await expect(page.locator("[data-sonner-toast]").filter({ hasText: text }).first()).toBeVisible();
 }

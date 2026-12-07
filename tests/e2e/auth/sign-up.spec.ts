@@ -63,8 +63,9 @@ test.describe("sign-up", () => {
       confirm: PASSWORD,
     });
     await expect(page).toHaveURL(/\/files/);
-    await page.goto("/settings");
-    await expect(page.locator("dd").filter({ hasText: /^VIEWER$/ })).toBeVisible();
+    await page.goto("/settings?tab=profile");
+    const role = page.locator("dl > div").filter({ has: page.locator("dt", { hasText: /^Role$/ }) });
+    await expect(role.locator("dd")).toContainText("VIEWER");
     await ctx.close();
   });
 

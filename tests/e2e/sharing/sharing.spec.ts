@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import {
   anonymousContext,
   apiUpload,
+  appGet,
   expectToast,
   uid,
 } from "../support/e2e-helpers";
@@ -62,9 +63,9 @@ test.describe("sharing: people", () => {
     await expect(bob.getByText(content)).toBeVisible();
     await expect(bob.getByRole("button", { name: "More file actions" })).toHaveCount(0);
     await expect(bob.getByRole("button", { name: "New version" })).toHaveCount(0);
-    const dl = await bob.request.get(`/api/files/${id}?download=1`);
-    expect(dl.status()).toBe(200);
-    expect(await dl.text()).toBe(content);
+    const dl = await appGet(bob, `/api/files/${id}?download=1`);
+    expect(dl.status).toBe(200);
+    expect(dl.text()).toBe(content);
 
     // It appears on bob's "Shared with me" list, and he was notified.
     await bob.goto("/shared");
@@ -96,8 +97,8 @@ test.describe("sharing: people", () => {
     await dialog.getByRole("button", { name: "Replace Binary" }).click();
     await expectToast(bob, "File content replaced successfully");
 
-    const res = await page.request.get(`/api/files/${id}`);
-    expect(await res.text()).toBe(v2);
+    const res = await appGet(page, `/api/files/${id}`);
+    expect(res.text()).toBe(v2);
   });
 });
 
@@ -299,8 +300,8 @@ test.describe("sharing: public files", () => {
     await anon.getByRole("link", { name }).click();
     await expect(anon).toHaveURL(new RegExp(`/public/${id}`));
     await expect(anon.getByText(name).first()).toBeVisible();
-    const res = await anon.request.get(`/api/files/${id}?download=1`);
-    expect(await res.text()).toBe(content);
+    const res = await appGet(anon, `/api/files/${id}?download=1`);
+    expect(res.text()).toBe(content);
 
     // A private file is a 404 for visitors, and its link redirects to the public viewer.
     await anon.goto(`/files/${priv.id}`);
@@ -329,7 +330,8 @@ test.describe("sharing: public files", () => {
     const anon = await ctx.newPage();
     await anon.goto(`/public/${id}`);
     await expect(anon.getByLabel("This file is password protected")).toBeVisible();
-    expect((await anon.request.get(`/api/files/${id}`)).status()).not.toBe(200);
+    // Locked until unlocked, even for a same-origin request from the app.
+    expect((await appGet(anon, `/api/files/${id}`)).status).toBe(404);
 
     await anon.getByLabel("This file is password protected").fill("nope");
     await anon.getByRole("button", { name: "Unlock" }).click();
@@ -338,7 +340,7 @@ test.describe("sharing: public files", () => {
     await anon.getByLabel("This file is password protected").fill("pa55w0rd");
     await anon.getByRole("button", { name: "Unlock" }).click();
     await expect(anon.getByLabel("This file is password protected")).toHaveCount(0);
-    expect(await (await anon.request.get(`/api/files/${id}`)).text()).toBe(content);
+    expect((await appGet(anon, `/api/files/${id}`)).text()).toBe(content);
     await ctx.close();
 
     // Signed-in non-owners unlock too; the owner never has to.

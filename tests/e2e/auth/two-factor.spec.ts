@@ -18,7 +18,7 @@ async function typeOtp(page: Page, code: string, scope = page.locator("body")) {
 
 /** Turns on 2FA from the settings page and returns the TOTP secret. */
 async function enableTwoFactor(page: Page, password: string): Promise<{ secret: string; backupCodes: string[] }> {
-  await page.goto("/settings");
+  await page.goto("/settings?tab=security");
   await page.getByRole("button", { name: "Turn on" }).click();
   const dialog = page.getByRole("dialog", { name: "Set up two-factor authentication" });
   await dialog.getByLabel("Confirm with your password").fill(password);
@@ -91,7 +91,7 @@ test.describe("two-factor authentication", () => {
     await expect(page).toHaveURL(/\/files/);
 
     // Turn it off: a wrong password is refused, the right one works.
-    await page.goto("/settings");
+    await page.goto("/settings?tab=security");
     await page.getByRole("button", { name: "Turn off" }).click();
     const dialog = page.getByRole("dialog", { name: "Turn off two-factor authentication" });
     await dialog.getByLabel("Confirm with your password").fill("Wrong-Password-99");
@@ -124,7 +124,7 @@ test.describe("two-factor authentication", () => {
   test("refuses to start setup with a wrong password", async ({ browser }, info) => {
     const account = await freshAccount(browser, info, "tfc");
     const { page } = account;
-    await page.goto("/settings");
+    await page.goto("/settings?tab=security");
     await page.getByRole("button", { name: "Turn on" }).click();
     const dialog = page.getByRole("dialog", { name: "Set up two-factor authentication" });
     await dialog.getByLabel("Confirm with your password").fill("Wrong-Password-99");

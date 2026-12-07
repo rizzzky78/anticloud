@@ -89,8 +89,8 @@ test.describe("sign-in by email and sign-out", () => {
   test("signs out from the settings page", async ({ browser }, info) => {
     const account = await freshAccount(browser, info, "out");
     const { page } = account;
-    await page.goto("/settings");
-    await page.getByRole("button", { name: "Sign Out" }).click();
+    await page.goto("/settings?tab=security");
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/\/sign-in/);
     await page.goto("/settings");
     await expect(page).toHaveURL(/\/sign-in/);
