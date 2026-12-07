@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ComponentPropsWithoutRef } from "react";
-import ReactMarkdown, { type Components, type Options as MarkdownOptions } from "react-markdown";
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type Options as MarkdownOptions,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkFrontmatter from "remark-frontmatter";
@@ -77,6 +81,11 @@ const rehypePlugins: MarkdownOptions["rehypePlugins"] = [
 ];
 // Sanitize adds the prefix to footnote ids; keep remark-rehype from adding it twice.
 const remarkRehypeOptions = { clobberPrefix: "" };
+
+// react-markdown's default transform blanks every data: URL before the schema
+// above sees it; keep embedded images (inert inside <img>), nothing else.
+const urlTransform: MarkdownOptions["urlTransform"] = (url, key) =>
+  key === "src" && /^data:image\//i.test(url) ? url : defaultUrlTransform(url);
 
 const FRONTMATTER = /^(---|\+\+\+)\r?\n([\s\S]*?)\r?\n\1[ \t]*(?:\r?\n|$)/;
 
@@ -161,6 +170,7 @@ function MarkdownBody({ text }: { text: string }) {
         remarkPlugins={remarkPlugins}
         rehypePlugins={rehypePlugins}
         remarkRehypeOptions={remarkRehypeOptions}
+        urlTransform={urlTransform}
         components={components}
       >
         {text}
