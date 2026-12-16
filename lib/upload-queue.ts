@@ -217,13 +217,24 @@ function pump() {
   }
 }
 
+/**
+ * Random id for client-side bookkeeping. `crypto.randomUUID` exists only in
+ * secure contexts (HTTPS / localhost), so it throws when the app is opened over
+ * plain HTTP on a LAN address; `getRandomValues` works everywhere.
+ */
+export function newClientId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 /** Queue files for upload; returns at once, uploads run in the background. */
 export function enqueueUploads(
   entries: { file: File; folderPath: string }[],
   options: UploadOptions,
 ) {
   const added: UploadTask[] = entries.map(({ file, folderPath }) => {
-    const id = crypto.randomUUID();
+    const id = newClientId();
     files.set(id, file);
     if (options.password) passwords.set(id, options.password);
     return {

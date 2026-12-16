@@ -37,7 +37,7 @@ import { formatBytes } from "@/lib/format";
 import { FolderPicker, choicePath, type FolderChoice } from "@/components/folder-picker";
 import { createFolder } from "@/actions/folders";
 import { unwrap } from "@/lib/result";
-import { enqueueUploads } from "@/lib/upload-queue";
+import { enqueueUploads, newClientId } from "@/lib/upload-queue";
 
 type TtlPreset = "never" | "1h" | "24h" | "7d" | "30d" | "custom";
 
@@ -59,6 +59,46 @@ interface PendingFile {
   file: File;
   /** Sub-path inside the target folder (folder uploads), e.g. `docs/2024`. */
   relativeDir: string;
+}
+
+type PickedFile = Omit<PendingFile, "id">;
+
+/** Files from an `<input>`; folder picks carry `webkitRelativePath` ("root/sub/file.txt"). */
+function fromFileList(list: FileList): PickedFile[] {
+  return Array.from(list, (file) => ({
+    file,
+    relativeDir: (file.webkitRelativePath ?? "").split("/").slice(0, -1).join("/"),
+  }));
+}
+
+/** All children of a dropped directory; `readEntries` returns them in batches. */
+function readAllEntries(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
+  const reader = dir.createReader();
+  const out: FileSystemEntry[] = [];
+  return new Promise((resolve, reject) => {
+    const next = () =>
+      reader.readEntries((batch) => {
+        if (batch.length === 0) return resolve(out);
+        out.push(...batch);
+        next();
+      }, reject);
+    next();
+  });
+}
+
+/** Walk a dropped file or folder; a folder keeps its own name as the top directory. */
+async function walkEntry(entry: FileSystemEntry, dir: string, out: PickedFile[]): Promise<void> {
+  if (entry.isFile) {
+    const file = await new Promise<File>((resolve, reject) =>
+      (entry as FileSystemFileEntry).file(resolve, reject),
+    );
+    out.push({ file, relativeDir: dir });
+  } else if (entry.isDirectory) {
+    const sub = dir ? `${dir}/${entry.name}` : entry.name;
+    for (const child of await readAllEntries(entry as FileSystemDirectoryEntry)) {
+      await walkEntry(child, sub, out);
+    }
+  }
 }
 
 /**
@@ -123,19 +163,15 @@ export function UploadDialog({
     }
   };
 
-  const addFilesToQueue = (fileList: FileList) => {
+  // `relativeDir` recreates the picked/dropped folder tree under the destination.
+  const addFilesToQueue = (picked: PickedFile[]) => {
     const newItems: PendingFile[] = [];
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
+    for (const { file, relativeDir } of picked) {
       if (file.size > 2 * 1024 * 1024 * 1024) {
         toast.error(`File ${file.name} exceeds the 2 GiB upload limit.`);
         continue;
       }
-      // Folder picks expose `webkitRelativePath` ("root/sub/file.txt"); keep
-      // the directory part so the tree is recreated under the target folder.
-      const relative = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? "";
-      const relativeDir = relative.split("/").slice(0, -1).join("/");
-      newItems.push({ id: crypto.randomUUID(), file, relativeDir });
+      newItems.push({ id: newClientId(), file, relativeDir });
     }
     setQueue((prev) => [...prev, ...newItems]);
   };
@@ -144,14 +180,30 @@ export function UploadDialog({
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      addFilesToQueue(e.dataTransfer.files);
+    // Entries must be taken synchronously: the item list is emptied after the event.
+    const entries = Array.from(e.dataTransfer.items ?? [], (item) =>
+      item.kind === "file" ? item.webkitGetAsEntry() : null,
+    ).filter((entry): entry is FileSystemEntry => entry !== null);
+    if (entries.length === 0) {
+      // No entry API (older browsers): plain files only.
+      if (e.dataTransfer.files.length > 0) addFilesToQueue(fromFileList(e.dataTransfer.files));
+      return;
     }
+    void (async () => {
+      const picked: PickedFile[] = [];
+      try {
+        for (const entry of entries) await walkEntry(entry, "", picked);
+      } catch {
+        toast.error("Some dropped items could not be read.");
+      }
+      if (picked.length > 0) addFilesToQueue(picked);
+      else toast.error("The dropped folder is empty.");
+    })();
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      addFilesToQueue(e.target.files);
+      addFilesToQueue(fromFileList(e.target.files));
     }
   };
 
@@ -340,10 +392,10 @@ export function UploadDialog({
           >
             <UploadCloud className="size-10 text-muted-foreground mb-3" />
             <p className="text-sm font-semibold">
-              Drag & drop files here, or click to browse
+              Drag & drop files or folders here, or click to browse
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              Supports any file type. Up to 2 GiB per file.
+              Supports any file type. Up to 2 GiB per file. Folders keep their subfolders.
             </p>
             <input
               type="file"
