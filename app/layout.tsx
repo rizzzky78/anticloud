@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { paletteInitScript } from "@/lib/theme-palettes";
-import { env } from "@/lib/env";
+import { getRequestOrigin } from "@/lib/request-origin";
 
 const roboto = {
   variable: "font-sans",
@@ -20,24 +20,27 @@ const geistMono = {
   variable: "font-geist-mono",
 };
 
-export const metadata: Metadata = {
-  // Absolute base for the OG/Twitter image URLs (app/opengraph-image.png).
-  metadataBase: new URL(env.APP_URL),
-  title: "Anticloud",
-  description: "Secure file management platform",
-  applicationName: "Anticloud",
-  openGraph: {
-    type: "website",
-    siteName: "Anticloud",
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    // OG/Twitter image URLs follow the address the visitor used (APP_URL or a
+    // TRUSTED_ORIGINS entry), so previews load on LAN, tailnet and tunnel alike.
+    metadataBase: new URL(await getRequestOrigin()),
     title: "Anticloud",
     description: "Secure file management platform",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Anticloud",
-    description: "Secure file management platform",
-  },
-};
+    applicationName: "Anticloud",
+    openGraph: {
+      type: "website",
+      siteName: "Anticloud",
+      title: "Anticloud",
+      description: "Secure file management platform",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Anticloud",
+      description: "Secure file management platform",
+    },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
