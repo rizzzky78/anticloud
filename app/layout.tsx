@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { paletteInitScript } from "@/lib/theme-palettes";
+import { env } from "@/lib/env";
 
 const roboto = {
   variable: "font-sans",
@@ -20,8 +21,22 @@ const geistMono = {
 };
 
 export const metadata: Metadata = {
+  // Absolute base for the OG/Twitter image URLs (app/opengraph-image.png).
+  metadataBase: new URL(env.APP_URL),
   title: "Anticloud",
   description: "Secure file management platform",
+  applicationName: "Anticloud",
+  openGraph: {
+    type: "website",
+    siteName: "Anticloud",
+    title: "Anticloud",
+    description: "Secure file management platform",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Anticloud",
+    description: "Secure file management platform",
+  },
 };
 
 export const viewport: Viewport = {

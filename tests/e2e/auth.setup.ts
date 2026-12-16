@@ -23,7 +23,7 @@ setup("seed accounts and sign in", async ({ browser }) => {
     const page = await context.newPage();
     await page.goto("/sign-in");
     await page.getByLabel("Email or Username").fill(user.username);
-    await page.getByLabel("Password").fill(user.password);
+    await page.getByLabel("Password", { exact: true }).fill(user.password);
     await page.getByRole("button", { name: /sign in/i }).click();
     await expect(page).toHaveURL(/\/files/);
     await context.storageState({ path: storageStateFor(key) });

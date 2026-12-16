@@ -2,7 +2,6 @@ import { test, expect } from "../support/fixtures";
 import {
   anonymousContext,
   clientIp,
-  expectToast,
   freshAccount,
   signInViaForm,
 } from "../support/e2e-helpers";
@@ -32,13 +31,13 @@ test.describe("sign-in", () => {
 
   test("rejects a wrong password", async ({ page, accounts }) => {
     await signInViaForm(page, accounts.alice.username, "definitely-not-the-password");
-    await expectToast(page, "Sign in failed. Please check your credentials.");
+    await expect(page.getByText("Couldn't sign you in")).toBeVisible();
     await expect(page).toHaveURL(/\/sign-in/);
   });
 
   test("rejects an unknown username", async ({ page }) => {
     await signInViaForm(page, "nobody_by_this_name", "Whatever-Password-1");
-    await expectToast(page, "Sign in failed. Please check your credentials.");
+    await expect(page.getByText("Couldn't sign you in")).toBeVisible();
     await expect(page).toHaveURL(/\/sign-in/);
   });
 

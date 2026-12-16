@@ -79,7 +79,7 @@ export async function freshAccount(browser: Browser, info: TestInfo, prefix = "f
 export async function signInViaForm(page: Page, credential: string, password: string): Promise<void> {
   await page.goto("/sign-in");
   await page.getByLabel("Email or Username").fill(credential);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: /^sign in$/i }).click();
 }
 

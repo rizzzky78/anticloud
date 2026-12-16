@@ -70,7 +70,7 @@ test.describe("anonymous routes", () => {
     await expect(page).toHaveURL(/\/sign-in$/);
     await expect(heading(page, "Sign in")).toBeVisible();
     await expect(page.getByLabel("Email or Username")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
     await snap(page, info, {
       id: "01-sign-in",
       route: "/sign-in",

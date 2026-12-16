@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Clock, CloudIcon, KeyRound, LinkIcon, UploadCloud, User } from "lucide-react";
+import Image from "next/image";
+import { Clock, KeyRound, LinkIcon, UploadCloud, User } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
@@ -174,7 +175,7 @@ export default async function SharedLinkPage({ params, searchParams }: PageProps
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-muted/30 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-        <CloudIcon className="size-4" /> Anticloud
+        <Image src="/brand/logo-mark.png" alt="" width={16} height={16} className="size-4 rounded-[4px]" /> Anticloud
       </div>
       {body}
     </div>

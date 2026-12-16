@@ -21,6 +21,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { toast } from "sonner";
 import { AlertCircleIcon } from "lucide-react";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
+import { AuthBrand } from "../auth-brand";
 
 const schema = z
   .object({
@@ -106,6 +107,8 @@ export default function SignUpPage() {
   };
 
   return (
+    <>
+      <AuthBrand />
     <Card className="w-full max-w-lg border-white/10 bg-white/5 ring-white/10 shadow-2xl backdrop-blur-xl supports-[backdrop-filter]:bg-white/5">
       <form onSubmit={handleSubmit}>
         <CardHeader className="mb-6 sm:mb-8">
@@ -217,5 +220,6 @@ export default function SignUpPage() {
         </CardFooter>
       </form>
     </Card>
+    </>
   );
 }

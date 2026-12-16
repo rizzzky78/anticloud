@@ -19,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { AuthBrand } from "../auth-brand";
 
 /** Second sign-in step for accounts with two-factor authentication. */
 export default function TwoFactorPage() {
@@ -62,6 +63,8 @@ export default function TwoFactorPage() {
   const canSubmit = mode === "totp" ? code.length === 6 : backupCode.trim().length >= 6;
 
   return (
+    <>
+      <AuthBrand />
     <Card className="w-full max-w-sm border-white/10 bg-white/5 ring-white/10 shadow-2xl backdrop-blur-xl supports-[backdrop-filter]:bg-white/5">
       <form onSubmit={verify}>
         <CardHeader className="mb-6">
@@ -131,5 +134,6 @@ export default function TwoFactorPage() {
         </CardFooter>
       </form>
     </Card>
+    </>
   );
 }

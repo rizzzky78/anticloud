@@ -96,7 +96,8 @@ describe("Sign-in page", () => {
   it("surfaces the server reason for a 403 (e.g. disabled account)", async () => {
     vi.mocked(signIn.email).mockResolvedValue(failure(403, "Your account has been disabled") as never);
     await submit("ana@example.com", "pw");
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Your account has been disabled"));
+    expect(await screen.findByText("Your account has been disabled")).toBeInTheDocument();
+    expect(screen.getByText("Sign in blocked")).toBeInTheDocument();
   });
 
   it.each([
@@ -105,7 +106,7 @@ describe("Sign-in page", () => {
   ])("shows a generic error for %s", async (_label, result) => {
     vi.mocked(signIn.email).mockResolvedValue(result as never);
     await submit("ana@example.com", "pw");
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Sign in failed. Please check your credentials."));
+    expect(await screen.findByText("Couldn't sign you in")).toBeInTheDocument();
     expect(routerMock.push).not.toHaveBeenCalled();
   });
 });

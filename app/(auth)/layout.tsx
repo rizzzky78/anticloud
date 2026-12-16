@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
-import { CloudIcon, HeartIcon } from "lucide-react";
+import { HeartIcon } from "lucide-react";
 import { AuthBackgroundCarousel } from "./auth-background-carousel";
 
 export default async function AuthLayout({
@@ -15,15 +15,6 @@ export default async function AuthLayout({
     <div className="dark relative flex min-h-dvh flex-col items-center justify-center px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-foreground sm:py-10">
       <AuthBackgroundCarousel />
 
-      <div className="mb-6 flex flex-col items-center gap-2 text-center sm:mb-8">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/90 text-primary-foreground shadow-lg ring-1 ring-white/20 backdrop-blur-sm">
-          <CloudIcon className="size-5" />
-        </div>
-        <p className="font-heading text-2xl font-bold tracking-tight text-white drop-shadow-sm">
-          Anticloud
-        </p>
-        <p className="text-sm text-white/70">Secure file management platform</p>
-      </div>
       {children}
 
       <footer className="mt-6 flex items-center gap-1.5 text-xs text-white/60 sm:mt-8">

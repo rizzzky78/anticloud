@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { NavMain } from "@/components/nav-main";
@@ -30,7 +31,6 @@ import {
   Trash2Icon,
   BriefcaseIcon,
   Settings2Icon,
-  CloudIcon,
   UploadIcon,
   FileBraces,
   Share2Icon,
@@ -108,7 +108,7 @@ export function AppSidebar({
                 className="data-[slot=sidebar-menu-button]:p-1.5!"
               >
                 <Link href={isGuest ? "/public" : "/files"}>
-                  <CloudIcon className="size-5!" />
+                  <Image src="/brand/logo-mark.png" alt="" width={20} height={20} className="size-5! rounded-[5px]" />
                   <span className="text-base font-semibold">Anticloud</span>
                 </Link>
               </SidebarMenuButton>
