@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET \"updatedAt\" = '2000-01-01' WHERE id = 'j1'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0058d02dc5fd42f4804ddde4458cf05b201a27e3388ffa6ea1205350b86be204"
+}

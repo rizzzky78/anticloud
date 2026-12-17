@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO job (id, type, payload) VALUES ('j1', 'THUMBNAIL', '{}')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d58341a5d9a5b32009688fd41e85563ac5093bb594a945a2950f371acb906e3f"
+}

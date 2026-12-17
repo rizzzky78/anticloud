@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"updatedAt\" > '2000-01-01'::timestamp AS \"bumped!\" FROM job WHERE id = 'j1'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bumped!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a0c2884aedd8a56b592a0e6e954b9711e6282ee6385ed00a8d2b06c6804d40a7"
+}
