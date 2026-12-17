@@ -1,6 +1,9 @@
 import { type NextRequest } from "next/server";
 import { redis, redisKey, NS } from "@/lib/redis";
-import { env } from "@/lib/env";
+import type { ScanStatus } from "@prisma/client";
+import { clamavEnabled, env } from "@/lib/env";
+import { db } from "@/lib/db";
+import { pingClamd } from "@/lib/clamav";
 import { hasBearerSecret } from "@/lib/secure-compare";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +30,8 @@ export async function GET(request: NextRequest) {
       cacheMissesRaw,
       jobFailuresRaw,
       queueDepth,
+      scanCounts,
+      clamavUp,
     ] = await Promise.all([
       redis.get("metrics:http_requests_total"),
       redis.get("metrics:http_errors_total"),
@@ -34,6 +39,8 @@ export async function GET(request: NextRequest) {
       redis.get("metrics:cache_misses_total"),
       redis.get("metrics:job_failures_total"),
       redis.llen(queueKey),
+      db.file.groupBy({ by: ["scanStatus"], _count: { _all: true } }),
+      clamavEnabled ? pingClamd() : Promise.resolve(null),
     ]);
 
     const requests = parseInt(requestsRaw || "0", 10);
@@ -41,6 +48,8 @@ export async function GET(request: NextRequest) {
     const cacheHits = parseInt(cacheHitsRaw || "0", 10);
     const cacheMisses = parseInt(cacheMissesRaw || "0", 10);
     const jobFailures = parseInt(jobFailuresRaw || "0", 10);
+    const filesWithScanStatus = (status: ScanStatus) =>
+      scanCounts.find((row) => row.scanStatus === status)?._count._all ?? 0;
 
     // Format into standard Prometheus exposition format
     const output = [
@@ -67,6 +76,26 @@ export async function GET(request: NextRequest) {
       `# HELP anticloud_job_queue_depth Current number of jobs in the Redis queue`,
       `# TYPE anticloud_job_queue_depth gauge`,
       `anticloud_job_queue_depth ${queueDepth}`,
+      ``,
+      `# HELP anticloud_files_scan_pending Files whose current content awaits an antivirus verdict`,
+      `# TYPE anticloud_files_scan_pending gauge`,
+      `anticloud_files_scan_pending ${filesWithScanStatus("PENDING")}`,
+      ``,
+      `# HELP anticloud_files_infected Files whose current content was flagged by the antivirus scanner`,
+      `# TYPE anticloud_files_infected gauge`,
+      `anticloud_files_infected ${filesWithScanStatus("INFECTED")}`,
+      ``,
+      `# HELP anticloud_files_scan_failed Files whose last antivirus scan failed`,
+      `# TYPE anticloud_files_scan_failed gauge`,
+      `anticloud_files_scan_failed ${filesWithScanStatus("FAILED")}`,
+      ...(clamavUp === null
+        ? []
+        : [
+            ``,
+            `# HELP anticloud_clamav_up Whether clamd answered a PING (1) or not (0)`,
+            `# TYPE anticloud_clamav_up gauge`,
+            `anticloud_clamav_up ${clamavUp ? 1 : 0}`,
+          ]),
     ].join("\n") + "\n";
 
     return new Response(output, {

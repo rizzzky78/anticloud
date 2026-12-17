@@ -15,6 +15,8 @@ import { findDuplicates } from "@/lib/duplicates";
 import { filePasswordSchema, hashFilePassword } from "@/lib/file-password";
 import { crossOriginRejection } from "@/lib/request-origin";
 import { auditIpFrom } from "@/lib/client-ip";
+import { clamavEnabled } from "@/lib/env";
+import { initialScanStatus, queueScan } from "@/lib/scan";
 import type { Role } from "@prisma/client";
 
 export const runtime = "nodejs";
@@ -164,6 +166,7 @@ export async function POST(request: NextRequest) {
     const hashing = hashStream(nodeStream);
     let sha256 = "";
     let mimeType = declaredMime;
+    const scanStatus = initialScanStatus();
 
     await putObjectCompensated(
       key,
@@ -190,6 +193,7 @@ export async function POST(request: NextRequest) {
             mimeType,
             size: BigInt(size),
             sha256,
+            scanStatus,
             folderPath,
             visibility,
             accessPasswordHash,
@@ -209,7 +213,9 @@ export async function POST(request: NextRequest) {
       bustStorageUsage([session.user.id]),
       // Populate the FTS searchVector so the file is findable immediately.
       updateSearchVector(id).then(() => invalidateUserSearchCache(session.user.id)),
-      queueThumbnail({ id, mimeType, size: BigInt(size) }),
+      queueScan(key),
+      /** With scanning on, the scan verdict queues the thumbnail instead. */
+      clamavEnabled ? Promise.resolve() : queueThumbnail({ id, mimeType, size: BigInt(size), displayName }),
       recordAudit({
         actorId: session.user.id,
         ip: auditIpFrom(request.headers),
@@ -239,7 +245,7 @@ export async function POST(request: NextRequest) {
       3,
     ).catch(() => []);
 
-    return Response.json({ id, sha256, duplicates }, { status: 201 });
+    return Response.json({ id, sha256, scanStatus, duplicates }, { status: 201 });
   } catch (err) {
     // AppErrors are expected/user-facing; anything else is an unexpected fault
     // (storage unreachable, bucket missing, DB constraint, …). Log those so the

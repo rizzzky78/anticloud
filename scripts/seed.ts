@@ -41,11 +41,12 @@ import path from "node:path";
 import { Prisma, type JobStatus, type JobType, type Role, type ShareAccessEvent } from "@prisma/client";
 import { auth } from "../lib/auth";
 import { db } from "../lib/db";
-import { env } from "../lib/env";
+import { clamavEnabled, env } from "../lib/env";
 import { redis } from "../lib/redis";
 import { BUCKET, buildObjectKey, ensureBucket, KeyPrefix, putObject, storage } from "../lib/storage";
 import { updateSearchVector } from "../lib/search";
 import { queueThumbnail } from "../lib/thumbnails";
+import { initialScanStatus, queueScan } from "../lib/scan";
 import { enqueueJob } from "../lib/jobs";
 import { coarseIp, coarseUserAgent, hashSharePassword, mintShareToken, tokenFromNonce } from "../lib/share-links";
 import { PASSWORD_MIN_LENGTH } from "../lib/password-policy";
@@ -349,6 +350,7 @@ async function addFile(spec: FileSpec): Promise<SeedFile | null> {
       mimeType: spec.mime,
       size: BigInt(data.length),
       sha256: hash,
+      scanStatus: initialScanStatus(),
       visibility: spec.visibility ?? "PRIVATE",
       isReadOnly: spec.readOnly ?? false,
       isMentionRestricted: spec.mentionRestricted ?? false,
@@ -397,6 +399,7 @@ async function revise(ref: string, data: Buffer | string | null, by: UserKey, at
       mimeType: file.mimeType,
       size: BigInt(file.size),
       sha256: file.sha256,
+      scanStatus: initialScanStatus(),
       uploadedById: file.uploader ? uid(file.uploader) : null,
       uploadedAt: file.contentUpdatedAt,
       createdAt: at,
@@ -407,6 +410,7 @@ async function revise(ref: string, data: Buffer | string | null, by: UserKey, at
     where: { id: file.id },
     data: {
       objectKey: key, mimeType: newMime, size: BigInt(buf.length), sha256: hash, version: file.version + 1,
+      scanStatus: initialScanStatus(),
       contentUploadedById: uid(by), contentUpdatedAt: at, updatedAt: at,
     },
   });
@@ -1377,7 +1381,16 @@ async function main() {
   for (let i = 0; i < auditRows.length; i += 500) await db.auditLog.createMany({ data: auditRows.slice(i, i + 500) });
   await db.notification.createMany({ data: notificationRows });
   for (const f of Object.values(files)) await updateSearchVector(f.id);
-  for (const f of Object.values(files)) await queueThumbnail({ id: f.id, mimeType: f.mimeType, size: BigInt(f.size) });
+  if (clamavEnabled) {
+    /** Every seeded binary (live and historical) is scanned; verdicts queue the thumbnails. */
+    const versions = await db.fileVersion.findMany({ select: { objectKey: true } });
+    for (const f of Object.values(files)) await queueScan(f.objectKey);
+    for (const v of versions) await queueScan(v.objectKey);
+  } else {
+    for (const f of Object.values(files)) {
+      await queueThumbnail({ id: f.id, mimeType: f.mimeType, size: BigInt(f.size), displayName: f.name });
+    }
+  }
 
   // Sign-ups and the 2FA setup above opened sessions; nobody is signed in yet.
   await db.session.deleteMany({});

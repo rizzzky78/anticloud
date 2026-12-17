@@ -11,6 +11,8 @@ import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
 import { mimeForExtension, resolveUploadMime } from "@/lib/file-sniff";
 import { recordAudit } from "@/lib/audit";
+import { clamavEnabled } from "@/lib/env";
+import { initialScanStatus, queueScan } from "@/lib/scan";
 import { clientIp, getShareAccess, recordShareAccess } from "@/lib/share-links";
 
 export const runtime = "nodejs";
@@ -152,6 +154,7 @@ export async function POST(
           mimeType,
           size: BigInt(size),
           sha256: hashing.digest(),
+          scanStatus: initialScanStatus(),
           folderPath,
           visibility: "PRIVATE",
         },
@@ -166,7 +169,9 @@ export async function POST(
     const followUps = await Promise.allSettled([
       bustStorageUsage([owner.id]),
       updateSearchVector(id).then(() => invalidateUserSearchCache(owner.id)),
-      queueThumbnail({ id, mimeType, size: BigInt(size) }),
+      queueScan(key),
+      /** With scanning on, the scan verdict queues the thumbnail instead. */
+      clamavEnabled ? Promise.resolve() : queueThumbnail({ id, mimeType, size: BigInt(size), displayName }),
       recordShareAccess(link, "UPLOAD", { detail }),
       recordAudit({
         actorId: null,

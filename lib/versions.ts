@@ -1,10 +1,12 @@
+import type { ScanStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
+import { clamavEnabled, env } from "@/lib/env";
 import { AppError } from "@/lib/result";
 import { removeObjects } from "@/lib/storage";
 import { bustFileMeta } from "@/lib/file-meta";
 import { queueThumbnail } from "@/lib/thumbnails";
 import { queueDriveSyncFiles } from "@/lib/google-drive";
+import { initialScanStatus, queueScan } from "@/lib/scan";
 
 /**
  * File version history (plan/phase-13).
@@ -26,16 +28,31 @@ export interface FileVersionEntry {
   supersededAt: string;
 }
 
-/** Drop the outdated thumbnail object and queue one for the new content. */
+/**
+ * Drop the outdated thumbnail object, queue a scan of the new content when
+ * asked, and queue its thumbnail and Drive revision. While scanning is on,
+ * content that still awaits a verdict is released by the scan job instead
+ * (plan/phase-25 step 25.4); INFECTED content is never released.
+ */
 async function afterContentChange(
   oldThumbnailKey: string | null,
-  file: { id: string; mimeType: string; size: bigint },
+  file: { id: string; mimeType: string; size: bigint; displayName: string },
+  content: { objectKey: string; scanStatus: ScanStatus | null; scan: boolean },
 ) {
   if (oldThumbnailKey) await removeObjects([oldThumbnailKey]).catch(() => {});
+  if (content.scan) {
+    await queueScan(content.objectKey).catch((err) =>
+      console.error(`[versions] Failed to queue scan for ${file.id}:`, err),
+    );
+  }
+  const release =
+    content.scanStatus !== "INFECTED" &&
+    (!clamavEnabled || content.scanStatus === "CLEAN" || content.scanStatus === "SKIPPED");
+  if (!release) return;
   await queueThumbnail(file).catch((err) =>
     console.error(`[versions] Failed to queue thumbnail for ${file.id}:`, err),
   );
-  // Upload the new content as a Drive revision.
+  /** Upload the new content as a Drive revision. */
   await queueDriveSyncFiles(file.id);
 }
 
@@ -64,6 +81,7 @@ export async function replaceFileContent(input: {
 
   const previousUploader = await existingUserId(file.contentUploadedById ?? file.ownerId);
   const keepHistory = env.FILE_VERSION_LIMIT > 0;
+  const scanStatus = initialScanStatus();
 
   const nextVersion = await db.$transaction(async (tx) => {
     const updated = await tx.file.updateMany({
@@ -73,6 +91,10 @@ export async function replaceFileContent(input: {
         mimeType: input.mimeType,
         size: input.size,
         sha256: input.sha256 ?? null,
+        scanStatus,
+        scanSignature: null,
+        scannedAt: null,
+        scanEngine: null,
         version: file.version + 1,
         contentUploadedById: input.actorId,
         contentUpdatedAt: new Date(),
@@ -92,6 +114,10 @@ export async function replaceFileContent(input: {
           mimeType: file.mimeType,
           size: file.size,
           sha256: file.sha256,
+          scanStatus: file.scanStatus,
+          scanSignature: file.scanSignature,
+          scannedAt: file.scannedAt,
+          scanEngine: file.scanEngine,
           uploadedById: previousUploader,
           uploadedAt: file.contentUpdatedAt,
         },
@@ -106,11 +132,11 @@ export async function replaceFileContent(input: {
     );
   }
 
-  await afterContentChange(file.thumbnailKey, {
-    id: file.id,
-    mimeType: input.mimeType,
-    size: input.size,
-  });
+  await afterContentChange(
+    file.thumbnailKey,
+    { id: file.id, mimeType: input.mimeType, size: input.size, displayName: file.displayName },
+    { objectKey: input.newObjectKey, scanStatus, scan: true },
+  );
   await bustFileMeta(file.id);
   await pruneVersions(file.id);
   return { version: nextVersion };
@@ -140,6 +166,10 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
         mimeType: target.mimeType,
         size: target.size,
         sha256: target.sha256,
+        scanStatus: target.scanStatus,
+        scanSignature: target.scanSignature,
+        scannedAt: target.scannedAt,
+        scanEngine: target.scanEngine,
         version: file.version + 1,
         contentUploadedById: actorId,
         contentUpdatedAt: new Date(),
@@ -158,17 +188,22 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
         mimeType: file.mimeType,
         size: file.size,
         sha256: file.sha256,
+        scanStatus: file.scanStatus,
+        scanSignature: file.scanSignature,
+        scannedAt: file.scannedAt,
+        scanEngine: file.scanEngine,
         uploadedById: previousUploader,
         uploadedAt: file.contentUpdatedAt,
       },
     });
   });
 
-  await afterContentChange(file.thumbnailKey, {
-    id: file.id,
-    mimeType: target.mimeType,
-    size: target.size,
-  });
+  /** A verdict travels with its binary; only never-scanned content needs a scan. */
+  await afterContentChange(
+    file.thumbnailKey,
+    { id: file.id, mimeType: target.mimeType, size: target.size, displayName: file.displayName },
+    { objectKey: target.objectKey, scanStatus: target.scanStatus, scan: target.scanStatus === null },
+  );
   await bustFileMeta(file.id);
   await pruneVersions(file.id);
   return { fileId: file.id, restoredVersion: target.version };
