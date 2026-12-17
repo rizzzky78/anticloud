@@ -42,13 +42,14 @@ async function lockedFile(password = "pa55", visibility: "PUBLIC" | "PRIVATE" = 
 }
 
 describe("filePasswordSchema", () => {
-  it("accepts 4-8 code points, emoji counted once", () => {
-    expect([FILE_PASSWORD_MIN, FILE_PASSWORD_MAX]).toEqual([4, 8]);
+  it("accepts 4-128 code points, emoji counted once", () => {
+    expect([FILE_PASSWORD_MIN, FILE_PASSWORD_MAX]).toEqual([4, 128]);
     expect(filePasswordSchema.safeParse("abcd").success).toBe(true);
     expect(filePasswordSchema.safeParse("abcdefgh").success).toBe(true);
     expect(filePasswordSchema.safeParse("🔒🔒🔒🔒").success).toBe(true);
     expect(filePasswordSchema.safeParse("abc").success).toBe(false);
-    expect(filePasswordSchema.safeParse("abcdefghi").success).toBe(false);
+    expect(filePasswordSchema.safeParse("abcdefghi").success).toBe(true);
+    expect(filePasswordSchema.safeParse("a".repeat(129)).success).toBe(false);
   });
 });
 
@@ -62,7 +63,7 @@ describe("setFilePassword", () => {
     actAs(viewer);
     expectErr(await setFilePassword({ fileId: file.id, password: "1234" }), "FORBIDDEN");
     actAs(owner);
-    expectErr(await setFilePassword({ fileId: file.id, password: "12" }), "BAD_REQUEST", /4-8 characters/);
+    expectErr(await setFilePassword({ fileId: file.id, password: "12" }), "BAD_REQUEST", /4-128 characters/);
     expectErr(await setFilePassword({ fileId: "missing", password: "1234" }), "NOT_FOUND");
 
     expect(expectOk(await setFilePassword({ fileId: file.id, password: "1234" }))).toEqual({ fileId: file.id, hasPassword: true });

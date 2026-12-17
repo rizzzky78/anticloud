@@ -268,7 +268,7 @@ test.describe("member routes", () => {
       route: "/files",
       as: "member",
       section: "Dialog: Upload Files",
-      asserts: ["Destination folder combobox on My Files", "live permission check You can upload here", "Selected (2 files) listing Kickoff agenda.txt and Logo.png", "Visibility Private, Access Password (optional, 4–8 characters), Auto Expiration Never expires"],
+      asserts: ["Destination folder combobox on My Files", "live permission check You can upload here", "Selected (2 files) listing Kickoff agenda.txt and Logo.png", "Visibility Private, Access Password (optional, at least 4 characters), Auto Expiration Never expires"],
     }, { target: upload });
     await page.setViewportSize({ width: 1280, height: 800 });
 

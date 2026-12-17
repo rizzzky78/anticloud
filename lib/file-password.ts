@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { File } from "@prisma/client";
 import { env } from "@/lib/env";
 import { hasMinimumLevel, type AccessLevel } from "@/lib/permissions";
+import { FILE_PASSWORD_MAX, FILE_PASSWORD_MIN } from "@/lib/password-policy";
 
 /**
  * Optional per-file access password, set by the uploader.
@@ -18,11 +19,10 @@ export {
   verifySharePassword as verifyFilePassword,
 } from "@/lib/share-links";
 
-export const FILE_PASSWORD_MIN = 4;
-export const FILE_PASSWORD_MAX = 8;
+export { FILE_PASSWORD_MIN, FILE_PASSWORD_MAX };
 export const FILE_UNLOCK_MAX_AGE = 12 * 60 * 60; // 12 hours
 
-/** 4–8 characters (Unicode code points), any characters allowed. */
+/** 4–128 characters (Unicode code points), any characters allowed. */
 export const filePasswordSchema = z
   .string()
   .refine(

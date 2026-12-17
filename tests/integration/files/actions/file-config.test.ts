@@ -360,13 +360,13 @@ describe("actions/file-config", () => {
       });
     });
 
-    it("validates 4-8 characters and manage access", async () => {
+    it("validates 4-128 characters and manage access", async () => {
       const owner = await createUser();
       const editor = await createUser();
       actAs(owner);
       const { id } = await uploadFile();
-      expectErr(await setFilePassword({ fileId: id, password: "abc" }), "BAD_REQUEST", /4-8 characters/);
-      expectErr(await setFilePassword({ fileId: id, password: "123456789" }), "BAD_REQUEST");
+      expectErr(await setFilePassword({ fileId: id, password: "abc" }), "BAD_REQUEST", /4-128 characters/);
+      expectErr(await setFilePassword({ fileId: id, password: "a".repeat(129) }), "BAD_REQUEST");
       expectOk(await setFilePassword({ fileId: id, password: "😀😀😀😀" })); // code points, not UTF-16 units
       await grantFile(id, editor.id, "EDITOR");
       actAs(editor);

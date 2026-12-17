@@ -13,6 +13,7 @@ import { getCachedAccess, invalidatePermCache } from "@/lib/permissions";
 import { checkRateLimit, isThrottled, recordFailure } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
 import {
+  FILE_PASSWORD_MAX,
   FILE_UNLOCK_MAX_AGE,
   filePasswordSchema,
   fileUnlockCookieName,
@@ -472,11 +473,12 @@ export const setFilePassword = safeAction(async (payload: unknown) => {
  * read the file. Rate-limited per file and client IP against guessing.
  */
 export const unlockFile = safeAction(async (payload: unknown): Promise<{ ok: boolean; message?: string }> => {
+  // The password bound counts UTF-16 units: a code point takes up to two.
   const { fileId, password } = z
-    .object({ fileId: z.string().min(1).max(64), password: z.string().min(1).max(64) })
+    .object({ fileId: z.string().min(1).max(64), password: z.string().min(1).max(FILE_PASSWORD_MAX * 2) })
     .parse(payload);
 
-  // Per client and, since the password is only 4-8 characters, per file across
+  // Per client and, since the password can be as short as 4 characters, per file across
   // all clients: wrong guesses from rotating addresses still run out.
   const ip = await getClientIp();
   const limit = await checkRateLimit(`file-unlock:${fileId}:${ip}`, 10, 300);

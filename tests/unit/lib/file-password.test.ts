@@ -13,24 +13,24 @@ import {
 } from "@/lib/file-password";
 
 describe("lib/file-password pure helpers", () => {
-  it("allows 4 to 8 character passwords and 12-hour unlocks", () => {
+  it("allows 4 to 128 character passwords and 12-hour unlocks", () => {
     expect(FILE_PASSWORD_MIN).toBe(4);
-    expect(FILE_PASSWORD_MAX).toBe(8);
+    expect(FILE_PASSWORD_MAX).toBe(128);
     expect(FILE_UNLOCK_MAX_AGE).toBe(12 * 60 * 60);
   });
 
   describe("filePasswordSchema", () => {
-    it.each([["abcd"], ["12345678"], ["pa ss"], ["日本語パス"], ["🔑🔑🔑🔑"], ["🔑🔑🔑🔑🔑🔑🔑🔑"], ["    "]])(
+    it.each([["abcd"], ["12345678"], ["lowercaseonly"], ["pa ss"], ["日本語パス"], ["🔑🔑🔑🔑"], ["🔑".repeat(128)], ["a".repeat(128)], ["    "]])(
       "accepts %j",
       (pw) => {
         expect(filePasswordSchema.parse(pw)).toBe(pw);
       },
     );
 
-    it.each([[""], ["abc"], ["123456789"], ["🔑🔑🔑"], ["🔑".repeat(9)]])("rejects %j", (pw) => {
+    it.each([[""], ["abc"], ["🔑🔑🔑"], ["a".repeat(129)], ["🔑".repeat(129)]])("rejects %j", (pw) => {
       const r = filePasswordSchema.safeParse(pw);
       expect(r.success).toBe(false);
-      expect(r.error?.issues[0].message).toBe("Password must be 4-8 characters");
+      expect(r.error?.issues[0].message).toBe("Password must be 4-128 characters");
     });
 
     it("counts code points, not UTF-16 units (4 emoji are 8 units)", () => {

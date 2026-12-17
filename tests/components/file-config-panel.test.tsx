@@ -78,7 +78,7 @@ describe("<FileConfigPanel>", () => {
     const { user } = renderPanel();
     const input = screen.getByLabelText(/Access\s+Password/);
     await user.type(input, "abc");
-    expect(screen.getByText("Password must be 4-8 characters.")).toBeInTheDocument();
+    expect(screen.getByText("Password must be 4-128 characters.")).toBeInTheDocument();
     await user.type(input, "d{Enter}");
     expect(setFilePassword).toHaveBeenCalledWith({ fileId: "f1", password: "abcd" });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Access password saved"));

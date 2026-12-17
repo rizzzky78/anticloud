@@ -30,7 +30,7 @@ const metaSchema = z.object({
   mimeType: mimeTypeSchema,
   folderPath: folderPathSchema,
   visibility: z.enum(["PUBLIC", "PRIVATE"]).default("PRIVATE"),
-  // Optional access password (4-8 characters); absent/empty = none.
+  // Optional access password (4-128 characters); absent/empty = none.
   password: filePasswordSchema.nullable().default(null),
   // Optional TTL: an ISO-8601 datetime in the future, or null for no expiry.
   expiresAt: z.iso
@@ -69,7 +69,7 @@ function decodeHeader(value: string | null): string | null {
  *   Content-Type     — MIME type (defaults to application/octet-stream)
  *   X-Folder-Path    — virtual folder path (defaults to /)
  *   X-Visibility     — PUBLIC | PRIVATE (defaults to PRIVATE)
- *   X-File-Password  — URI-encoded access password, 4-8 characters (optional)
+ *   X-File-Password  — URI-encoded access password, 4-128 characters (optional)
  */
 export async function POST(request: NextRequest) {
   try {

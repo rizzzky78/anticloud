@@ -126,8 +126,8 @@ describe("POST /api/files/upload", () => {
       [{ "content-type": "not a mime" }, /Invalid MIME type/],
       [{ "x-folder-path": encodeURIComponent("/a/../b") }, /Invalid folder path/],
       [{ "x-visibility": "SECRET" }, /Invalid option|expected one of/i],
-      [{ "x-file-password": "abc" }, /Password must be 4-8 characters/],
-      [{ "x-file-password": "123456789" }, /Password must be 4-8 characters/],
+      [{ "x-file-password": "abc" }, /Password must be 4-128 characters/],
+      [{ "x-file-password": "a".repeat(129) }, /Password must be 4-128 characters/],
       [{ "x-expires-at": "tomorrow" }, /Invalid ISO datetime|Invalid/i],
       [{ "x-expires-at": new Date(Date.now() - 60_000).toISOString() }, /Expiration must be a future date/],
     ];
@@ -159,7 +159,7 @@ describe("POST /api/files/upload", () => {
     expect((await fileRow(id)).displayName).toBe("100%.txt");
   });
 
-  it("hashes an optional 4-8 character password and stores a future expiry", async () => {
+  it("hashes an optional 4-128 character password and stores a future expiry", async () => {
     const owner = await createUser();
     actAs(owner);
     const expiresAt = new Date(Date.now() + 3_600_000);

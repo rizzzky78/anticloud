@@ -49,6 +49,7 @@ import { createFolder, findUploadConflicts, type UploadConflict } from "@/action
 import { unwrap } from "@/lib/result";
 import { enqueueUploads, newClientId, type UploadEntry } from "@/lib/upload-queue";
 import { nextFreeName, UPLOAD_CONFLICT_BATCH } from "@/lib/paths";
+import { FILE_PASSWORD_MAX, FILE_PASSWORD_MIN } from "@/lib/password-policy";
 
 type TtlPreset = "never" | "1h" | "24h" | "7d" | "30d" | "custom";
 
@@ -301,8 +302,10 @@ export function UploadDialog({
       return;
     }
     const pwLen = Array.from(password).length;
-    if (pwLen > 0 && (pwLen < 4 || pwLen > 8)) {
-      toast.error("Password must be 4-8 characters, or leave it empty.");
+    if (pwLen > 0 && (pwLen < FILE_PASSWORD_MIN || pwLen > FILE_PASSWORD_MAX)) {
+      toast.error(
+        `Password must be ${FILE_PASSWORD_MIN}-${FILE_PASSWORD_MAX} characters, or leave it empty.`,
+      );
       return;
     }
 
@@ -435,10 +438,9 @@ export function UploadDialog({
               id="upload-password"
               type="password"
               autoComplete="new-password"
-              maxLength={16}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="4-8 characters"
+              placeholder={`At least ${FILE_PASSWORD_MIN} characters`}
               disabled={isStarting}
             />
             <FieldDescription>

@@ -65,9 +65,9 @@ test.describe("files: upload dialog", () => {
       buffer: Buffer.from("top secret"),
     });
 
-    // Password must be 4-8 characters.
+    // Password must be 4-128 characters.
     await dialog.getByRole("button", { name: "Start Uploading" }).click();
-    await expectToast(page, "Password must be 4-8 characters, or leave it empty.");
+    await expectToast(page, "Password must be 4-128 characters, or leave it empty.");
 
     await dialog.getByLabel("Access Password (optional)").fill("s3cret");
     await dialog.getByRole("button", { name: "Start Uploading" }).click();

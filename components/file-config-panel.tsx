@@ -27,6 +27,7 @@ import {
   setFilePassword,
 } from "@/actions/file-config";
 import { unwrap } from "@/lib/result";
+import { FILE_PASSWORD_MAX, FILE_PASSWORD_MIN } from "@/lib/password-policy";
 import { Input } from "@/components/ui/input";
 import {
   CalendarIcon,
@@ -163,7 +164,8 @@ export function FileConfigPanel({
   };
 
   const newPasswordLength = Array.from(newPassword).length;
-  const isNewPasswordValid = newPasswordLength >= 4 && newPasswordLength <= 8;
+  const isNewPasswordValid =
+    newPasswordLength >= FILE_PASSWORD_MIN && newPasswordLength <= FILE_PASSWORD_MAX;
 
   const handlePasswordChange = (password: string | null) => {
     startTransition(async () => {
@@ -379,8 +381,11 @@ export function FileConfigPanel({
                 id="file-password-input"
                 type="password"
                 autoComplete="new-password"
-                maxLength={16}
-                placeholder={hasPassword ? "New password (4-8 characters)" : "4-8 characters"}
+                placeholder={
+                  hasPassword
+                    ? `New password (at least ${FILE_PASSWORD_MIN} characters)`
+                    : `At least ${FILE_PASSWORD_MIN} characters`
+                }
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 disabled={isPending}
@@ -397,7 +402,7 @@ export function FileConfigPanel({
             </form>
             {newPassword.length > 0 && !isNewPasswordValid && (
               <p className="text-xs text-destructive">
-                Password must be 4-8 characters.
+                Password must be {FILE_PASSWORD_MIN}-{FILE_PASSWORD_MAX} characters.
               </p>
             )}
             {hasPassword && (

@@ -154,12 +154,12 @@ describe("<UploadDialog>", () => {
     expect(expires).toBeLessThanOrEqual(Date.now() + 24 * 3600_000);
   });
 
-  it.each(["abc", "123456789"])("rejects a password of invalid length (%s)", async (pw) => {
+  it.each(["abc", "a".repeat(129)])("rejects a password of invalid length (%s)", async (pw) => {
     const { user, fileInput, onOpenChange } = renderDialog();
     await user.type(screen.getByLabelText("Access Password (optional)"), pw);
     await user.upload(fileInput, txt("a.txt"));
     await user.click(screen.getByRole("button", { name: "Start Uploading" }));
-    expect(toast.error).toHaveBeenCalledWith("Password must be 4-8 characters, or leave it empty.");
+    expect(toast.error).toHaveBeenCalledWith("Password must be 4-128 characters, or leave it empty.");
     expect(FakeXhr.instances).toHaveLength(0);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
