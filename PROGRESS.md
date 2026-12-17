@@ -78,10 +78,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done. Tick steps as you finish 
 - [x] 24.1 config/schema/consent · 24.2 client + worker · 24.3 cascades · 24.4 actions + UI · 24.5 docs
 
 ## P25 — Antivirus scanning (ClamAV)
-- [ ] 25.1 infra + env · 25.2 schema · 25.3 clamd client · 25.4 scan job + producers · 25.5 enforcement · 25.6 UI · 25.7 quarantine + metrics · 25.8 backfill + docs
+- [~] 25.1 infra + env · 25.2 schema · 25.3 clamd client · 25.4 scan job + producers · 25.5 enforcement · 25.6 UI · 25.7 quarantine + metrics · 25.8 backfill + docs — implemented and merged; acceptance pending `prisma migrate` + manual checks
 
 ## P26 — Previews for all file types
-- [ ] 26.1 infra (Gotenberg + worker tools) · 26.2 schema · 26.3 renderer pipeline · 26.4 producers + lifecycle · 26.5 serving + UI fallback · 26.6 backfill + docs
+- [~] 26.1 infra (Gotenberg + worker tools) · 26.2 schema · 26.3 renderer pipeline · 26.4 producers + lifecycle · 26.5 serving + UI fallback · 26.6 backfill + docs — implemented and merged; acceptance pending `prisma migrate` + manual checks
 
 ---
 
