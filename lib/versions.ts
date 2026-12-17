@@ -164,6 +164,11 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
   if (!file) throw AppError.notFound("File not found");
 
   const previousUploader = await existingUserId(file.contentUploadedById ?? file.ownerId);
+  /**
+   * Never-scanned history (stored before scanning existed) is held as PENDING
+   * like fresh content, so strict mode withholds it until its scan finishes.
+   */
+  const restoredScanStatus = target.scanStatus ?? initialScanStatus();
 
   await db.$transaction(async (tx) => {
     // Release the target's object key before the File row takes it over.
@@ -176,7 +181,7 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
         mimeType: target.mimeType,
         size: target.size,
         sha256: target.sha256,
-        scanStatus: target.scanStatus,
+        scanStatus: restoredScanStatus,
         scanSignature: target.scanSignature,
         scannedAt: target.scannedAt,
         scanEngine: target.scanEngine,
@@ -213,7 +218,7 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
   await afterContentChange(
     file.thumbnailKey,
     { id: file.id, mimeType: target.mimeType, size: target.size, displayName: file.displayName },
-    { objectKey: target.objectKey, scanStatus: target.scanStatus, scan: target.scanStatus === null },
+    { objectKey: target.objectKey, scanStatus: restoredScanStatus, scan: target.scanStatus === null },
   );
   await bustFileMeta(file.id);
   await pruneVersions(file.id);
