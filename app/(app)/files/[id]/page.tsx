@@ -7,6 +7,7 @@ import { listUserFolderPaths } from "@/lib/file-list";
 import { FileDetailClient } from "@/components/file-detail-client";
 import { LockedFileCard } from "@/components/locked-file-card";
 import { isFileLocked } from "@/lib/file-password";
+import { scanBlock } from "@/lib/scan";
 
 interface PageProps {
   params: Promise<{
@@ -133,6 +134,12 @@ export default async function FileDetailPage({ params }: PageProps) {
   ]);
 
   const ownerName = ownerRecord?.name ?? "Unowned";
+
+  /** Antivirus gate for this viewer: the same rule the download routes enforce. */
+  const blocked = scanBlock(
+    { scanStatus: file.scanStatus ?? null, uploaderId: file.contentUploadedById ?? file.ownerId },
+    user.id,
+  );
   
   const mappedMentions = mentions.map((m) => ({
     id: m.mentionedUser.id,
@@ -205,6 +212,7 @@ export default async function FileDetailPage({ params }: PageProps) {
       initialDerivatives={serializedDerivatives}
       initialParentFile={serializedParentFile}
       initialStarred={!!star}
+      scanBlocked={blocked}
     />
   );
 }

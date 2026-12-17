@@ -1,6 +1,8 @@
 import type { ScanStatus } from "@prisma/client";
 import { Loader2, ShieldAlert, ShieldOff, ShieldQuestion } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { ScanBlock } from "@/lib/scan";
 import { cn } from "@/lib/utils";
 
 /** Badge text for every status that shows one; CLEAN and null show nothing. */
@@ -38,5 +40,43 @@ export function ScanStatusBadge({
     <Badge variant="outline" className={cn("text-muted-foreground", className)}>
       <Icon aria-hidden="true" className={cn(status === "PENDING" && "animate-spin")} /> {label}
     </Badge>
+  );
+}
+
+/** Why content actions are unavailable for this viewer, or null when they are not. */
+export function scanBlockReason(block: ScanBlock, status: ScanStatus | null | undefined): string | null {
+  if (block === "INFECTED") return "Blocked: the antivirus scanner flagged this file as malware";
+  if (block === "SCAN_PENDING") {
+    return status === "FAILED"
+      ? "Unavailable: the virus scan failed. An administrator can rescan it"
+      : "Available once the virus scan finishes";
+  }
+  return null;
+}
+
+/**
+ * Wraps an action control that the antivirus gate disabled, so the reason shows
+ * on hover and keyboard focus (a disabled button receives neither itself).
+ * Without a reason the child renders unchanged.
+ */
+export function ScanBlockedAction({
+  reason,
+  children,
+  className,
+}: {
+  reason: string | null;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  if (!reason) return <>{children}</>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} aria-label={reason} className={cn("inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50", className)}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{reason}</TooltipContent>
+    </Tooltip>
   );
 }

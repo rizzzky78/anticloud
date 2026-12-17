@@ -71,6 +71,7 @@ import {
   type LinkKind,
 } from "@/components/share-link-controls";
 import { ShareLinkQrDialog, nativeShare, useCanShare, useCopy } from "@/components/share-link-qr";
+import { ScanBlockedAction } from "@/components/scan-status-badge";
 
 export type ShareLinkTarget =
   | { kind: "FILE"; fileId: string }
@@ -166,6 +167,8 @@ interface ShareLinksPanelProps {
   target: ShareLinkTarget;
   /** Bump to reload (e.g. after links were emailed from another tab). */
   refreshKey?: number;
+  /** Set while the antivirus gate blocks the file: new links and copying are disabled. */
+  copyBlockedReason?: string | null;
 }
 
 /**
@@ -173,7 +176,7 @@ interface ShareLinksPanelProps {
  * a folder: expiry, password, open/download caps, view-only, QR, copy, native
  * share, edit, regenerate, revoke and per-link activity.
  */
-export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps) {
+export function ShareLinksPanel({ target, refreshKey = 0, copyBlockedReason = null }: ShareLinksPanelProps) {
   const kind: LinkKind = target.kind;
   const [links, setLinks] = useState<ShareLinkItem[] | null>(null);
   const [form, setForm] = useState<LinkControlsState>(() => emptyControls(kind));
@@ -296,9 +299,11 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
             <p className="text-xs text-muted-foreground">{intro}</p>
           </div>
           {!showForm && (
-            <Button size="sm" onClick={() => setShowForm(true)} disabled={isPending}>
-              <Plus className="mr-1.5 size-4" /> New link
-            </Button>
+            <ScanBlockedAction reason={copyBlockedReason}>
+              <Button size="sm" onClick={() => setShowForm(true)} disabled={isPending || !!copyBlockedReason}>
+                <Plus className="mr-1.5 size-4" /> New link
+              </Button>
+            </ScanBlockedAction>
           )}
         </div>
         {showForm && (
@@ -386,7 +391,14 @@ export function ShareLinksPanel({ target, refreshKey = 0 }: ShareLinksPanelProps
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center">
-                    {status.active && (
+                    {status.active && copyBlockedReason && (
+                      <ScanBlockedAction reason={copyBlockedReason}>
+                        <Button variant="ghost" size="icon" className="size-9" disabled aria-label="Copy link">
+                          <Copy className="size-4" />
+                        </Button>
+                      </ScanBlockedAction>
+                    )}
+                    {status.active && !copyBlockedReason && (
                       <>
                         <Button
                           variant="ghost"
