@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatBytes, formatRelativeDate } from "@/lib/format";
@@ -9,6 +9,7 @@ import { getFileIcon } from "@/components/file-list-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DropdownMenu,
@@ -57,6 +58,8 @@ import {
   FileUp,
   History,
   KeyRound,
+  ExternalLink,
+  ShieldAlert,
 } from "lucide-react";
 import { RenameDialog } from "@/components/rename-dialog";
 import { MoveDialog } from "@/components/move-dialog";
@@ -78,6 +81,13 @@ import { compress, promoteDerivative } from "@/actions/compress";
 import { unwrap } from "@/lib/result";
 import { useJobs } from "@/components/jobs-context";
 import { FileMetaRecord } from "@/lib/file-meta";
+import type { ScanBlock } from "@/lib/scan";
+import { getScanStatus } from "@/actions/scan-status";
+import {
+  ScanBlockedAction,
+  ScanStatusBadge,
+  scanBlockReason,
+} from "@/components/scan-status-badge";
 import { toast } from "sonner";
 
 export interface DerivedFile {
@@ -87,6 +97,10 @@ export interface DerivedFile {
   mimeType: string;
   createdAt: string;
 }
+
+/** Pending-scan polling: every 5 s, giving up after 10 minutes. */
+const SCAN_POLL_MS = 5_000;
+const SCAN_POLL_LIMIT = 120;
 
 interface MentionedUser {
   id: string;
@@ -112,6 +126,8 @@ interface FileDetailClientProps {
   initialStarred?: boolean;
   initialDerivatives?: DerivedFile[];
   initialParentFile?: DerivedFile | null;
+  /** Antivirus gate for this viewer, computed on the server with `scanBlock`. */
+  scanBlocked?: ScanBlock;
 }
 
 export function FileDetailClient({
@@ -125,8 +141,10 @@ export function FileDetailClient({
   initialStarred = false,
   initialDerivatives = [],
   initialParentFile = null,
+  scanBlocked = null,
 }: FileDetailClientProps) {
   const router = useRouter();
+  const blockedReason = scanBlockReason(scanBlocked, file.scanStatus);
   const [isPending, startTransition] = useTransition();
 
   const { addJob } = useJobs();
@@ -166,6 +184,38 @@ export function FileDetailClient({
   const handleRefresh = () => {
     router.refresh();
   };
+
+  /**
+   * While the current content is being scanned, poll its status and reload
+   * the page data once a verdict lands, so a block or an unblock shows
+   * without a manual refresh. Requests never overlap: the next poll is
+   * scheduled only after the previous one returned.
+   */
+  useEffect(() => {
+    if (file.scanStatus !== "PENDING" || file.deletedAt) return;
+    let cancelled = false;
+    let polls = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      polls += 1;
+      try {
+        const { scanStatus } = unwrap(await getScanStatus({ fileId: file.id }));
+        if (cancelled) return;
+        if (scanStatus !== "PENDING") {
+          router.refresh();
+          return;
+        }
+      } catch {
+        /** A transient failure keeps polling until the time limit. */
+      }
+      if (!cancelled && polls < SCAN_POLL_LIMIT) timer = setTimeout(poll, SCAN_POLL_MS);
+    };
+    timer = setTimeout(poll, SCAN_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [file.id, file.version, file.scanStatus, file.deletedAt, router]);
 
   const handleDelete = () => {
     startTransition(async () => {
@@ -287,6 +337,27 @@ export function FileDetailClient({
         </div>
       )}
 
+      {file.scanStatus === "INFECTED" && (
+        <Alert variant="destructive">
+          <ShieldAlert />
+          <AlertTitle>Blocked by the antivirus scanner</AlertTitle>
+          <AlertDescription>
+            <p>
+              This file matched a malware signature and can&apos;t be downloaded,
+              previewed or shared.
+              {file.scanSignature && (
+                <>
+                  {" "}Signature:{" "}
+                  <code className="rounded bg-destructive/10 px-1 py-0.5 font-mono text-xs break-all">
+                    {file.scanSignature}
+                  </code>
+                </>
+              )}
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Navigation Breadcrumb & Back */}
       <nav
         aria-label="Location"
@@ -327,6 +398,7 @@ export function FileDetailClient({
 
           {/* Badges row */}
           <div className="flex flex-wrap gap-2">
+            <ScanStatusBadge status={file.scanStatus} />
             {file.visibility === "PUBLIC" ? (
               <Badge
                 variant="secondary"
@@ -384,12 +456,20 @@ export function FileDetailClient({
             />
           )}
 
-          {/* Download button - always shown */}
-          <Button asChild className="shadow-xs">
-            <a href={`/api/files/${file.id}?download=1`} download={file.displayName}>
-              <Download className="size-4 mr-2" /> Download
-            </a>
-          </Button>
+          {/* Download button - always shown, disabled while the antivirus gate blocks it */}
+          {blockedReason ? (
+            <ScanBlockedAction reason={blockedReason}>
+              <Button disabled className="shadow-xs">
+                <Download className="size-4 mr-2" /> Download
+              </Button>
+            </ScanBlockedAction>
+          ) : (
+            <Button asChild className="shadow-xs">
+              <a href={`/api/files/${file.id}?download=1`} download={file.displayName}>
+                <Download className="size-4 mr-2" /> Download
+              </a>
+            </Button>
+          )}
 
           {/* Editors (non-managers) can upload a new version */}
           {userCanEdit && !userCanManage && !isSoftDeleted && (
@@ -496,12 +576,20 @@ export function FileDetailClient({
                     File Preview
                   </CardTitle>
                   {!isSoftDeleted && canPreview(file.mimeType, file.displayName, file.size) && (
-                    <FilePreviewActions
-                      fileId={file.id}
-                      name={file.displayName}
-                      mimeType={file.mimeType}
-                      size={file.size}
-                    />
+                    blockedReason ? (
+                      <ScanBlockedAction reason={blockedReason}>
+                        <Button variant="ghost" size="icon-sm" disabled aria-label="Open preview">
+                          <ExternalLink />
+                        </Button>
+                      </ScanBlockedAction>
+                    ) : (
+                      <FilePreviewActions
+                        fileId={file.id}
+                        name={file.displayName}
+                        mimeType={file.mimeType}
+                        size={file.size}
+                      />
+                    )
                   )}
                 </CardHeader>
                 <CardContent className="flex min-h-48 flex-col justify-center p-3 sm:min-h-[300px] sm:p-4">
@@ -512,6 +600,12 @@ export function FileDetailClient({
                       <p className="text-xs mt-1">
                         This file is currently in the recycle bin.
                       </p>
+                    </div>
+                  ) : blockedReason ? (
+                    <div className="flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
+                      <ShieldAlert className="size-10 text-muted-foreground mb-2" />
+                      <p className="text-sm font-medium">Preview Unavailable</p>
+                      <p className="text-xs mt-1">{blockedReason}.</p>
                     </div>
                   ) : (
                     <FilePreview
@@ -653,7 +747,15 @@ export function FileDetailClient({
                   )}
 
                   {!isSoftDeleted && (
-                    <FileIntegrity fileId={file.id} version={file.version ?? 1} />
+                    <FileIntegrity
+                      fileId={file.id}
+                      version={file.version ?? 1}
+                      scan={{
+                        status: file.scanStatus ?? null,
+                        engine: file.scanEngine ?? null,
+                        scannedAt: file.scannedAt ?? null,
+                      }}
+                    />
                   )}
 
                   {!isSoftDeleted && (
@@ -735,24 +837,27 @@ export function FileDetailClient({
                           The original file remains intact.
                         </p>
                       </div>
-                      <Button
-                        onClick={handleCompress}
-                        disabled={
-                          isCompressing ||
-                          isPromoting !== null ||
-                          isMutateDisabled
-                        }
-                        className="self-start sm:self-center cursor-pointer shadow-xs gap-1.5"
-                      >
-                        {isCompressing ? (
-                          <>
-                            <span className="size-3 animate-spin border-2 border-current border-t-transparent rounded-full" />
-                            Queueing...
-                          </>
-                        ) : (
-                          "Compress File"
-                        )}
-                      </Button>
+                      <ScanBlockedAction reason={blockedReason} className="self-start sm:self-center">
+                        <Button
+                          onClick={handleCompress}
+                          disabled={
+                            isCompressing ||
+                            isPromoting !== null ||
+                            isMutateDisabled ||
+                            !!blockedReason
+                          }
+                          className="self-start sm:self-center cursor-pointer shadow-xs gap-1.5"
+                        >
+                          {isCompressing ? (
+                            <>
+                              <span className="size-3 animate-spin border-2 border-current border-t-transparent rounded-full" />
+                              Queueing...
+                            </>
+                          ) : (
+                            "Compress File"
+                          )}
+                        </Button>
+                      </ScanBlockedAction>
                     </div>
                   )}
                   {file.mimeType === "application/gzip" && !parentFile && (
@@ -812,6 +917,7 @@ export function FileDetailClient({
                     onOpenVisibility={() => setIsVisibilityOpen(true)}
                     onOpenConfig={() => setIsConfigOpen(true)}
                     onSuccess={handleRefresh}
+                    copyBlockedReason={blockedReason}
                   />
                 </CardContent>
               </Card>

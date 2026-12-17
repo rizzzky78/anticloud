@@ -27,7 +27,7 @@ export const getFileVersions = safeAction(async (payload: unknown): Promise<File
 
   const { fileId } = fileIdSchema.parse(payload);
   await requireAccess({ id: session.user.id, role: session.user.role as Role }, fileId, "VIEWER");
-  return listFileVersions(fileId);
+  return listFileVersions(fileId, session.user.id);
 });
 
 async function loadVersionForWrite(versionId: string, mode: "edit" | "manage") {

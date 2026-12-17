@@ -20,6 +20,11 @@ import { formatBytes, formatRelativeDate } from "@/lib/format";
 import { deleteVersion, getFileVersions, restoreVersion } from "@/actions/versions";
 import { unwrap } from "@/lib/result";
 import type { FileVersionEntry } from "@/lib/versions";
+import {
+  ScanBlockedAction,
+  ScanStatusBadge,
+  scanBlockReason,
+} from "@/components/scan-status-badge";
 
 interface FileVersionsPanelProps {
   fileId: string;
@@ -118,22 +123,34 @@ export function FileVersionsPanel({
           {versions?.map((v) => (
             <li key={v.id} className="flex items-center justify-between gap-2 py-2 pr-1.5 pl-3 sm:gap-3 sm:px-4 sm:py-3">
               <div className="flex flex-col min-w-0">
-                <span className="text-sm font-medium">Version {v.version}</span>
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  Version {v.version}
+                  <ScanStatusBadge status={v.scanStatus} />
+                </span>
                 <span className="text-xs text-muted-foreground line-clamp-2 sm:truncate">
                   {formatBytes(v.size)} · uploaded {formatRelativeDate(v.uploadedAt)}
                   {v.uploadedBy ? ` by ${v.uploadedBy.name}` : ""}
                 </span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <Button variant="ghost" size="icon" className="size-10 md:size-8" asChild>
-                  <a
-                    href={`/api/files/${fileId}/versions/${v.id}?download=1`}
-                    title="Download this version"
-                  >
-                    <Download className="size-4" />
-                    <span className="sr-only">Download version {v.version}</span>
-                  </a>
-                </Button>
+                {v.scanBlocked ? (
+                  <ScanBlockedAction reason={scanBlockReason(v.scanBlocked, v.scanStatus)}>
+                    <Button variant="ghost" size="icon" className="size-10 md:size-8" disabled>
+                      <Download className="size-4" />
+                      <span className="sr-only">Download version {v.version}</span>
+                    </Button>
+                  </ScanBlockedAction>
+                ) : (
+                  <Button variant="ghost" size="icon" className="size-10 md:size-8" asChild>
+                    <a
+                      href={`/api/files/${fileId}/versions/${v.id}?download=1`}
+                      title="Download this version"
+                    >
+                      <Download className="size-4" />
+                      <span className="sr-only">Download version {v.version}</span>
+                    </a>
+                  </Button>
+                )}
                 {canEdit && (
                     <Button
                       variant="ghost"

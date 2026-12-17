@@ -30,6 +30,8 @@ interface FileShareTabsProps {
   onOpenVisibility?: () => void;
   onOpenConfig?: () => void;
   onSuccess?: () => void;
+  /** Set while the antivirus gate blocks the file (copying share links is disabled). */
+  copyBlockedReason?: string | null;
 }
 
 /**
@@ -37,7 +39,7 @@ interface FileShareTabsProps {
  * view-only, analytics) and personal email links. Links and email are for
  * managers only and unavailable on mention-restricted files.
  */
-export function FileShareTabs(props: FileShareTabsProps) {
+export function FileShareTabs({ copyBlockedReason = null, ...props }: FileShareTabsProps) {
   const { fileId, file, currentUserId, currentUserRole, canManageSharing } = props;
   const [tab, setTab] = useState("people");
   const [inviteEmail, setInviteEmail] = useState<string | null>(null);
@@ -72,7 +74,7 @@ export function FileShareTabs(props: FileShareTabsProps) {
         {people}
       </TabsContent>
       <TabsContent value="links" className="pt-2">
-        <ShareLinksPanel target={{ kind: "FILE", fileId }} />
+        <ShareLinksPanel target={{ kind: "FILE", fileId }} copyBlockedReason={copyBlockedReason} />
       </TabsContent>
       <TabsContent value="email" className="pt-2">
         <ShareEmailPanel

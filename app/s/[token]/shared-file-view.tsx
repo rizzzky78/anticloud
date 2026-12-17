@@ -1,4 +1,4 @@
-import { Clock, Download, Eye, User } from "lucide-react";
+import { Clock, Download, Eye, ShieldAlert, User } from "lucide-react";
 import type { File } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,9 +7,10 @@ import { getFileIcon } from "@/components/file-list-types";
 import { ImageViewer, VideoPlayer, AudioPlayer } from "@/components/file-media-viewer";
 import { formatBytes, formatDate } from "@/lib/format";
 import { previewKind } from "@/lib/share-links";
+import { scanBlock } from "@/lib/scan";
 
 interface SharedFileViewProps {
-  file: Pick<File, "displayName" | "mimeType" | "size">;
+  file: Pick<File, "displayName" | "mimeType" | "size" | "scanStatus" | "contentUploadedById" | "ownerId">;
   /** `/api/s/<token>` (plus `?file=<id>` inside a folder link). */
   contentUrl: string;
   allowDownload: boolean;
@@ -32,7 +33,13 @@ export function SharedFileView({
   downloadsLeft,
 }: SharedFileViewProps) {
   const Icon = getFileIcon(file.mimeType);
-  const kind = previewKind(file.mimeType);
+  /**
+   * Visitors are anonymous, so pending, failed and infected content are all
+   * withheld under one neutral notice: no signature, no reason.
+   */
+  const blocked =
+    scanBlock({ scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId }, null) !== null;
+  const kind = blocked ? null : previewKind(file.mimeType);
   const src = withParam(contentUrl, "preview=1");
 
   return (
@@ -88,12 +95,17 @@ export function SharedFileView({
             )}
           </div>
         )}
-        {!kind && !allowDownload && (
+        {blocked && (
+          <p className="flex items-center justify-center gap-2 rounded-lg border bg-muted/40 p-4 text-center text-sm text-muted-foreground">
+            <ShieldAlert className="size-4 shrink-0" /> This file is not available for download right now.
+          </p>
+        )}
+        {!blocked && !kind && !allowDownload && (
           <p className="rounded-lg border bg-muted/40 p-4 text-center text-sm text-muted-foreground">
             This file type cannot be previewed, and the owner has turned off downloads.
           </p>
         )}
-        {allowDownload && (
+        {!blocked && allowDownload && (
           <Button asChild className="w-full">
             <a href={contentUrl} rel="nofollow">
               <Download className="mr-2 size-4" /> Download

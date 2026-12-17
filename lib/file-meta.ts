@@ -1,4 +1,4 @@
-import { type Visibility } from "@prisma/client";
+import { type ScanStatus, type Visibility } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getJSON, setJSON, del } from "@/lib/cache";
 import { redisKey, NS } from "@/lib/redis";
@@ -21,6 +21,16 @@ export interface FileMetaRecord {
   version: number;
   /** When the current binary was uploaded (ISO). */
   contentUpdatedAt: string;
+  /** Who uploaded the current binary (null = the owner or unknown). */
+  contentUploadedById: string | null;
+  /** Antivirus verdict of the current binary (plan/phase-25); null = never scanned. */
+  scanStatus: ScanStatus | null;
+  /** Malware signature name when INFECTED (kept after a release, for history). */
+  scanSignature: string | null;
+  /** When the verdict was written (ISO). */
+  scannedAt: string | null;
+  /** Engine and signature database version that produced the verdict. */
+  scanEngine: string | null;
   visibility: Visibility;
   folderPath: string;
   guestAccess: boolean;
@@ -63,6 +73,11 @@ export async function getFileMeta(fileId: string): Promise<FileMetaRecord | null
     size: file.size.toString(),
     version: file.version,
     contentUpdatedAt: file.contentUpdatedAt.toISOString(),
+    contentUploadedById: file.contentUploadedById,
+    scanStatus: file.scanStatus,
+    scanSignature: file.scanSignature,
+    scannedAt: file.scannedAt?.toISOString() ?? null,
+    scanEngine: file.scanEngine,
     visibility: file.visibility,
     folderPath: file.folderPath,
     guestAccess: file.guestAccess,

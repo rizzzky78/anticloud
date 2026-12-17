@@ -78,4 +78,26 @@ describe("<FileIntegrity>", () => {
     expect(await screen.findByText("a".repeat(64))).toBeInTheDocument();
     expect(getFileIntegrity).toHaveBeenCalledTimes(2);
   });
+
+  it("shows the antivirus verdict with engine and scan time next to the checksum", async () => {
+    vi.mocked(getFileIntegrity).mockResolvedValue(ok({ sha256: SHA, duplicates: [] }));
+    render(
+      <FileIntegrity
+        fileId="f1"
+        version={1}
+        scan={{ status: "CLEAN", engine: "ClamAV 1.4.1/27490", scannedAt: new Date().toISOString() }}
+      />,
+    );
+    expect(await screen.findByText(/^Clean · ClamAV 1\.4\.1\/27490 · scanned /)).toBeInTheDocument();
+  });
+
+  it("shows only the status while a scan is pending and no line for never-scanned content", async () => {
+    vi.mocked(getFileIntegrity).mockResolvedValue(ok({ sha256: SHA, duplicates: [] }));
+    const { rerender } = render(
+      <FileIntegrity fileId="f1" version={1} scan={{ status: "PENDING", engine: null, scannedAt: null }} />,
+    );
+    expect(await screen.findByText("Scanning…")).toBeInTheDocument();
+    rerender(<FileIntegrity fileId="f1" version={1} scan={{ status: null, engine: null, scannedAt: null }} />);
+    expect(screen.queryByText("Antivirus")).not.toBeInTheDocument();
+  });
 });

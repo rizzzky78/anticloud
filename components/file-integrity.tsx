@@ -2,15 +2,52 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, Fingerprint, Files } from "lucide-react";
+import type { ScanStatus } from "@prisma/client";
+import { Check, Copy, Fingerprint, Files, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { getFileIntegrity } from "@/actions/duplicates";
 import { unwrap } from "@/lib/result";
 import type { DuplicateFile } from "@/lib/duplicates";
+import { formatRelativeDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
-/** SHA-256 checksum and identical-content files the viewer can open. */
-export function FileIntegrity({ fileId, version }: { fileId: string; version: number }) {
+/** Antivirus facts of the current content (plan/phase-25). */
+export interface FileScanInfo {
+  status: ScanStatus | null;
+  engine: string | null;
+  scannedAt: string | null;
+}
+
+const SCAN_TEXT: Record<ScanStatus, string> = {
+  CLEAN: "Clean",
+  PENDING: "Scanning…",
+  INFECTED: "Blocked: malware",
+  FAILED: "Scan failed",
+  SKIPPED: "Not scanned (too large)",
+};
+
+/** "Clean · ClamAV 1.4.1/27490 · scanned 2 minutes ago", or just the status. */
+export function scanSummary(scan: FileScanInfo): string | null {
+  if (!scan.status) return null;
+  const parts = [SCAN_TEXT[scan.status]];
+  if (scan.status === "CLEAN" || scan.status === "INFECTED") {
+    if (scan.engine) parts.push(scan.engine);
+    if (scan.scannedAt) parts.push(`scanned ${formatRelativeDate(scan.scannedAt)}`);
+  }
+  return parts.join(" · ");
+}
+
+/** SHA-256 checksum, antivirus verdict and identical-content files the viewer can open. */
+export function FileIntegrity({
+  fileId,
+  version,
+  scan,
+}: {
+  fileId: string;
+  version: number;
+  scan?: FileScanInfo;
+}) {
   const [sha256, setSha256] = useState<string | null | undefined>(undefined);
   const [duplicates, setDuplicates] = useState<DuplicateFile[]>([]);
   const [copied, setCopied] = useState(false);
@@ -61,6 +98,22 @@ export function FileIntegrity({ fileId, version }: { fileId: string; version: nu
           <p className="text-xs text-muted-foreground">Not computed yet for this file.</p>
         )}
       </div>
+
+      {scan && scanSummary(scan) && (
+        <div className="space-y-1">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            <ShieldCheck className="size-3.5" /> Antivirus
+          </p>
+          <p
+            className={cn(
+              "text-xs break-words",
+              scan.status === "INFECTED" ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {scanSummary(scan)}
+          </p>
+        </div>
+      )}
 
       {duplicates.length > 0 && (
         <div className="space-y-1.5">

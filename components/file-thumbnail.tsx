@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Play } from "lucide-react";
+import { Music, Play } from "lucide-react";
 import { getFileIcon } from "@/components/file-list-types";
 import { fileExtension } from "@/lib/preview-kind";
 import { cn } from "@/lib/utils";
@@ -46,6 +46,10 @@ interface FileThumbnailProps {
   displayName: string;
   /** "grid" → large cover thumbnail; "list" → small square chip. */
   variant: "grid" | "list";
+  /** A worker-rendered WebP preview exists for the current content (plan/phase-26). */
+  hasThumbnail?: boolean;
+  /** Current content version, appended so the browser cache misses after a replace. */
+  version?: number;
 }
 
 /**
@@ -61,6 +65,9 @@ interface FileThumbnailProps {
  *    browser fetches only enough (via Range) to decode the first frame for a
  *    poster, never the whole file.
  *
+ * With `hasThumbnail`, any file type shows its rendered preview first; if that
+ * fails to load, the component falls through to the behavior below unchanged.
+ *
  * Falls back to the mime-type icon for non-media files or on load failure.
  */
 export function FileThumbnail({
@@ -68,9 +75,13 @@ export function FileThumbnail({
   mimeType,
   displayName,
   variant,
+  hasThumbnail = false,
+  version,
 }: FileThumbnailProps) {
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
+  const [previewLoaded, setPreviewLoaded] = useState(false);
+  const [previewErrored, setPreviewErrored] = useState(false);
 
   const isImage = mimeType.startsWith("image/");
   const isVideo = mimeType.startsWith("video/");
@@ -87,6 +98,78 @@ export function FileThumbnail({
     if (img.naturalWidth > 0) setLoaded(true);
     else setErrored(true);
   }, []);
+
+  /** Same hydration guard as `imgRef`, for the rendered preview. */
+  const previewRef = useCallback((img: HTMLImageElement | null) => {
+    if (!img?.complete) return;
+    if (img.naturalWidth > 0) setPreviewLoaded(true);
+    else setPreviewErrored(true);
+  }, []);
+
+  if (hasThumbnail && !previewErrored) {
+    const isAudio = mimeType.startsWith("audio/");
+    const isPage = !isImage && !isVideo && !isAudio;
+    const previewSrc = version != null ? `${src}&v=${version}` : src;
+    const isGrid = variant === "grid";
+    const preview = (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        ref={previewRef}
+        src={previewSrc}
+        alt={displayName}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setPreviewLoaded(true)}
+        onError={() => setPreviewErrored(true)}
+        className={cn(
+          "absolute inset-0 h-full w-full object-cover transition-opacity duration-300",
+          isPage && "object-top",
+          previewLoaded ? "opacity-100" : "opacity-0",
+        )}
+      />
+    );
+    const overlay = previewLoaded && (
+      <>
+        {isVideo && (
+          <div className={cn("absolute inset-0 flex items-center justify-center", isGrid ? "bg-black/10" : "bg-black/15")}>
+            {isGrid ? (
+              <div className="flex size-10 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
+                <Play className="size-5 fill-current" />
+              </div>
+            ) : (
+              <Play className="size-3.5 fill-white text-white" />
+            )}
+          </div>
+        )}
+        {isAudio && (
+          <div
+            className={cn(
+              "absolute flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm",
+              isGrid ? "right-2 bottom-2 size-7" : "right-0.5 bottom-0.5 size-4",
+            )}
+          >
+            <Music className={isGrid ? "size-3.5" : "size-2.5"} />
+          </div>
+        )}
+      </>
+    );
+
+    if (isGrid) {
+      return (
+        <div className="flex-1 min-h-[110px] bg-muted/20 flex items-center justify-center border-b border-border relative overflow-hidden">
+          {preview}
+          {!previewLoaded && <Icon className="size-12 text-muted-foreground shrink-0" />}
+          {overlay}
+        </div>
+      );
+    }
+    return (
+      <div className="relative size-9 shrink-0 overflow-hidden rounded bg-muted/80">
+        {preview}
+        {overlay}
+      </div>
+    );
+  }
 
   const media = isImage ? (
     // eslint-disable-next-line @next/next/no-img-element

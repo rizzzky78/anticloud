@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ScanStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { accessibleFilesSql } from "@/lib/permissions";
 import { isolationGateSql } from "@/lib/folders";
@@ -31,6 +31,12 @@ export interface FileListEntry {
   hasPassword: boolean;
   /** Starred by the requesting user (plan/phase-17). */
   starred?: boolean;
+  /** Current content version; busts the cached preview when content changes. */
+  version: number;
+  /** A worker-rendered preview exists for the current content (plan/phase-26). */
+  hasThumbnail: boolean;
+  /** Antivirus verdict of the current content (plan/phase-25); null = never scanned. */
+  scanStatus: ScanStatus | null;
   createdAt: string;
   updatedAt: string;
   bucket: BucketKey;
@@ -86,6 +92,9 @@ interface RawFileRow {
   is_mention_restricted: boolean;
   has_password: boolean;
   is_starred: boolean;
+  version: number;
+  has_thumbnail: boolean;
+  scan_status: ScanStatus | null;
   name_key: string;
   created_at: Date;
   updated_at: Date;
@@ -147,6 +156,9 @@ function selectCols(userId: string | null): Prisma.Sql {
   f."isMentionRestricted" AS is_mention_restricted,
   (f."accessPasswordHash" IS NOT NULL) AS has_password,
   ${starredExpr} AS is_starred,
+  f.version,
+  (f."thumbnailKey" IS NOT NULL) AS has_thumbnail,
+  f."scanStatus"::text    AS scan_status,
   lower(f."displayName")  AS name_key,
   f."createdAt"           AS created_at,
   f."updatedAt"           AS updated_at,
@@ -168,6 +180,9 @@ function toEntry(r: RawFileRow): FileListEntry {
     isMentionRestricted: r.is_mention_restricted,
     hasPassword: r.has_password,
     starred: r.is_starred,
+    version: r.version,
+    hasThumbnail: r.has_thumbnail,
+    scanStatus: r.scan_status,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
     bucket: r.bucket,

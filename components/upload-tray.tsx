@@ -200,7 +200,9 @@ function UploadRow({
             <CheckCircle2 className="size-3.5" />{" "}
             {task.replaceFileId
               ? `Saved as a new version in ${task.folderPath}`
-              : `Uploaded to ${task.folderPath}`}
+              : task.scanning
+                ? "Uploaded · scanning for viruses"
+                : `Uploaded to ${task.folderPath}`}
           </p>
         )}
         {task.status === "error" && (
