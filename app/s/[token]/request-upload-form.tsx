@@ -16,7 +16,15 @@ interface RequestUploadFormProps {
   uploadsLeft: number | null;
 }
 
-type ItemState = { name: string; size: number; status: "queued" | "uploading" | "done" | "error"; progress: number; error?: string };
+type ItemState = {
+  name: string;
+  size: number;
+  status: "queued" | "uploading" | "done" | "error";
+  progress: number;
+  error?: string;
+  /** Stored, and still awaiting its antivirus scan (plan/phase-25). */
+  scanning?: boolean;
+};
 
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -28,7 +36,7 @@ function uploadOne(
   file: File,
   uploader: string,
   onProgress: (pct: number) => void,
-): Promise<void> {
+): Promise<{ scanning: boolean }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/s/${encodeURIComponent(token)}/upload`, true);
@@ -39,7 +47,15 @@ function uploadOne(
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      if (xhr.status >= 200 && xhr.status < 300) {
+        let scanning = false;
+        try {
+          scanning = JSON.parse(xhr.responseText).scanStatus === "PENDING";
+        } catch {
+          /** A body without scan details is still a successful upload. */
+        }
+        return resolve({ scanning });
+      }
       let message = "Upload failed";
       try {
         message = JSON.parse(xhr.responseText).message ?? message;
@@ -88,8 +104,10 @@ export function RequestUploadForm({ token, maxBytes, allowedExtensions, uploadsL
       }
       update(base + i, { status: "uploading" });
       try {
-        await uploadOne(token, files[i], uploader.trim(), (progress) => update(base + i, { progress }));
-        update(base + i, { status: "done", progress: 100 });
+        const { scanning } = await uploadOne(token, files[i], uploader.trim(), (progress) =>
+          update(base + i, { progress }),
+        );
+        update(base + i, { status: "done", progress: 100, scanning });
         if (remaining !== null) remaining -= 1;
       } catch (err) {
         update(base + i, { status: "error", error: err instanceof Error ? err.message : "Upload failed" });
@@ -172,6 +190,9 @@ export function RequestUploadForm({ token, maxBytes, allowedExtensions, uploadsL
               </div>
               {it.status === "uploading" && <Progress value={it.progress} className="h-1.5" />}
               {it.error && <p className="text-xs text-destructive">{it.error}</p>}
+              {it.status === "done" && it.scanning && (
+                <p className="text-xs text-muted-foreground">Uploaded · scanning for viruses</p>
+              )}
             </li>
           ))}
         </ul>

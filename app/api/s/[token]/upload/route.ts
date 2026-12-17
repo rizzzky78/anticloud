@@ -204,7 +204,10 @@ export async function POST(
       if (r.status === "rejected") console.error(`[share-upload] Follow-up for ${id} failed:`, r.reason);
     }
 
-    return Response.json({ ok: true, name: displayName }, { status: 201 });
+    return Response.json(
+      { ok: true, name: displayName, scanStatus: initialScanStatus() },
+      { status: 201 },
+    );
   } catch (err) {
     if (reservedLinkId) {
       await db.shareLink
