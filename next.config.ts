@@ -11,7 +11,7 @@ const securityHeaders = [
   {
     key: "Permissions-Policy",
     value:
-      "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=()",
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()",
   },
   // Browsers ignore HSTS on plain-HTTP origins, so the intranet address is unaffected.
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },

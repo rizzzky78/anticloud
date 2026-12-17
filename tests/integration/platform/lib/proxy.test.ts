@@ -75,6 +75,26 @@ describe("proxy.ts", () => {
     expect(none.headers.get("x-middleware-request-x-client-ip")).toBe("unknown");
   });
 
+  it("serves file bytes only to the app's own pages, also on non-secure origins without Sec-Fetch-*", async () => {
+    const path = "/api/files/abc123";
+    const status = async (headers: Record<string, string>) => (await proxy(req(path, { headers }))).status;
+    // Secure origin: Fetch Metadata decides, Referer is ignored.
+    expect(await status({ "sec-fetch-site": "same-origin" })).toBe(200);
+    expect(await status({ "sec-fetch-site": "cross-site", referer: `${APP}/files` })).toBe(403);
+    // Plain-HTTP intranet: no Sec-Fetch-* sent, Referer decides.
+    expect(await status({ referer: `${APP}/files?preview=abc123` })).toBe(200);
+    expect(await status({ referer: `${TRUSTED}/files` })).toBe(200);
+    expect(await status({ referer: "http://evil.example/page" })).toBe(403);
+    expect(await status({ referer: "not a url" })).toBe(403);
+    expect(await status({})).toBe(403);
+    // A pasted URL lands on the in-app viewer either way.
+    for (const headers of [{ "sec-fetch-site": "none", "sec-fetch-dest": "document" }, { accept: "text/html,*/*" }]) {
+      const res = await proxy(req(path, { headers }));
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe(`${APP}/view/abc123`);
+    }
+  });
+
   it("counts requests except assets, metrics and auth", async () => {
     await redis.del("metrics:http_requests_total");
     await proxy(req("/api/x"));

@@ -19,6 +19,28 @@ function isHttps(request: NextRequest): boolean {
   return (proto ?? request.nextUrl.protocol.replace(':', '')) === 'https';
 }
 
+/**
+ * Whether a request was made by one of the app's own pages. Browsers label it
+ * with Sec-Fetch-Site, but only on secure origins: over the plain-HTTP
+ * intranet URL the header is absent, so fall back to the Referer, which
+ * same-origin requests carry under our strict-origin-when-cross-origin policy.
+ * A pasted URL has neither; another site's page has a foreign Referer.
+ */
+function isFromAppPage(request: NextRequest): boolean {
+  const site = request.headers.get('sec-fetch-site');
+  if (site) return site === 'same-origin';
+  const referer = request.headers.get('referer');
+  if (!referer || !URL.canParse(referer)) return false;
+  return appOrigins.includes(new URL(referer).origin);
+}
+
+/** A top-level navigation (tab, pasted URL), including on non-secure origins without Sec-Fetch-Dest. */
+function isDocumentNavigation(request: NextRequest): boolean {
+  const dest = request.headers.get('sec-fetch-dest');
+  if (dest) return dest === 'document';
+  return request.headers.get('accept')?.includes('text/html') ?? false;
+}
+
 function contentSecurityPolicy(nonce: string, https: boolean): string {
   const dev = env.NODE_ENV === 'development';
   return [
@@ -99,12 +121,12 @@ export async function proxy(request: NextRequest) {
   // embedding or linking it ("cross-site"/"same-site") and non-browser
   // clients (no header) are refused, even with a valid session cookie.
   if (isAppOnlyContent && (request.method === 'GET' || request.method === 'HEAD')) {
-    if (request.headers.get('sec-fetch-site') !== 'same-origin') {
+    if (!isFromAppPage(request)) {
       // A top-level tab on a file's bytes (the browser's own "Open video/image
       // in new tab", a pasted URL) lands on the gated in-app viewer instead of
       // an error. The bytes themselves stay app-only.
       const fileId = /^\/api\/files\/([^/]+)$/.exec(pathname)?.[1];
-      if (fileId && request.headers.get('sec-fetch-dest') === 'document') {
+      if (fileId && isDocumentNavigation(request)) {
         return NextResponse.redirect(new URL(`/view/${fileId}`, request.url), 303);
       }
       return jsonError('FORBIDDEN', 'Files can only be opened from inside Anticloud', 403, {
