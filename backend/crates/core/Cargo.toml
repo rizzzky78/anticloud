@@ -1,0 +1,23 @@
+[package]
+name = "anticloud-core"
+description = "Anticloud domain core: configuration, infrastructure handles and every business service."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "anticloud_core"
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+
+[lints]
+workspace = true

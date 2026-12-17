@@ -58,3 +58,6 @@ deploy.sh
 docker-compose.*.yml
 playwright.config.ts
 vitest.config.mts
+
+# Rust workspace has its own build context
+backend/

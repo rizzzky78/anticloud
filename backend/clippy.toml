@@ -1,0 +1,5 @@
+# Tests may unwrap/expect (RUST_MIGRATION.md §7.3); product names are valid doc idents.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+doc-valid-idents = ["ClamAV", "OpenAPI", "PostgreSQL", "MinIO", "Dragonfly", "Better-Auth", "TypeScript", "JavaScript", "WebP", "SQLx", "..", "GitHub", "SHA-256", "XChaCha20"]

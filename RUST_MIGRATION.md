@@ -194,8 +194,9 @@ pub struct Ctx {
 ### 7.3 Errors
 
 - `core::error::AppError { code: AppErrorCode, message: Cow<'static, str>, source: Option<anyhow::Error> }`. Codes and statuses are copied 1:1 from `lib/result.ts`. Constructors: `AppError::not_found("File not found")`, `::forbidden`, `::conflict`, `::bad_request`, `::rate_limited`, `::read_only`, `::scan_pending`, `::infected`, `::internal(err)`.
-- Library-level failures (`sqlx::Error`, `redis::RedisError`, S3 SDK errors, `std::io::Error`) convert through `From` into `AppError::internal` and keep the source **for logs only**.
-- `IntoResponse for AppError` (in `api`) logs `INTERNAL` with `tracing::error!(error = ?source, request_id)` and serialises only `{code, message}`.
+- Library-level failures (`sqlx::Error`, `redis::RedisError`, S3 SDK errors, `std::io::Error`) convert through `From` into `AppError::internal` and keep the source **for logs only**. A Postgres `unique_violation` maps to `CONFLICT`.
+- `core` has a module named `redis`, so inside `core` the external crate is always written `::redis::…`.
+- The orphan rule forbids `impl IntoResponse for AppError` outside `core`, so `api::error::ApiError(pub AppError)` is the handler error type (`ApiResult<T>`). `From<AppError>` makes `?` work, and its `IntoResponse` logs 5xx with the source and serialises only `{code, message}` (`AppError::body()`).
 - `anyhow` is allowed **inside** `worker` handlers and the `cli`, and as the opaque source of `AppError`. Public `core` functions return `Result<T, AppError>`. `thiserror` is used for small, closed, matchable error enums (e.g. `ClamdError`, `ShareLinkFailure`).
 - `unwrap()` / `expect()` are denied by clippy outside `#[cfg(test)]`, boot-time config, and documented invariants (`expect("regex is valid")` on `OnceLock` statics).
 - `panic = "unwind"` stays the default, so `CatchPanicLayer` and worker panic capture work.
@@ -274,9 +275,9 @@ The host has no Rust toolchain or C compiler. All cargo work runs in a container
 | `redis` | `redis:7.4-alpine` | 56380 | |
 | `minio` | `cgr.dev/chainguard/minio:latest` | 59100 / 59101 | |
 | `mailpit` | `axllent/mailpit` | 58025 (UI) | SMTP sink for R7.6 |
-| `cargo` | `rust:1.100-bookworm` + `clang`, `cmake`, `pkg-config` (built from `backend/dev.Dockerfile`, which also installs `sqlx-cli`) | — | toolbox: `/work` = the worktree root, `CARGO_HOME` cache volume `cargo-home`, shared `CARGO_TARGET_DIR=/target` volume `cargo-target`, `DATABASE_URL=postgres://anticloud:anticloud_dev@postgres:5432/anticloud_dev`, plus Redis/MinIO env for tests |
+| `cargo` (profile `tools`) | `anticloud-rust-toolbox:1.100`, built from `backend/dev.Dockerfile`: `rust:1.100-bookworm` + `clang`, `cmake`, `pkg-config`, `sqlx-cli`, and the preview tools (`poppler-utils`, `ffmpeg`, fonts) for renderer tests | — | toolbox: `/work` = the worktree root, `CARGO_HOME` cache volume `cargo-home`, shared `CARGO_TARGET_DIR=/target` volume `cargo-target`, `DATABASE_URL=postgres://anticloud:anticloud_dev@postgres:5432/anticloud_dev`, plus Redis/MinIO env for tests |
 
-Commands (from any worktree root; PowerShell or bash):
+Commands (from any worktree root; PowerShell or bash). The toolbox's working directory is `/work/backend`:
 
 ```
 docker compose -f backend/docker-compose.dev.yml up -d postgres redis minio mailpit      # once

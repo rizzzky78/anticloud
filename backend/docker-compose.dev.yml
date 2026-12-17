@@ -1,0 +1,91 @@
+# =============================================================================
+# Rust development services + cargo toolbox (RUST_MIGRATION.md §8).
+#
+# One compose project (`anticloud-rust-dev`) shared by every git worktree, so all
+# sessions use the same Postgres/Redis/MinIO and the same cargo caches. Run from a
+# worktree root:
+#   docker compose -f backend/docker-compose.dev.yml up -d postgres redis minio mailpit
+#   docker compose -f backend/docker-compose.dev.yml run --rm cargo cargo test --workspace
+# Dev-only credentials below are not secrets; never reuse them elsewhere.
+# =============================================================================
+name: anticloud-rust-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: anticloud
+      POSTGRES_PASSWORD: anticloud_dev
+      POSTGRES_DB: anticloud_dev
+    ports:
+      - "127.0.0.1:56432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anticloud -d anticloud_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:56380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: anticloud-dev
+      MINIO_ROOT_PASSWORD: anticloud-dev-secret
+    ports:
+      - "127.0.0.1:59100:9000"
+      - "127.0.0.1:59101:9001"
+    volumes:
+      - miniodata:/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:58025:8025"
+
+  cargo:
+    build:
+      context: .
+      dockerfile: dev.Dockerfile
+    image: anticloud-rust-toolbox:1.100
+    profiles: ["tools"]
+    working_dir: /work/backend
+    volumes:
+      - ..:/work
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+      - cargo-target:/target
+    environment:
+      CARGO_TARGET_DIR: /target
+      CARGO_TERM_COLOR: always
+      DATABASE_URL: postgres://anticloud:anticloud_dev@postgres:5432/anticloud_dev
+      TEST_REDIS_URL: redis://redis:6379
+      TEST_MINIO_ENDPOINT: minio
+      TEST_MINIO_PORT: "9000"
+      TEST_MINIO_ACCESS_KEY: anticloud-dev
+      TEST_MINIO_SECRET_KEY: anticloud-dev-secret
+      TEST_SMTP_URL: smtp://mailpit:1025
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  miniodata:
+  cargo-registry:
+  cargo-git:
+  cargo-target:

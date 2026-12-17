@@ -61,3 +61,6 @@ STACK.md
 
 # demo seed media cache + generated credentials
 /.seed-cache/
+
+# Rust workspace build output
+/backend/target/
