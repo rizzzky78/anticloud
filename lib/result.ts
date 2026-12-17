@@ -17,6 +17,8 @@ export type AppErrorCode =
   | "CONFLICT"
   | "RATE_LIMITED"
   | "READ_ONLY"
+  | "SCAN_PENDING"
+  | "INFECTED"
   | "INTERNAL";
 
 const STATUS: Record<AppErrorCode, number> = {
@@ -27,6 +29,8 @@ const STATUS: Record<AppErrorCode, number> = {
   CONFLICT: 409,
   RATE_LIMITED: 429,
   READ_ONLY: 423,
+  SCAN_PENDING: 423,
+  INFECTED: 423,
   INTERNAL: 500,
 };
 
@@ -74,6 +78,14 @@ export class AppError extends Error {
   }
   static readOnly(message = "This resource is read-only"): AppError {
     return new AppError("READ_ONLY", message);
+  }
+  /** Content is awaiting an antivirus verdict (plan/phase-25). */
+  static scanPending(message = "This file is being scanned for viruses. Try again shortly."): AppError {
+    return new AppError("SCAN_PENDING", message);
+  }
+  /** Content was flagged by the antivirus scanner (plan/phase-25). */
+  static infected(message = "This file was flagged by the antivirus scanner and is blocked."): AppError {
+    return new AppError("INFECTED", message);
   }
   static internal(message = "Internal server error"): AppError {
     return new AppError("INTERNAL", message);

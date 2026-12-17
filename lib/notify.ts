@@ -16,7 +16,8 @@ export type NotificationType =
   | "GROUP"
   | "FILE_UPDATE"
   | "NOTE"
-  | "JOB";
+  | "JOB"
+  | "SECURITY";
 
 export interface NotifyInput {
   type: NotificationType;

@@ -27,14 +27,28 @@ const THUMBNAIL_TYPES = new Set([
 const MAX_SOURCE_BYTES = 80 * 1024 * 1024;
 const THUMB_SIZE = 320;
 
-export function supportsThumbnail(mimeType: string, size: bigint | number): boolean {
+/**
+ * `displayName` is accepted for extension-based detection (plan/phase-26);
+ * raster images are still decided by MIME type alone.
+ */
+export function supportsThumbnail(
+  mimeType: string,
+  size: bigint | number,
+  displayName?: string,
+): boolean {
+  void displayName;
   const t = mimeType.split(";")[0].trim().toLowerCase();
   return THUMBNAIL_TYPES.has(t) && Number(size) <= MAX_SOURCE_BYTES;
 }
 
 /** Queue thumbnail generation for a file when its type supports it. */
-export async function queueThumbnail(file: { id: string; mimeType: string; size: bigint }) {
-  if (!supportsThumbnail(file.mimeType, file.size)) return;
+export async function queueThumbnail(file: {
+  id: string;
+  mimeType: string;
+  size: bigint;
+  displayName?: string;
+}) {
+  if (!supportsThumbnail(file.mimeType, file.size, file.displayName)) return;
   await enqueueJob({ type: "THUMBNAIL", payload: { fileId: file.id }, maxAttempts: 2 });
 }
 
