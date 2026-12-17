@@ -46,6 +46,33 @@ export function sanitizeDisplayName(input: string): string {
     .slice(0, 255);
 }
 
+/** Entries per upload name-conflict check; the dialog sends larger batches in chunks. */
+export const UPLOAD_CONFLICT_BATCH = 500;
+
+/**
+ * Split a file name into base and extension (`report.final.pdf` →
+ * `report.final` + `.pdf`). A leading dot is part of the base, so
+ * `.gitkeep` has no extension.
+ */
+export function splitExtension(name: string): { base: string; ext: string } {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? { base: name.slice(0, dot), ext: name.slice(dot) } : { base: name, ext: "" };
+}
+
+/**
+ * First `base (n).ext` not in `taken`, for "keep both" on a name conflict
+ * (`report.pdf` → `report (1).pdf`). Stays within the 255-character
+ * display-name limit by shortening the base.
+ */
+export function nextFreeName(name: string, taken: ReadonlySet<string>): string {
+  const { base, ext } = splitExtension(name);
+  for (let n = 1; ; n++) {
+    const suffix = ` (${n})${ext}`;
+    const candidate = base.slice(0, Math.max(1, 255 - suffix.length)) + suffix;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
 /** Zod schema producing a sanitized, non-empty display name. */
 export const displayNameSchema = z
   .string()

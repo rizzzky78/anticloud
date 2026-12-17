@@ -19,6 +19,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Popover,
@@ -35,9 +45,10 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { formatBytes } from "@/lib/format";
 import { FolderPicker, choicePath, type FolderChoice } from "@/components/folder-picker";
-import { createFolder } from "@/actions/folders";
+import { createFolder, findUploadConflicts, type UploadConflict } from "@/actions/folders";
 import { unwrap } from "@/lib/result";
-import { enqueueUploads, newClientId } from "@/lib/upload-queue";
+import { enqueueUploads, newClientId, type UploadEntry } from "@/lib/upload-queue";
+import { nextFreeName, UPLOAD_CONFLICT_BATCH } from "@/lib/paths";
 
 type TtlPreset = "never" | "1h" | "24h" | "7d" | "30d" | "custom";
 
@@ -62,6 +73,68 @@ interface PendingFile {
 }
 
 type PickedFile = Omit<PendingFile, "id">;
+
+type ConflictChoice = "replace" | "keep" | "skip";
+
+/** Name conflicts found when "Start Uploading" is pressed, resolved one by one. */
+interface ConflictReview {
+  entries: UploadEntry[];
+  /** `index` points into `entries`. */
+  conflicts: UploadConflict[];
+  choices: ConflictChoice[];
+  options: { visibility: "PUBLIC" | "PRIVATE"; password: string; expiresAt: string | null };
+}
+
+/** Ask the server, in batches, which entries collide with a visible same-named file. */
+async function collectConflicts(entries: UploadEntry[]): Promise<UploadConflict[]> {
+  const found: UploadConflict[] = [];
+  for (let i = 0; i < entries.length; i += UPLOAD_CONFLICT_BATCH) {
+    const batch = entries.slice(i, i + UPLOAD_CONFLICT_BATCH);
+    const res = unwrap(
+      await findUploadConflicts({
+        entries: batch.map((e) => ({ folderPath: e.folderPath, name: e.file.name })),
+      }),
+    );
+    for (const c of res) found.push({ ...c, index: c.index + i });
+  }
+  return found;
+}
+
+/**
+ * Apply the choices: "replace" becomes a new version (or "keep both" when the
+ * user cannot edit that file), "keep both" gets the first free `name (n).ext`
+ * in its folder, "skip" drops the entry.
+ */
+function resolveConflicts(review: ConflictReview): UploadEntry[] {
+  const taken = new Map<string, Set<string>>();
+  const takenIn = (folder: string) => {
+    let set = taken.get(folder);
+    if (!set) {
+      set = new Set(review.entries.filter((e) => e.folderPath === folder).map((e) => e.file.name));
+      taken.set(folder, set);
+    }
+    return set;
+  };
+  const out = [...review.entries] as (UploadEntry | null)[];
+  review.conflicts.forEach((c, i) => {
+    const choice = review.choices[i];
+    if (choice === "skip") {
+      out[c.index] = null;
+      return;
+    }
+    if (choice === "replace" && c.canReplace) {
+      out[c.index] = { ...review.entries[c.index], replaceFileId: c.fileId };
+      return;
+    }
+    const set = takenIn(c.folderPath);
+    set.add(c.name);
+    for (const t of c.taken) set.add(t);
+    const name = nextFreeName(c.name, set);
+    set.add(name);
+    out[c.index] = { ...review.entries[c.index], name };
+  });
+  return out.filter((e): e is UploadEntry => e !== null);
+}
 
 /** Files from an `<input>`; folder picks carry `webkitRelativePath` ("root/sub/file.txt"). */
 function fromFileList(list: FileList): PickedFile[] {
@@ -124,6 +197,8 @@ export function UploadDialog({
   // True only while a new destination folder is being created.
   const [isStarting, setIsStarting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [review, setReview] = useState<ConflictReview | null>(null);
+  const [applyToAll, setApplyToAll] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -136,6 +211,7 @@ export function UploadDialog({
       setCustomExpiry(undefined);
       setQueue([]);
       setIsStarting(false);
+      setReview(null);
     }
   }, [isOpen, currentFolderPath]);
 
@@ -230,36 +306,87 @@ export function UploadDialog({
       return;
     }
 
+    const options = { visibility, password, expiresAt: resolveExpiresAt() };
     let basePath = choicePath(destination);
-    if (destination.newName) {
+    if (!destination.newName) {
+      // A folder created by this upload is empty: only existing ones can clash.
+      const entries = toEntries(basePath);
       setIsStarting(true);
       try {
-        const { path } = unwrap(
-          await createFolder({ parentPath: destination.parent, name: destination.newName }),
-        );
-        basePath = path;
-        toast.success(`Folder "${destination.newName}" created`);
+        const conflicts = await collectConflicts(entries);
+        if (conflicts.length > 0) {
+          setApplyToAll(false);
+          setReview({ entries, conflicts, choices: [], options });
+          return;
+        }
       } catch (err) {
         setIsStarting(false);
-        toast.error(err instanceof Error ? err.message : "Could not create the folder");
+        toast.error(err instanceof Error ? err.message : "Could not check for existing files");
         return;
       }
+      launch(entries, options);
+      return;
     }
 
+    setIsStarting(true);
+    try {
+      const { path } = unwrap(
+        await createFolder({ parentPath: destination.parent, name: destination.newName }),
+      );
+      basePath = path;
+      toast.success(`Folder "${destination.newName}" created`);
+    } catch (err) {
+      setIsStarting(false);
+      toast.error(err instanceof Error ? err.message : "Could not create the folder");
+      return;
+    }
+    launch(toEntries(basePath), options);
+  };
+
+  /** Queue items mapped to their final folders (folder uploads keep their tree). */
+  const toEntries = (basePath: string): UploadEntry[] => {
     let root = basePath.trim();
     if (!root.startsWith("/")) root = "/" + root;
-    enqueueUploads(
-      queue.map((item) => ({
-        file: item.file,
-        folderPath: (item.relativeDir ? `${root}/${item.relativeDir}` : root).replace(/\/+/g, "/"),
-      })),
-      { visibility, password, expiresAt: resolveExpiresAt() },
-    );
-    toast.info(
-      `Uploading ${queue.length} file${queue.length === 1 ? "" : "s"} in the background`,
-    );
+    return queue.map((item) => ({
+      file: item.file,
+      folderPath: (item.relativeDir ? `${root}/${item.relativeDir}` : root).replace(/\/+/g, "/"),
+    }));
+  };
+
+  const launch = (entries: UploadEntry[], options: ConflictReview["options"]) => {
     setIsStarting(false);
+    setReview(null);
+    if (entries.length === 0) {
+      toast.info("Nothing to upload: every file was skipped.");
+      onOpenChange(false);
+      return;
+    }
+    enqueueUploads(entries, options);
+    toast.info(
+      `Uploading ${entries.length} file${entries.length === 1 ? "" : "s"} in the background`,
+    );
     onOpenChange(false);
+  };
+
+  const current = review ? review.conflicts[review.choices.length] : null;
+  const remaining = review ? review.conflicts.length - review.choices.length : 0;
+
+  const choose = (choice: ConflictChoice) => {
+    if (!review) return;
+    const choices = applyToAll
+      ? [...review.choices, ...Array<ConflictChoice>(remaining).fill(choice)]
+      : [...review.choices, choice];
+    const next = { ...review, choices };
+    if (choices.length < review.conflicts.length) {
+      setReview(next);
+      return;
+    }
+    launch(resolveConflicts(next), review.options);
+  };
+
+  const cancelReview = () => {
+    setReview(null);
+    setIsStarting(false);
   };
 
   return (
@@ -488,6 +615,50 @@ export function UploadDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <AlertDialog open={!!current} onOpenChange={(open) => !open && cancelReview()}>
+        {current && review && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                File already exists
+                {review.conflicts.length > 1 && (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
+                    {review.choices.length + 1} of {review.conflicts.length}
+                  </span>
+                )}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="break-words">
+                &quot;{current.name}&quot; is already in {current.folderPath}.{" "}
+                {current.canReplace
+                  ? "Replace saves your upload as a new version of it; its sharing, password and expiry stay as they are."
+                  : "You can't edit the existing file, so Replace keeps both instead."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {remaining > 1 && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={applyToAll}
+                  onCheckedChange={(checked) => setApplyToAll(!!checked)}
+                />
+                Do this for the remaining {remaining} conflicts
+              </label>
+            )}
+            <AlertDialogFooter className="gap-2 sm:gap-2">
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <Button variant="outline" onClick={() => choose("skip")}>
+                Skip
+              </Button>
+              <Button variant="outline" onClick={() => choose("keep")}>
+                Keep both
+              </Button>
+              <Button onClick={() => choose("replace")} autoFocus>
+                Replace
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
     </Dialog>
   );
 }

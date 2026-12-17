@@ -7,11 +7,22 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { AppError, safeAction } from "@/lib/result";
 import { delByPrefix } from "@/lib/cache";
 import { redisKey, NS } from "@/lib/redis";
-import { invalidatePermCache } from "@/lib/permissions";
+import {
+  accessibleFilesSql,
+  getCachedAccess,
+  hasMinimumLevel,
+  invalidatePermCache,
+} from "@/lib/permissions";
 import { invalidateUserSearchCache } from "@/lib/search";
 import { recordAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
-import { folderPathSchema, sanitizeDisplayName } from "@/lib/paths";
+import {
+  displayNameSchema,
+  folderPathSchema,
+  sanitizeDisplayName,
+  splitExtension,
+  UPLOAD_CONFLICT_BATCH,
+} from "@/lib/paths";
 import { queueDriveSyncSubtree } from "@/lib/google-drive";
 import { listUserFolderPaths } from "@/lib/file-list";
 import {
@@ -179,6 +190,104 @@ export const checkUploadTarget = safeAction(async (payload: unknown): Promise<Up
     };
   }
   return { path: target, ok: true, message: null, willCreate: true, ...flags };
+});
+
+export interface UploadConflict {
+  /** Index into the request's `entries`. */
+  index: number;
+  /** Stored name the upload would get (sanitized like the upload route does). */
+  name: string;
+  folderPath: string;
+  /** Newest visible live file with that exact name in that folder. */
+  fileId: string;
+  /** The caller may upload a new version of it (editor+, not read-only). */
+  canReplace: boolean;
+  /** Visible names in the folder shaped like `base (n).ext`, for "keep both". */
+  taken: string[];
+}
+
+const conflictInput = z.object({
+  entries: z
+    .array(z.object({ folderPath: folderPathSchema, name: displayNameSchema }))
+    .min(1)
+    .max(UPLOAD_CONFLICT_BATCH),
+});
+
+/** Escape LIKE wildcards so a file name only ever matches itself. */
+const likeLiteral = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * Before an upload starts: which entries would land next to a file of the
+ * exact same name the caller can see. Names of files the caller cannot see
+ * are never revealed (and never block an upload).
+ * ponytail: advisory, not a lock. Two uploads racing past the check can still
+ * create same-named files, which the schema allows.
+ */
+export const findUploadConflicts = safeAction(async (payload: unknown): Promise<UploadConflict[]> => {
+  const session = await requireSession();
+  const { entries } = conflictInput.parse(payload);
+  const user = { id: session.user.id, role: session.user.role as string };
+
+  const rows = await db.$queryRaw<
+    { id: string; folder_path: string; display_name: string; is_read_only: boolean }[]
+  >`
+    SELECT DISTINCT ON (f."folderPath", f."displayName")
+      f.id, f."folderPath" AS folder_path, f."displayName" AS display_name, f."isReadOnly" AS is_read_only
+    FROM "file" f
+    JOIN unnest(${entries.map((e) => e.folderPath)}::text[], ${entries.map((e) => e.name)}::text[])
+      AS c(folder_path, display_name)
+      ON f."folderPath" = c.folder_path AND f."displayName" = c.display_name
+    WHERE ${accessibleFilesSql(user)}
+    ORDER BY f."folderPath", f."displayName", f."createdAt" DESC
+  `;
+  if (rows.length === 0) return [];
+
+  const takenRows = await db.$queryRaw<{ folder_path: string; display_name: string }[]>`
+    SELECT f."folderPath" AS folder_path, f."displayName" AS display_name
+    FROM "file" f
+    JOIN unnest(
+      ${rows.map((r) => r.folder_path)}::text[],
+      ${rows.map((r) => {
+        const { base, ext } = splitExtension(r.display_name);
+        return `${likeLiteral(base)} (%)${likeLiteral(ext)}`;
+      })}::text[]
+    ) AS c(folder_path, pattern)
+      ON f."folderPath" = c.folder_path AND f."displayName" LIKE c.pattern
+    WHERE ${accessibleFilesSql(user)}
+  `;
+  const takenByFolder = new Map<string, string[]>();
+  for (const t of takenRows) {
+    const list = takenByFolder.get(t.folder_path) ?? [];
+    list.push(t.display_name);
+    takenByFolder.set(t.folder_path, list);
+  }
+
+  const accessUser = asAccessUser(session.user);
+  const isSuperadmin = accessUser.role === "SUPERADMIN";
+  const replaceable = new Map(
+    await Promise.all(
+      rows.map(async (r) => {
+        const level = await getCachedAccess(accessUser, r.id);
+        const ok = !!level && hasMinimumLevel(level, "EDITOR") && (!r.is_read_only || isSuperadmin);
+        return [`${r.folder_path}\u0000${r.display_name}`, { id: r.id, ok }] as const;
+      }),
+    ),
+  );
+
+  const conflicts: UploadConflict[] = [];
+  entries.forEach((e, index) => {
+    const hit = replaceable.get(`${e.folderPath}\u0000${e.name}`);
+    if (!hit) return;
+    conflicts.push({
+      index,
+      name: e.name,
+      folderPath: e.folderPath,
+      fileId: hit.id,
+      canReplace: hit.ok,
+      taken: takenByFolder.get(e.folderPath) ?? [],
+    });
+  });
+  return conflicts;
 });
 
 // ─── Create / rename / move / delete ─────────────────────────────────────────

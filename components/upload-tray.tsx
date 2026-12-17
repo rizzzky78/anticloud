@@ -187,12 +187,20 @@ function UploadRow({
             </span>
           </div>
         )}
+        {task.status !== "success" && (task.replaceFileId || task.sourceName) && (
+          <p className="text-xs text-muted-foreground">
+            {task.replaceFileId ? "Replaces the existing file" : `From "${task.sourceName}"`}
+          </p>
+        )}
         {task.status === "queued" && (
           <p className="text-xs text-muted-foreground">{task.error || "Waiting…"}</p>
         )}
         {task.status === "success" && (
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <CheckCircle2 className="size-3.5" /> Uploaded to {task.folderPath}
+            <CheckCircle2 className="size-3.5" />{" "}
+            {task.replaceFileId
+              ? `Saved as a new version in ${task.folderPath}`
+              : `Uploaded to ${task.folderPath}`}
           </p>
         )}
         {task.status === "error" && (

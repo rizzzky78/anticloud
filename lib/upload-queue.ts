@@ -31,7 +31,12 @@ export type UploadStatus = "queued" | "uploading" | "success" | "error" | "inter
 
 export interface UploadTask {
   id: string;
+  /** Name the file is stored under (differs from the picked file on "keep both"). */
   name: string;
+  /** Picked file's own name, when `name` was changed; a retry must match it. */
+  sourceName?: string;
+  /** Upload as a new version of this existing file instead of a new file. */
+  replaceFileId?: string;
   size: number;
   type: string;
   /** Full destination folder path. */
@@ -167,16 +172,23 @@ function start(task: UploadTask) {
   requests.set(task.id, xhr);
   patch(task.id, { status: "uploading", progress: 0, error: undefined });
 
-  xhr.open("POST", "/api/files/upload", true);
-  // Headers are ASCII-only: names and folders travel URI-encoded and the
-  // server decodes them, so non-Latin file names survive intact.
-  xhr.setRequestHeader("X-Display-Name", encodeURIComponent(task.name));
-  xhr.setRequestHeader("Content-Type", task.type || "application/octet-stream");
-  xhr.setRequestHeader("X-Folder-Path", encodeURIComponent(task.folderPath));
-  xhr.setRequestHeader("X-Visibility", task.visibility);
-  const password = passwords.get(task.id);
-  if (password) xhr.setRequestHeader("X-File-Password", encodeURIComponent(password));
-  if (task.expiresAt) xhr.setRequestHeader("X-Expires-At", task.expiresAt);
+  if (task.replaceFileId) {
+    // New version of an existing file: it keeps its name, sharing, password
+    // and expiry; the previous content stays in its version history.
+    xhr.open("PUT", `/api/files/${encodeURIComponent(task.replaceFileId)}/replace`, true);
+    xhr.setRequestHeader("Content-Type", task.type || "application/octet-stream");
+  } else {
+    xhr.open("POST", "/api/files/upload", true);
+    // Headers are ASCII-only: names and folders travel URI-encoded and the
+    // server decodes them, so non-Latin file names survive intact.
+    xhr.setRequestHeader("X-Display-Name", encodeURIComponent(task.name));
+    xhr.setRequestHeader("Content-Type", task.type || "application/octet-stream");
+    xhr.setRequestHeader("X-Folder-Path", encodeURIComponent(task.folderPath));
+    xhr.setRequestHeader("X-Visibility", task.visibility);
+    const password = passwords.get(task.id);
+    if (password) xhr.setRequestHeader("X-File-Password", encodeURIComponent(password));
+    if (task.expiresAt) xhr.setRequestHeader("X-Expires-At", task.expiresAt);
+  }
 
   let lastPct = 0;
   xhr.upload.onprogress = (event) => {
@@ -189,7 +201,7 @@ function start(task: UploadTask) {
   };
 
   xhr.onload = () => {
-    if (xhr.status === 201) {
+    if (xhr.status === 201 || (task.replaceFileId && xhr.status === 200)) {
       files.delete(task.id);
       passwords.delete(task.id);
       rateLimitHits.delete(task.id);
@@ -267,24 +279,32 @@ export function newClientId(): string {
   ).join("");
 }
 
+export interface UploadEntry {
+  file: File;
+  folderPath: string;
+  /** Store under this name instead of the file's own ("keep both"). */
+  name?: string;
+  /** Upload as a new version of this file ("replace"). */
+  replaceFileId?: string;
+}
+
 /** Queue files for upload; returns at once, uploads run in the background. */
-export function enqueueUploads(
-  entries: { file: File; folderPath: string }[],
-  options: UploadOptions,
-) {
-  const added: UploadTask[] = entries.map(({ file, folderPath }) => {
+export function enqueueUploads(entries: UploadEntry[], options: UploadOptions) {
+  const added: UploadTask[] = entries.map(({ file, folderPath, name, replaceFileId }) => {
     const id = newClientId();
     files.set(id, file);
-    if (options.password) passwords.set(id, options.password);
+    if (options.password && !replaceFileId) passwords.set(id, options.password);
     return {
       id,
-      name: file.name,
+      name: name ?? file.name,
+      sourceName: name && name !== file.name ? file.name : undefined,
+      replaceFileId,
       size: file.size,
       type: file.type,
       folderPath,
       visibility: options.visibility,
-      expiresAt: options.expiresAt,
-      hasPassword: !!options.password,
+      expiresAt: replaceFileId ? null : options.expiresAt,
+      hasPassword: !!options.password && !replaceFileId,
       status: "queued",
       progress: 0,
     };
@@ -337,12 +357,13 @@ export function retryUpload(id: string, file?: File): string | null {
   const task = useUploads.getState().tasks.find((t) => t.id === id);
   if (!task || isActive(task)) return null;
   if (file) {
-    if (file.name !== task.name || file.size !== task.size) {
-      return `Choose "${task.name}" (the same file) to retry.`;
+    const expected = task.sourceName ?? task.name;
+    if (file.name !== expected || file.size !== task.size) {
+      return `Choose "${expected}" (the same file) to retry.`;
     }
     files.set(id, file);
   }
-  if (!files.has(id)) return `Choose "${task.name}" again to retry.`;
+  if (!files.has(id)) return `Choose "${task.sourceName ?? task.name}" again to retry.`;
   if (task.hasPassword && !passwords.has(id)) {
     return "The access password is not kept after a reload. Upload this file again from the Upload dialog.";
   }
