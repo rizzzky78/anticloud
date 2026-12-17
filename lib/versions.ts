@@ -29,7 +29,7 @@ export interface FileVersionEntry {
 /** Drop the outdated thumbnail object and queue one for the new content. */
 async function afterContentChange(
   oldThumbnailKey: string | null,
-  file: { id: string; mimeType: string; size: bigint },
+  file: { id: string; mimeType: string; size: bigint; displayName: string },
 ) {
   if (oldThumbnailKey) await removeObjects([oldThumbnailKey]).catch(() => {});
   await queueThumbnail(file).catch((err) =>
@@ -77,6 +77,7 @@ export async function replaceFileContent(input: {
         contentUploadedById: input.actorId,
         contentUpdatedAt: new Date(),
         thumbnailKey: null,
+        thumbnailFailedAt: null,
       },
     });
     if (updated.count !== 1) {
@@ -110,6 +111,7 @@ export async function replaceFileContent(input: {
     id: file.id,
     mimeType: input.mimeType,
     size: input.size,
+    displayName: file.displayName,
   });
   await bustFileMeta(file.id);
   await pruneVersions(file.id);
@@ -144,6 +146,7 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
         contentUploadedById: actorId,
         contentUpdatedAt: new Date(),
         thumbnailKey: null,
+        thumbnailFailedAt: null,
       },
     });
     if (updated.count !== 1) {
@@ -168,6 +171,7 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
     id: file.id,
     mimeType: target.mimeType,
     size: target.size,
+    displayName: file.displayName,
   });
   await bustFileMeta(file.id);
   await pruneVersions(file.id);
