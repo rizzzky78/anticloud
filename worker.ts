@@ -151,6 +151,12 @@ async function main() {
         return await runDriveJob(job.payload as import("./lib/google-drive").DriveJobPayload);
       }
 
+      case "VIRUS_SCAN": {
+        const { objectKey } = job.payload as { objectKey: string };
+        const { scanObject } = await import("./lib/scan-job");
+        return await scanObject(objectKey, { lastAttempt: job.attempts + 1 >= job.maxAttempts });
+      }
+
       case "TTL_EXPIRY": {
         const report = await runMaintenance();
         return { success: true, ...report };
