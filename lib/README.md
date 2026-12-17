@@ -14,6 +14,10 @@ responsibility** and a single owner of its concern. Keep these rules intact.
 | [`storage.ts`](storage.ts) | Singleton MinIO client + object helpers + `buildObjectKey`. | **Only** module that talks to MinIO or builds/parses object keys. |
 | [`result.ts`](result.ts) | `AppError` (code/message/status) + `toApiError()`. | Handlers serialize only `{ code, message }`; never leak stacks. |
 | [`utils.ts`](utils.ts) | `cn()` Tailwind class merge (shadcn/ui). | UI utility only. |
+| [`scan.ts`](scan.ts) | Antivirus contract shared by web and worker: `initialScanStatus()` for new content, `queueScan(objectKey)`, and the serving gate `scanBlock()` / `assertServable()`. | Every content path (download, preview, ZIP, share, compression, Drive push) calls the gate **after** its access check, so a 423 never reveals a file to someone without access. `INFECTED` is blocked for everyone. |
+| [`clamav.ts`](clamav.ts) | clamd client over TCP (`node:net`): `scanStream()` streams bytes with `INSTREAM` (clean / infected + signature / too large), `pingClamd()`, `clamdVersion()`. | **Only** module that talks to clamd. Worker-side; streams, never buffers a whole object. |
+| [`scan-job.ts`](scan-job.ts) | `VIRUS_SCAN` job handler: finds the row holding an `objectKey`, scans it, writes the verdict, notifies and audits on `INFECTED`, then queues the follow-ups a clean verdict unlocks (thumbnail, Drive sync). | Verdicts are written by `objectKey` (`updateMany`), so they land on whichever `File` or `FileVersion` holds that content now. The last failed attempt writes `FAILED`. |
+| [`thumbnail-renderers.ts`](thumbnail-renderers.ts) | `rendererFor(mimeType, displayName)` and one renderer per preview kind (svg, pdf via Poppler, office via Gotenberg, video/audio via FFmpeg, text/code), each returning a PNG for `thumbnails.ts` to turn into WebP. | Tools run with `execFile` and an args array (never a shell), hard timeouts and size caps. `null` means "nothing to picture" (final); a missing binary returns `null` with one warning per kind. |
 
 ## Conventions
 
