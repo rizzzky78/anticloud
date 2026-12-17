@@ -1,3 +1,8 @@
+/**
+ * @deprecated Since R1 of RUST_MIGRATION.md the `searchVector` column and its GIN index are part
+ * of `backend/migrations/0001_baseline.sql`, applied by `anticloud-cli db migrate`. Kept only for
+ * databases still managed by Prisma until the cutover; removed in R14.
+ */
 import { db } from '../lib/db';
 
 async function main() {

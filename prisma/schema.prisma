@@ -1,3 +1,13 @@
+// GENERATED MIRROR of backend/migrations: edit migrations, then `prisma db pull`.
+//
+// Since the Rust migration (RUST_MIGRATION.md D2, R1) the database schema is owned by the sqlx
+// migrations in backend/migrations, applied with `anticloud-cli db migrate`. This file only keeps
+// Better-Auth's Prisma adapter and the generated client in sync: after a migration lands, run
+// `bunx prisma db pull` against a migrated database, then `bunx prisma generate`. Never run
+// `prisma db push`, `prisma migrate dev` or `prisma migrate reset` against a sqlx-managed
+// database: Prisma does not know the `_sqlx_migrations` table and would drop it. `db pull` also
+// drops hand-written comments; the rationale of each table lives in the migration files.
+//
 // Anticloud — full data model.
 //
 // Consolidated schema for all phases. Sections are ordered by the plan in
