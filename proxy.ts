@@ -4,6 +4,7 @@ import { redis } from '@/lib/redis';
 import { env, appOrigins } from '@/lib/env';
 import { TOKEN_ROUTE_RATE_LIMIT, checkRateLimit, tokenRouteRateKey } from '@/lib/rate-limit';
 import { CLIENT_IP_HEADER, resolveClientIp } from '@/lib/client-ip';
+import { hasBearerSecret } from '@/lib/secure-compare';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -12,6 +13,22 @@ function getSessionCookie(request: NextRequest) {
   // Better-Auth uses the __Secure- prefix only when served over HTTPS.
   return request.cookies.get("better-auth.session_token") ||
          request.cookies.get("__Secure-better-auth.session_token");
+}
+
+/**
+ * The internal auth bridge (`/api/internal` and below, RUST_MIGRATION.md R2.2).
+ * Matched on the decoded, lower-cased path so an encoded or re-cased spelling
+ * cannot slip past the bearer gate.
+ */
+function isInternalPath(pathname: string): boolean {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    /** Malformed escapes: match the raw path. */
+  }
+  path = path.toLowerCase();
+  return path === '/api/internal' || path.startsWith('/api/internal/');
 }
 
 function isHttps(request: NextRequest): boolean {
@@ -70,7 +87,8 @@ function jsonError(code: string, message: string, status: number, headers?: Head
 
 /**
  * Root proxy: security headers, CSRF origin check, token-route throttling,
- * optimistic auth redirect for pages and request counting.
+ * internal-bridge bearer gate, optimistic auth redirect for pages and request
+ * counting.
  *
  * Next.js 16 runs the proxy on the Node.js runtime, so the shared Redis client
  * is used directly (fire-and-forget) instead of a loopback HTTP call per
@@ -78,6 +96,15 @@ function jsonError(code: string, message: string, status: number, headers?: Head
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Internal auth bridge: called only by the Rust API with the shared bearer.
+  // Without it (or while INTERNAL_API_SECRET is unset) the routes do not exist
+  // to the caller. Defence in depth: Caddy already answers 404 from outside
+  // and each route re-checks the bearer.
+  const isInternal = isInternalPath(pathname);
+  if (isInternal && !(env.INTERNAL_API_SECRET && hasBearerSecret(request, env.INTERNAL_API_SECRET))) {
+    return jsonError('NOT_FOUND', 'Not found', 404);
+  }
 
   const isNextAsset = pathname.startsWith('/_next') || pathname.startsWith('/static') || pathname.includes('.');
   const isMetrics = pathname === '/api/metrics';
@@ -107,8 +134,9 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set(CLIENT_IP_HEADER, clientIp);
 
   // CSRF: state-changing route handlers only accept same-app origins. Server
-  // actions are origin-checked by Next.js; /api/auth by Better-Auth.
-  if (isApi && !isApiAuth && MUTATING_METHODS.has(request.method)) {
+  // actions are origin-checked by Next.js; /api/auth by Better-Auth; the
+  // internal bridge by its bearer secret (server-to-server, no Origin).
+  if (isApi && !isApiAuth && !isInternal && MUTATING_METHODS.has(request.method)) {
     const origin = request.headers.get('origin');
     if (!origin || !appOrigins.includes(origin)) {
       return jsonError('FORBIDDEN', 'Cross-origin request blocked', 403);
