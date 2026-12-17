@@ -103,22 +103,41 @@ export const promoteDerivative = safeAction(async (payload: unknown) => {
         scanSignature: original.scanSignature,
         scannedAt: original.scannedAt,
         scanEngine: original.scanEngine,
+        thumbnailKey: null,
+        thumbnailFailedAt: null,
         displayName: `${original.displayName} (Original)`,
       },
     }),
   ]);
 
-  if (original.thumbnailKey) {
+  /** Both thumbnails showed the content each row no longer holds. */
+  const staleThumbnails = [original.thumbnailKey, derivative.thumbnailKey].filter(
+    (key): key is string => !!key,
+  );
+  if (staleThumbnails.length > 0) {
     const { removeObjects } = await import("@/lib/storage");
-    await removeObjects([original.thumbnailKey]).catch(() => {});
+    await removeObjects(staleThumbnails).catch(() => {});
   }
+  /**
+   * Both rows now hold new content: the original the derivative's, the
+   * derivative the original's. generateThumbnail skips content the antivirus
+   * gate has not cleared, and the scan verdict queues it again later.
+   */
   const { queueThumbnail } = await import("@/lib/thumbnails");
-  await queueThumbnail({
-    id: originalId,
-    mimeType: derivative.mimeType,
-    size: derivative.size,
-    displayName: original.displayName,
-  }).catch((err) => console.error(`[compress] Failed to queue thumbnail for ${originalId}:`, err));
+  await Promise.all([
+    queueThumbnail({
+      id: originalId,
+      mimeType: derivative.mimeType,
+      size: derivative.size,
+      displayName: original.displayName,
+    }).catch((err) => console.error(`[compress] Failed to queue thumbnail for ${originalId}:`, err)),
+    queueThumbnail({
+      id: derivativeId,
+      mimeType: original.mimeType,
+      size: original.size,
+      displayName: `${original.displayName} (Original)`,
+    }).catch((err) => console.error(`[compress] Failed to queue thumbnail for ${derivativeId}:`, err)),
+  ]);
   await bustFileMeta(originalId);
   await bustFileMeta(derivativeId);
   // Both files swapped content (and the derivative was renamed).
