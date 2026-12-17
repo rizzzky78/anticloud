@@ -98,6 +98,25 @@ const envSchema = z.object({
       .refine((v) => /^smtps?:\/\//.test(v) && URL.canParse(v), { message: "must be an smtp:// or smtps:// URL" })
       .optional(),
   ),
+
+  // Antivirus scanning (optional, plan/phase-25). Set CLAMAV_HOST to the clamd
+  // host (e.g. `clamav` in docker-compose) to scan every stored binary in the
+  // background. Empty or unset disables scanning.
+  CLAMAV_HOST: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  // Idle socket timeout (no bytes either way), not the total scan time.
+  CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(60_000),
+  // Larger content is marked SKIPPED (not scanned). Keep at or below clamd's
+  // StreamMaxLength / MaxFileSize / MaxScanSize (docker/clamav/clamd.conf).
+  CLAMAV_MAX_SCAN_MB: z.coerce.number().int().min(1).max(2048).default(512),
+  // true: content awaiting a verdict is served only to its uploader.
+  // false: only INFECTED content is blocked.
+  CLAMAV_STRICT: z.stringbool().default(true),
+
+  // Office document previews (optional, plan/phase-26). URL of a Gotenberg 8
+  // (LibreOffice) service, e.g. http://gotenberg:3000. Empty or unset disables
+  // Word/Excel/PowerPoint/ODF thumbnails; other preview kinds still render.
+  GOTENBERG_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
 }).refine((e) => !!e.GOOGLE_CLIENT_ID === !!e.GOOGLE_CLIENT_SECRET, {
   message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together",
   path: ["GOOGLE_CLIENT_ID"],
@@ -131,6 +150,12 @@ export const emailEnabled = !!(env.EMAIL_FROM && (env.RESEND_API_KEY || env.SMTP
 
 /** True when the maintainer configured the optional Google Drive integration. */
 export const googleDriveEnabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+
+/** True when a clamd host is configured (plan/phase-25). */
+export const clamavEnabled = !!env.CLAMAV_HOST;
+
+/** True when a Gotenberg service is configured for office previews (plan/phase-26). */
+export const officePreviewsEnabled = !!env.GOTENBERG_URL;
 
 /**
  * Every origin the app answers on: APP_URL first, then TRUSTED_ORIGINS.
