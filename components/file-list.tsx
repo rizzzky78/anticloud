@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Table,
@@ -18,6 +18,7 @@ import {
   CalendarDays,
   Trash2,
   Loader2,
+  Keyboard,
 } from "lucide-react";
 import { FileBucket, FileListEntry } from "@/lib/file-list";
 import { FileRow } from "@/components/file-row";
@@ -46,6 +47,9 @@ import { LoadMore } from "@/components/load-more";
 import { FileRowsSkeleton } from "@/components/loading-rows";
 import { useViewPreferences } from "@/lib/view-preferences";
 import { AppFileViewer, usePreviewParam } from "@/components/file-viewer";
+import { RenameDialog } from "@/components/rename-dialog";
+import { FileListShortcutsDialog } from "@/components/file-list-shortcuts";
+import { useFileSelection } from "@/hooks/use-file-selection";
 
 interface FileListProps {
   buckets?: FileBucket[];
@@ -117,7 +121,9 @@ export function FileList({
     parse: parseFilePage,
   });
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<FileListEntry | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -128,18 +134,6 @@ export function FileList({
   }, []);
   const { addJob } = useJobs();
   const viewer = usePreviewParam();
-
-  const handleSelectChange = (fileId: string, checked: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        next.add(fileId);
-      } else {
-        next.delete(fileId);
-      }
-      return next;
-    });
-  };
 
   const handleSelectAll = (bucketFiles: FileListEntry[], checked: boolean) => {
     setSelectedIds((prev) => {
@@ -153,10 +147,6 @@ export function FileList({
       });
       return next;
     });
-  };
-
-  const clearSelection = () => {
-    setSelectedIds(new Set());
   };
 
   const handleBulkDownload = async () => {
@@ -309,6 +299,41 @@ export function FileList({
       : dateBuckets;
 
   const hasContent = loaded.length > 0 || subfolders.length > 0;
+  /** Display order: what arrow keys, Shift ranges and the viewer walk through. */
+  const ordered = buckets.flatMap((b) => b.files);
+
+  const {
+    selectedIds,
+    setSelectedIds,
+    clearSelection,
+    toggle,
+    focusedId,
+    setFocusedId,
+    onItemClick,
+    onItemDoubleClick,
+  } = useFileSelection({
+    ids: ordered.map((f) => f.id),
+    containerRef,
+    viewMode,
+    onOpen: (id) => viewer.open(id),
+    onDelete: () => {
+      if (manageableSelectedIds.length > 0) setIsDeleteOpen(true);
+      else toast.error("None of the selected files can be deleted by you");
+    },
+    onRename: (id) => {
+      const file = fileById.get(id);
+      if (!file) return;
+      if (!canManage(file, userId, userRole) || (file.isReadOnly && userRole !== "SUPERADMIN")) {
+        toast.error(`You can't rename "${file.displayName}"`);
+        return;
+      }
+      setRenameTarget(file);
+    },
+    onUpload: () => setIsUploadOpen(true),
+    onHelp: () => setIsShortcutsOpen(true),
+  });
+  const tabStopId =
+    focusedId && ordered.some((f) => f.id === focusedId) ? focusedId : ordered[0]?.id;
 
   const selectAllLoaded = () => {
     setSelectedIds(new Set(loaded.map((f) => f.id)));
@@ -350,12 +375,25 @@ export function FileList({
           onOpenChange={setIsUploadOpen}
           currentFolderPath={currentFolderPath}
         />
+        <FileListShortcutsDialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen} />
       </div>
     );
   }
 
   return (
     <div
+      ref={containerRef}
+      onClick={(e) => {
+        // A click on blank space clears the selection, like a desktop file
+        // manager. Clicks from portaled dialogs bubble here too: ignore them.
+        const target = e.target as Element;
+        if (
+          e.currentTarget.contains(target) &&
+          !target.closest("[data-file-id], a, button, input, [role='toolbar']")
+        ) {
+          clearSelection();
+        }
+      }}
       className={`flex w-full min-w-0 flex-col gap-5 sm:gap-6 ${selectedIds.size > 0 ? "pb-20" : ""}`}
     >
       {/* Google Drive style view toggle toolbar */}
@@ -408,6 +446,17 @@ export function FileList({
             aria-pressed={viewMode === "grid"}
           >
             <LayoutGrid className="size-4" />
+          </Button>
+          <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-border pointer-fine:block" />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setIsShortcutsOpen(true)}
+            className="hidden size-8 cursor-pointer rounded-full pointer-fine:inline-flex"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+          >
+            <Keyboard className="size-4" />
           </Button>
         </div>
       </div>
@@ -500,11 +549,12 @@ export function FileList({
                         folderPaths={folderPaths}
                         onSuccess={handleSuccess}
                         isSelected={selectedIds.has(file.id)}
-                        onSelectChange={(checked) =>
-                          handleSelectChange(file.id, checked)
-                        }
+                        onSelectChange={(checked) => toggle(file.id, checked)}
                         viewMode="list"
-                        onOpen={() => viewer.open(file.id)}
+                        onItemClick={(e) => onItemClick(file.id, e)}
+                        onItemDoubleClick={() => onItemDoubleClick(file.id)}
+                        isTabStop={file.id === tabStopId}
+                        onItemFocus={() => setFocusedId(file.id)}
                       />
                     ))}
                   </TableBody>
@@ -521,11 +571,12 @@ export function FileList({
                     folderPaths={folderPaths}
                     onSuccess={handleSuccess}
                     isSelected={selectedIds.has(file.id)}
-                    onSelectChange={(checked) =>
-                      handleSelectChange(file.id, checked)
-                    }
+                    onSelectChange={(checked) => toggle(file.id, checked)}
                     viewMode="grid"
-                    onOpen={() => viewer.open(file.id)}
+                    onItemClick={(e) => onItemClick(file.id, e)}
+                    onItemDoubleClick={() => onItemDoubleClick(file.id)}
+                    isTabStop={file.id === tabStopId}
+                    onItemFocus={() => setFocusedId(file.id)}
                   />
                 ))}
               </div>
@@ -547,7 +598,7 @@ export function FileList({
       )}
 
       <AppFileViewer
-        files={buckets.flatMap((b) => b.files)}
+        files={ordered}
         viewer={viewer}
         onReachEnd={more.hasMore ? more.loadMore : undefined}
       />
@@ -557,6 +608,18 @@ export function FileList({
         onOpenChange={setIsUploadOpen}
         currentFolderPath={currentFolderPath}
       />
+
+      <FileListShortcutsDialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen} />
+
+      {renameTarget && (
+        <RenameDialog
+          isOpen
+          onOpenChange={(open) => !open && setRenameTarget(null)}
+          fileId={renameTarget.id}
+          currentName={renameTarget.displayName}
+          onSuccess={handleSuccess}
+        />
+      )}
 
       {/* Floating Selection Toolbar */}
       {selectedIds.size > 0 && (

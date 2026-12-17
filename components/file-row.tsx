@@ -56,7 +56,6 @@ import { VisibilityDialog } from "@/components/visibility-dialog";
 import { ReplaceFileDialog } from "@/components/replace-file-dialog";
 import { FileShareDialog } from "@/components/file-share-dialog";
 import { StarButton } from "@/components/star-button";
-import { viewerLinkClick } from "@/components/file-viewer";
 import { softDeleteFile } from "@/actions/file-config";
 import { unwrap } from "@/lib/result";
 import { toast } from "sonner";
@@ -71,8 +70,13 @@ interface FileRowProps {
   isSelected?: boolean;
   onSelectChange?: (checked: boolean) => void;
   viewMode?: "list" | "grid";
-  /** Open the file in the listing's viewer; without it, clicks go to the detail page. */
-  onOpen?: () => void;
+  /** Single click (select); see hooks/use-file-selection. */
+  onItemClick: (e: React.MouseEvent) => void;
+  /** Double click (open). */
+  onItemDoubleClick: () => void;
+  /** This item holds the list's roving tab stop. */
+  isTabStop?: boolean;
+  onItemFocus?: () => void;
 }
 
 export function FileRow({
@@ -84,7 +88,10 @@ export function FileRow({
   isSelected = false,
   onSelectChange,
   viewMode = "list",
-  onOpen,
+  onItemClick,
+  onItemDoubleClick,
+  isTabStop = false,
+  onItemFocus,
 }: FileRowProps) {
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
@@ -205,17 +212,34 @@ export function FileRow({
   );
 
   const detailHref = `/files/${file.id}`;
-  const openDetail = () => router.push(detailHref);
-  const openInViewer = viewerLinkClick(onOpen);
-  const openFromLink = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    openInViewer(e);
+  /**
+   * The name stays a real link (middle-click / "open in new tab"), but a
+   * primary click only selects: the row handles it, a double-click opens.
+   */
+  const keepLinkForSelection = (e: React.MouseEvent) => {
+    if (e.button === 0) e.preventDefault();
+  };
+  /** Shift-click and double-click must not select page text. */
+  const noTextSelect = (e: React.MouseEvent) => {
+    if (e.shiftKey || e.detail > 1) e.preventDefault();
+  };
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const itemProps = {
+    "data-file-id": file.id,
+    tabIndex: isTabStop ? 0 : -1,
+    onClick: onItemClick,
+    onDoubleClick: onItemDoubleClick,
+    onMouseDown: noTextSelect,
+    onFocus: (e: React.FocusEvent) => {
+      if (e.target === e.currentTarget) onItemFocus?.();
+    },
   };
 
   const gridCard = (
     <div
+      {...itemProps}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-colors hover:bg-muted/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/50",
+        "group relative flex cursor-default flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-colors outline-none select-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50",
         isSelected
           ? "border-primary bg-primary/5"
           : "border-border/60",
@@ -223,6 +247,8 @@ export function FileRow({
     >
       {onSelectChange && (
         <div
+          onClick={stop}
+          onDoubleClick={stop}
           className={cn(
             "absolute top-1 left-1 z-10 flex size-10 items-center justify-center transition-opacity",
             isSelected
@@ -250,11 +276,13 @@ export function FileRow({
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <FileIconComponent className="size-4 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-col">
-            {/* Stretched link: the whole card opens the file, and it stays a
-                real, focusable anchor for keyboard and screen-reader users. */}
+            {/* Stretched link: middle-click opens the detail page in a new tab;
+                the card itself is the focusable, selectable item. */}
             <Link
               href={detailHref}
-              onClick={openFromLink}
+              onClick={keepLinkForSelection}
+              tabIndex={-1}
+              draggable={false}
               className="truncate text-sm font-medium outline-none after:absolute after:inset-0"
               title={file.displayName}
             >
@@ -271,6 +299,8 @@ export function FileRow({
             <Button
               variant="ghost"
               size="icon"
+              onClick={stop}
+              onDoubleClick={stop}
               className="relative z-10 size-10 shrink-0 rounded-full hover:bg-muted md:size-8"
             >
               <MoreHorizontal className="size-4 text-muted-foreground" />
@@ -287,13 +317,14 @@ export function FileRow({
 
   const tableRow = (
     <TableRow
-      className="group cursor-pointer transition-colors hover:bg-muted/50"
+      {...itemProps}
+      className="group cursor-default transition-colors outline-none select-none hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       data-state={isSelected ? "selected" : undefined}
-      onClick={onOpen ?? openDetail}
     >
       {onSelectChange && (
         <TableCell
           className="w-11 py-0 pr-0 pl-1 sm:w-12 sm:pl-2"
+          onDoubleClick={stop}
           onClick={(e) => {
             // The whole cell is the hit area, not just the 16px box.
             e.stopPropagation();
@@ -325,8 +356,10 @@ export function FileRow({
           <div className="flex min-w-0 flex-1 flex-col">
             <Link
               href={detailHref}
-              onClick={openFromLink}
-              className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              onClick={keepLinkForSelection}
+              tabIndex={-1}
+              draggable={false}
+              className="truncate rounded-sm text-sm font-medium outline-none hover:underline"
               title={file.displayName}
             >
               {file.displayName}
@@ -399,7 +432,8 @@ export function FileRow({
       </TableCell>
       <TableCell
         className="w-12 py-0 pr-1 pl-0 text-right sm:w-14 sm:pr-2"
-        onClick={(e) => e.stopPropagation()}
+        onClick={stop}
+        onDoubleClick={stop}
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

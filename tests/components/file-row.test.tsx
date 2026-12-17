@@ -41,6 +41,8 @@ function renderRow(
 ) {
   const onSuccess = vi.fn();
   const onSelectChange = vi.fn();
+  const onItemClick = vi.fn();
+  const onItemDoubleClick = vi.fn();
   const row = (
     <FileRow
       file={file}
@@ -51,10 +53,12 @@ function renderRow(
       isSelected={isSelected}
       onSelectChange={onSelectChange}
       viewMode={viewMode}
+      onItemClick={onItemClick}
+      onItemDoubleClick={onItemDoubleClick}
     />
   );
   const utils = setup(viewMode === "list" ? <table><tbody>{row}</tbody></table> : row);
-  return { onSuccess, onSelectChange, ...utils };
+  return { onSuccess, onSelectChange, onItemClick, onItemDoubleClick, ...utils };
 }
 
 async function openMenu(user: ReturnType<typeof setup>["user"], name = "report.pdf") {
@@ -79,15 +83,21 @@ describe("<FileRow> list view", () => {
     expect(screen.getByText("Private")).toBeInTheDocument();
   });
 
-  it("opens the file when the row is clicked, but not from checkbox or menu", async () => {
-    const { user, onSelectChange } = renderRow();
+  it("selects on click and opens on double-click, but not from checkbox or menu", async () => {
+    const { user, onSelectChange, onItemClick, onItemDoubleClick } = renderRow();
     await user.click(screen.getAllByText("2 KB").at(-1)!);
-    expect(routerMock.push).toHaveBeenCalledWith("/files/f1");
-    routerMock.push.mockClear();
+    expect(onItemClick).toHaveBeenCalledTimes(1);
+    expect(onItemDoubleClick).not.toHaveBeenCalled();
+    await user.dblClick(screen.getByRole("link", { name: "report.pdf" }));
+    expect(onItemDoubleClick).toHaveBeenCalledTimes(1);
+    expect(routerMock.push).not.toHaveBeenCalled();
+    onItemClick.mockClear();
+    onItemDoubleClick.mockClear();
     await user.click(screen.getByRole("checkbox", { name: "Select report.pdf" }));
     expect(onSelectChange).toHaveBeenCalledWith(true);
     await openMenu(user);
-    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(onItemClick).not.toHaveBeenCalled();
+    expect(onItemDoubleClick).not.toHaveBeenCalled();
   });
 
   it("shows a star button only when starred state is known", () => {

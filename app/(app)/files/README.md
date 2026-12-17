@@ -28,8 +28,10 @@ A breadcrumb trail at the top showing the current folder path, and below it a fi
 - Pick the upload destination from a searchable folder list, or name a new subfolder that is created when the upload starts; the choice is permission-checked before you can submit.
 - Make a folder **dedicated** (New folder → "Dedicated folder", or the folder menu → "Dedicated settings"): assign it to one person or group with Viewer, Editor or Manager access, and optionally **isolate** it so only the owner, the dedicated person/group, people the folder itself is shared with and superadmins can see anything inside — even public files. Only the folder owner or a superadmin can change these settings.
 - Switch between list and grid view.
-- Select one or more files with checkboxes to bulk-download them as a ZIP or bulk soft-delete them.
-- Click into a file to open its [file detail page](../files/[id]/README.md).
+- Select files like in a desktop file manager: click selects, Ctrl/⌘+click adds or removes, Shift+click selects a range, clicking blank space clears. Checkboxes work too. Bulk-download the selection as a ZIP or bulk soft-delete it.
+- Double-click a file (or press Enter) to open it in the viewer; on touch screens a tap opens it, or toggles it once something is selected. Middle-click the name to open its [file detail page](../files/[id]/README.md) in a new tab.
+- Use the keyboard: arrows move and select (Shift extends, Ctrl moves without selecting), Home/End, Space toggles, Ctrl+A selects all loaded files, Esc clears, Delete moves the selection to the Recycle Bin (after confirming), F2 renames, U opens the upload dialog and ? (or the keyboard button) lists every shortcut.
+- When an upload would land next to a file of the exact same name, choose per file (or for all remaining) to Replace it with a new version, Keep both (the upload is renamed to "name (1).ext") or Skip it.
 - Move between pages of results with "Previous"/"Next" pagination.
 
 ## States & feedback
