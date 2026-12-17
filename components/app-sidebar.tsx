@@ -30,6 +30,7 @@ import {
   UsersIcon,
   Trash2Icon,
   BriefcaseIcon,
+  ShieldAlertIcon,
   Settings2Icon,
   UploadIcon,
   FileBraces,
@@ -55,6 +56,7 @@ const adminNavItems = [
   { title: "Users & Roles", url: "/admin/users", icon: <UsersIcon /> },
   { title: "Recycle Bin", url: "/admin/recycle-bin", icon: <Trash2Icon /> },
   { title: "Jobs", url: "/admin/jobs", icon: <BriefcaseIcon /> },
+  { title: "Quarantine", url: "/admin/quarantine", icon: <ShieldAlertIcon /> },
   { title: "Audit", url: "/admin/audit", icon: <FileBraces /> },
 ];
 

@@ -15,19 +15,22 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { deleteFilePermanently } from "@/actions/file-config";
-import { unwrap } from "@/lib/result";
+import { unwrap, type ActionResult } from "@/lib/result";
 
 interface PermanentDeleteButtonProps {
   fileId: string;
   displayName: string;
   onDeleted: (fileId: string) => void;
+  /** Server action that deletes the file; defaults to the recycle-bin flow. */
+  deleteAction?: (payload: { fileId: string }) => Promise<ActionResult<unknown>>;
 }
 
-/** Recycle-bin action: confirm, then permanently delete a soft-deleted file. */
+/** Confirm, then permanently delete a file (a soft-deleted one unless `deleteAction` says otherwise). */
 export function PermanentDeleteButton({
   fileId,
   displayName,
   onDeleted,
+  deleteAction = deleteFilePermanently,
 }: PermanentDeleteButtonProps) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -35,7 +38,7 @@ export function PermanentDeleteButton({
   const handleConfirm = () => {
     startTransition(async () => {
       try {
-        unwrap(await deleteFilePermanently({ fileId }));
+        unwrap(await deleteAction({ fileId }));
         toast.success(`Permanently deleted "${displayName}"`);
         setOpen(false);
         onDeleted(fileId);
