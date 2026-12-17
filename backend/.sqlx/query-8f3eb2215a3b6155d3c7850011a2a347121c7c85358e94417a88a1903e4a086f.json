@@ -1,0 +1,315 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, kind AS \"kind: ShareLinkKind\", \"fileId\" AS file_id, \"folderId\" AS folder_id,\n                token, \"tokenNonce\" AS token_nonce, label, \"createdById\" AS created_by_id,\n                \"expiresAt\" AS expires_at, \"passwordHash\" AS password_hash,\n                \"maxDownloads\" AS max_downloads, \"downloadCount\" AS download_count,\n                \"maxViews\" AS max_views, \"viewCount\" AS view_count,\n                \"allowDownload\" AS allow_download, \"recipientEmail\" AS recipient_email,\n                \"requireOtp\" AS require_otp, \"maxUploadBytes\" AS max_upload_bytes,\n                \"allowedExtensions\" AS allowed_extensions, \"maxUploads\" AS max_uploads,\n                \"uploadCount\" AS upload_count, \"revokedAt\" AS revoked_at,\n                \"lastAccessAt\" AS last_access_at, \"createdAt\" AS created_at\n            FROM share_link WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: ShareLinkKind",
+        "type_info": {
+          "Custom": {
+            "name": "\"ShareLinkKind\"",
+            "kind": {
+              "Enum": [
+                "FILE",
+                "FOLDER",
+                "REQUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "file_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "fileId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "folder_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "folderId"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "token"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "token_nonce",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "tokenNonce"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_by_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "createdById"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "expiresAt"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "password_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "passwordHash"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "max_downloads",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "maxDownloads"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "download_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "downloadCount"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "max_views",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "maxViews"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "view_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "viewCount"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "allow_download",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "allowDownload"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "recipient_email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "recipientEmail"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "require_otp",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "requireOtp"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "max_upload_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "maxUploadBytes"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "allowed_extensions",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "allowedExtensions"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "max_uploads",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "maxUploads"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "upload_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "uploadCount"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "revoked_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "revokedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "last_access_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "lastAccessAt"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "share_link",
+            "name": "createdAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "8f3eb2215a3b6155d3c7850011a2a347121c7c85358e94417a88a1903e4a086f"
+}

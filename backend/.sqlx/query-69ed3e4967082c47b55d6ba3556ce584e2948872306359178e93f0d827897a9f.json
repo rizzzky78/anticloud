@@ -1,0 +1,149 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, path, name, \"ownerId\" AS owner_id, \"dedicatedUserId\" AS dedicated_user_id,\n                \"dedicatedGroupId\" AS dedicated_group_id, \"dedicatedRole\" AS \"dedicated_role: Role\",\n                isolated, \"createdAt\" AS created_at, \"updatedAt\" AS updated_at\n            FROM folder WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "ownerId"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "dedicated_user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "dedicatedUserId"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "dedicated_group_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "dedicatedGroupId"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "dedicated_role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "dedicatedRole"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "isolated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "isolated"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "updatedAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "69ed3e4967082c47b55d6ba3556ce584e2948872306359178e93f0d827897a9f"
+}

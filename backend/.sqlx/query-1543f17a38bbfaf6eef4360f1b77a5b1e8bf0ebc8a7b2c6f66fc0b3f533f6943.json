@@ -1,0 +1,172 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, \"accountId\" AS account_id, \"providerId\" AS provider_id, \"userId\" AS user_id,\n                \"accessToken\" AS access_token, \"refreshToken\" AS refresh_token, \"idToken\" AS id_token,\n                \"accessTokenExpiresAt\" AS access_token_expires_at,\n                \"refreshTokenExpiresAt\" AS refresh_token_expires_at, scope, password,\n                \"createdAt\" AS created_at, \"updatedAt\" AS updated_at\n            FROM account WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "account_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "accountId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "provider_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "providerId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "userId"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "access_token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "accessToken"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "refresh_token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "refreshToken"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "id_token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "idToken"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "access_token_expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "accessTokenExpiresAt"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "refresh_token_expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "refreshTokenExpiresAt"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "scope",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "scope"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "password",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "password"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "updatedAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "1543f17a38bbfaf6eef4360f1b77a5b1e8bf0ebc8a7b2c6f66fc0b3f533f6943"
+}
