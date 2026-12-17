@@ -18,8 +18,14 @@ const securityHeaders = [
   // Pages override this with CSP `frame-ancestors 'none'`; SAMEORIGIN keeps
   // the app's own PDF preview iframes (served from /api) working.
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
+
+/**
+ * COOP only over HTTPS (the Cloudflare tunnel sets X-Forwarded-Proto). On the
+ * plain-HTTP intranet origins browsers ignore it and log a console error on
+ * every page load.
+ */
+const httpsOnlyHeaders = [{ key: "Cross-Origin-Opener-Policy", value: "same-origin" }];
 
 const nextConfig: NextConfig = {
   // Emit a self-contained build (`.next/standalone`) so the Docker runner image
@@ -31,7 +37,14 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: process.cwd(),
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      {
+        source: "/:path*",
+        has: [{ type: "header", key: "x-forwarded-proto", value: "https" }],
+        headers: httpsOnlyHeaders,
+      },
+    ];
   },
 };
 
