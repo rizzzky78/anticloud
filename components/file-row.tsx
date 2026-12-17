@@ -50,6 +50,7 @@ import { RelativeDate } from "@/components/relative-date";
 import { canManage } from "@/lib/ui-access";
 import { getFileIcon } from "@/components/file-list-types";
 import { FileThumbnail } from "@/components/file-thumbnail";
+import { ScanStatusBadge } from "@/components/scan-status-badge";
 import { RenameDialog } from "@/components/rename-dialog";
 import { MoveDialog } from "@/components/move-dialog";
 import { VisibilityDialog } from "@/components/visibility-dialog";
@@ -244,6 +245,8 @@ export function FileRow({
         mimeType={file.mimeType}
         displayName={file.displayName}
         variant="grid"
+        hasThumbnail={file.hasThumbnail}
+        version={file.version}
       />
 
       <div className="flex items-center justify-between gap-1 bg-card py-2 pr-1 pl-3">
@@ -252,14 +255,17 @@ export function FileRow({
           <div className="flex min-w-0 flex-col">
             {/* Stretched link: the whole card opens the file, and it stays a
                 real, focusable anchor for keyboard and screen-reader users. */}
-            <Link
-              href={detailHref}
-              onClick={openFromLink}
-              className="truncate text-sm font-medium outline-none after:absolute after:inset-0"
-              title={file.displayName}
-            >
-              {file.displayName}
-            </Link>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Link
+                href={detailHref}
+                onClick={openFromLink}
+                className="truncate text-sm font-medium outline-none after:absolute after:inset-0"
+                title={file.displayName}
+              >
+                {file.displayName}
+              </Link>
+              <ScanStatusBadge status={file.scanStatus} />
+            </div>
             <span className="truncate text-xs text-muted-foreground">
               {formatBytes(file.size)}
             </span>
@@ -321,16 +327,21 @@ export function FileRow({
             mimeType={file.mimeType}
             displayName={file.displayName}
             variant="list"
+            hasThumbnail={file.hasThumbnail}
+            version={file.version}
           />
           <div className="flex min-w-0 flex-1 flex-col">
-            <Link
-              href={detailHref}
-              onClick={openFromLink}
-              className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
-              title={file.displayName}
-            >
-              {file.displayName}
-            </Link>
+            <div className="flex min-w-0 items-center gap-2">
+              <Link
+                href={detailHref}
+                onClick={openFromLink}
+                className="truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                title={file.displayName}
+              >
+                {file.displayName}
+              </Link>
+              <ScanStatusBadge status={file.scanStatus} />
+            </div>
             <span className="truncate text-xs font-normal text-muted-foreground sm:hidden">
               {formatBytes(file.size)} · <RelativeDate iso={file.createdAt} />
               {file.visibility === "PUBLIC" && " · Public"}

@@ -59,4 +59,31 @@ describe("<FileThumbnail>", () => {
     fireEvent.loadedData(container.querySelector("video")!);
     expect(container.querySelector("[class*='bg-black/15']")).not.toBeNull();
   });
+
+  it("hasThumbnail: renders the rendered preview for a PDF, top-aligned, with a version cache-buster", () => {
+    render(<FileThumbnail fileId="d1" mimeType="application/pdf" displayName="a.pdf" variant="grid" hasThumbnail version={3} />);
+    const img = screen.getByRole("img", { name: "a.pdf" });
+    expect(img).toHaveAttribute("src", "/api/files/d1?preview=1&v=3");
+    expect(img).toHaveClass("object-cover", "object-top");
+  });
+
+  it("hasThumbnail: a video preview is an <img> with the play overlay once loaded", () => {
+    const { container } = render(<FileThumbnail fileId="v1" mimeType="video/mp4" displayName="clip.mp4" variant="grid" hasThumbnail version={1} />);
+    expect(container.querySelector("video")).toBeNull();
+    fireEvent.load(screen.getByRole("img", { name: "clip.mp4" }));
+    expect(container.querySelector("[class*='bg-black/10']")).not.toBeNull();
+  });
+
+  it("hasThumbnail: a failed preview falls through to today's behavior", () => {
+    const { container } = render(<FileThumbnail fileId="d1" mimeType="application/pdf" displayName="a.pdf" variant="list" hasThumbnail version={1} />);
+    fireEvent.error(screen.getByRole("img", { name: "a.pdf" }));
+    expect(container.querySelector("img, video")).toBeNull();
+    expect(svgCount(container)).toBe(1);
+  });
+
+  it("hasThumbnail: a failed image preview retries the original like today", () => {
+    render(<FileThumbnail fileId="f1" mimeType="image/png" displayName="cat.png" variant="grid" hasThumbnail version={2} />);
+    fireEvent.error(screen.getByRole("img", { name: "cat.png" }));
+    expect(screen.getByRole("img", { name: "cat.png" })).toHaveAttribute("src", "/api/files/f1?preview=1");
+  });
 });
