@@ -1377,7 +1377,7 @@ async function main() {
   for (let i = 0; i < auditRows.length; i += 500) await db.auditLog.createMany({ data: auditRows.slice(i, i + 500) });
   await db.notification.createMany({ data: notificationRows });
   for (const f of Object.values(files)) await updateSearchVector(f.id);
-  for (const f of Object.values(files)) await queueThumbnail({ id: f.id, mimeType: f.mimeType, size: BigInt(f.size) });
+  for (const f of Object.values(files)) await queueThumbnail({ id: f.id, mimeType: f.mimeType, size: BigInt(f.size), displayName: f.name });
 
   // Sign-ups and the 2FA setup above opened sessions; nobody is signed in yet.
   await db.session.deleteMany({});

@@ -166,7 +166,7 @@ export async function POST(
     const followUps = await Promise.allSettled([
       bustStorageUsage([owner.id]),
       updateSearchVector(id).then(() => invalidateUserSearchCache(owner.id)),
-      queueThumbnail({ id, mimeType, size: BigInt(size) }),
+      queueThumbnail({ id, mimeType, size: BigInt(size), displayName }),
       recordShareAccess(link, "UPLOAD", { detail }),
       recordAudit({
         actorId: null,

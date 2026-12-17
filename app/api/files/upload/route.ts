@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
       bustStorageUsage([session.user.id]),
       // Populate the FTS searchVector so the file is findable immediately.
       updateSearchVector(id).then(() => invalidateUserSearchCache(session.user.id)),
-      queueThumbnail({ id, mimeType, size: BigInt(size) }),
+      queueThumbnail({ id, mimeType, size: BigInt(size), displayName }),
       recordAudit({
         actorId: session.user.id,
         ip: auditIpFrom(request.headers),
