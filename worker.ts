@@ -159,7 +159,7 @@ async function main() {
       case "THUMBNAIL": {
         const { fileId } = job.payload as { fileId: string };
         const { generateThumbnail } = await import("./lib/thumbnails");
-        return await generateThumbnail(fileId);
+        return await generateThumbnail(fileId, { lastAttempt: job.attempts + 1 >= job.maxAttempts });
       }
 
       case "DRIVE_SYNC": {

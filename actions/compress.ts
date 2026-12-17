@@ -90,6 +90,7 @@ export const promoteDerivative = safeAction(async (payload: unknown) => {
         scannedAt: derivative.scannedAt,
         scanEngine: derivative.scanEngine,
         thumbnailKey: null,
+        thumbnailFailedAt: null,
       },
     }),
     db.file.update({
@@ -111,6 +112,13 @@ export const promoteDerivative = safeAction(async (payload: unknown) => {
     const { removeObjects } = await import("@/lib/storage");
     await removeObjects([original.thumbnailKey]).catch(() => {});
   }
+  const { queueThumbnail } = await import("@/lib/thumbnails");
+  await queueThumbnail({
+    id: originalId,
+    mimeType: derivative.mimeType,
+    size: derivative.size,
+    displayName: original.displayName,
+  }).catch((err) => console.error(`[compress] Failed to queue thumbnail for ${originalId}:`, err));
   await bustFileMeta(originalId);
   await bustFileMeta(derivativeId);
   // Both files swapped content (and the derivative was renamed).

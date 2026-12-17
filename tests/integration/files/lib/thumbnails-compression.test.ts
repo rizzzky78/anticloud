@@ -8,11 +8,12 @@ import { actAs, createUser, uploadFile } from "../../../helpers";
 import { fileRow, makePng, objectExists, readObject } from "../../../helpers/files-core";
 
 describe("lib/thumbnails", () => {
-  it("supportsThumbnail accepts raster images under the size cap only", () => {
+  it("supportsThumbnail accepts renderable types under their size caps only", () => {
     expect(supportsThumbnail("image/png", 10)).toBe(true);
     expect(supportsThumbnail("IMAGE/JPEG; q=1", BigInt(10))).toBe(true);
-    expect(supportsThumbnail("image/svg+xml", 10)).toBe(false);
-    expect(supportsThumbnail("application/pdf", 10)).toBe(false);
+    expect(supportsThumbnail("image/svg+xml", 10)).toBe(true);
+    expect(supportsThumbnail("application/pdf", 10)).toBe(true);
+    expect(supportsThumbnail("application/zip", 10)).toBe(false);
     expect(supportsThumbnail("image/png", 80 * 1024 * 1024)).toBe(true);
     expect(supportsThumbnail("image/png", 80 * 1024 * 1024 + 1)).toBe(false);
   });
@@ -21,14 +22,14 @@ describe("lib/thumbnails", () => {
     const owner = await createUser();
     actAs(owner);
     const png = await uploadFile({ name: "pic.png", content: await makePng(), mimeType: "image/png" });
-    await uploadFile({ name: "notes.txt" });
+    await uploadFile({ name: "bundle.zip", mimeType: "application/zip" });
     const jobs = await db.job.findMany({ where: { type: "THUMBNAIL" } });
     expect(jobs.map((j) => j.payload)).toContainEqual({ fileId: png.id });
     expect(jobs.filter((j) => (j.payload as { fileId: string }).fileId !== png.id)).toHaveLength(0);
     expect(jobs[0]).toMatchObject({ status: "PENDING", maxAttempts: 2 });
 
     const before = await db.job.count();
-    await queueThumbnail({ id: "x", mimeType: "text/plain", size: BigInt(1) });
+    await queueThumbnail({ id: "x", mimeType: "application/zip", size: BigInt(1), displayName: "x.zip" });
     expect(await db.job.count()).toBe(before);
   });
 
@@ -52,7 +53,7 @@ describe("lib/thumbnails", () => {
     expect(await objectExists(again.thumbnailKey!)).toBe(true);
   });
 
-  it("returns null for missing or trashed files and drops stale thumbnails of non-images", async () => {
+  it("returns null for missing or trashed files and drops stale thumbnails of unsupported types", async () => {
     const owner = await createUser();
     actAs(owner);
     expect(await generateThumbnail("missing")).toEqual({ thumbnailKey: null });
@@ -61,7 +62,7 @@ describe("lib/thumbnails", () => {
     await db.file.update({ where: { id: trashed.id }, data: { deletedAt: new Date() } });
     expect(await generateThumbnail(trashed.id)).toEqual({ thumbnailKey: null });
 
-    const doc = await uploadFile({ name: "doc.txt" });
+    const doc = await uploadFile({ name: "doc.zip", mimeType: "application/zip" });
     const { key: stale } = buildObjectKey({ prefix: KeyPrefix.thumbnail });
     await putObject(stale, "stale");
     await db.file.update({ where: { id: doc.id }, data: { thumbnailKey: stale } });

@@ -99,6 +99,7 @@ export async function replaceFileContent(input: {
         contentUploadedById: input.actorId,
         contentUpdatedAt: new Date(),
         thumbnailKey: null,
+        thumbnailFailedAt: null,
       },
     });
     if (updated.count !== 1) {
@@ -174,6 +175,7 @@ export async function restoreFileVersion(versionId: string, actorId: string) {
         contentUploadedById: actorId,
         contentUpdatedAt: new Date(),
         thumbnailKey: null,
+        thumbnailFailedAt: null,
       },
     });
     if (updated.count !== 1) {
