@@ -108,7 +108,7 @@ Plan: [`plan/ui/`](plan/ui/README.md). `⛔` = blocked on backend Phase 10.
 
 # Rust Migration
 
-Plan: [`plan/rust/`](plan/rust/README.md). Big-bang cutover at R13; `main` must not be deployed on the old topology after R12.1.
+Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang cutover at R13; `main` must not be deployed on the old topology after R12.1.
 
 ## R0 — Workspace foundation
 - [ ] 0.1 workspace · 0.2 config · 0.3 error · 0.4 db/redis/s3/cache · 0.5 api+worker skeletons · 0.6 containers + compose profile

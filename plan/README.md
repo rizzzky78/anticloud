@@ -41,7 +41,7 @@ This plan is split into **phases**. Each phase is a self-contained file with ord
 
 ## Rust Backend Migration
 
-The backend and worker are being rebuilt in Rust, with Next.js kept as the app client and Better-Auth host. That plan lives in [`plan/rust/`](rust/README.md) (phases `R0`…`R14`). The phases above remain the functional spec.
+The backend and worker are being rebuilt in Rust, with Next.js kept as the app client and Better-Auth host. That plan lives in [`RUST_MIGRATION.md`](../RUST_MIGRATION.md) (phases `R0`…`R14`). The phases above remain the functional spec.
 
 ## UI Plan
 
