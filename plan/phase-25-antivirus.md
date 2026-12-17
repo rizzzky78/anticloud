@@ -182,7 +182,7 @@ API (no class, three functions):
 - `components/scan-status-badge.tsx`: shadcn `Badge` + lucide icons. `PENDING` "Scanning…" (`Loader2` spin), `INFECTED` "Blocked: malware" (destructive), `FAILED` "Scan failed", `SKIPPED` "Not scanned". **No badge for `CLEAN` or `null`.** Use existing tokens and colors; don't edit `components/ui/*`.
 - Add `scanStatus` (+ `scanSignature` for the detail view) to the list and meta selects: `lib/file-list.ts`, `components/file-list-types.ts`, `lib/file-meta.ts`, search results.
 - `components/file-row.tsx`: badge next to the name.
-- `components/file-detail-client.tsx`: shadcn `Alert` (destructive) for `INFECTED` with the signature. Download, open, share-link copy and compress actions are disabled with a tooltip when `scanBlock` ≠ null for the current viewer. While `PENDING`, poll `getScanStatus(fileId)` (server action in `actions/scan.ts`, read-access checked) every 5 s for up to 10 min, then `router.refresh()` when it settles.
+- `components/file-detail-client.tsx`: shadcn `Alert` (destructive) for `INFECTED` with the signature. Download, open, share-link copy and compress actions are disabled with a tooltip when `scanBlock` ≠ null for the current viewer. While `PENDING`, poll `getScanStatus(fileId)` (server action in `actions/scan-status.ts`, read-access checked) every 5 s for up to 10 min, then `router.refresh()` when it settles.
 - `components/file-integrity.tsx`: "Antivirus: Clean · ClamAV 1.4.1/27490 · scanned 2 min ago" (or the status), next to SHA-256.
 - Share page (`app/s/[token]`): neutral "This file is not available for download right now." for both block reasons (no signature shown to anonymous visitors).
 - `components/file-versions-panel.tsx`: badge per version; download disabled when blocked.
