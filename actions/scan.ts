@@ -136,6 +136,12 @@ export const releaseFile = safeAction(async (payload: unknown) => {
 });
 
 /**
+ * Explicit row type for the rescan batches: `cursor` is assigned from the
+ * batch and also feeds the query, which TypeScript cannot infer circularly.
+ */
+type ScanRow = { id: string; objectKey: string };
+
+/**
  * Rescan every FAILED file and file version, typically after a clamd outage.
  * Walks the rows by id so a key that changed meanwhile can never loop.
  */
@@ -148,7 +154,7 @@ export const rescanFailed = safeAction(async () => {
 
   let cursor: string | undefined;
   for (;;) {
-    const batch = await db.file.findMany({
+    const batch: ScanRow[] = await db.file.findMany({
       where: { scanStatus: "FAILED" },
       select: { id: true, objectKey: true },
       orderBy: { id: "asc" },
@@ -171,7 +177,7 @@ export const rescanFailed = safeAction(async () => {
 
   cursor = undefined;
   for (;;) {
-    const batch = await db.fileVersion.findMany({
+    const batch: ScanRow[] = await db.fileVersion.findMany({
       where: { scanStatus: "FAILED" },
       select: { id: true, objectKey: true },
       orderBy: { id: "asc" },
