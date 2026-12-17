@@ -1,6 +1,7 @@
 import { createGzip } from 'node:zlib';
 import { getObjectStream, putObjectCompensated, buildObjectKey, statObject, KeyPrefix } from './storage';
 import { db } from './db';
+import { initialScanStatus, queueScan } from '@/lib/scan';
 
 const COMPRESSED_TYPES = new Set([
   "application/gzip",
@@ -83,6 +84,7 @@ export async function compressFile(jobId: string, fileId: string): Promise<{ der
           objectKey: newKey,
           mimeType: newMimeType,
           size: BigInt(stat.size),
+          scanStatus: initialScanStatus(),
           visibility: originalFile.visibility,
           guestAccess: originalFile.guestAccess,
           // The derivative carries the same content, so the same lock.
@@ -94,6 +96,11 @@ export async function compressFile(jobId: string, fileId: string): Promise<{ der
       const { bustStorageUsage } = await import("@/lib/quota");
       await bustStorageUsage([originalFile.ownerId]);
     }
+  );
+
+  /** The derivative is new content: scan it, without failing the finished job. */
+  await queueScan(newKey).catch((err) =>
+    console.error(`[compression] Failed to queue scan for ${newFileId}:`, err),
   );
 
   return { derivedFileId: newFileId };
