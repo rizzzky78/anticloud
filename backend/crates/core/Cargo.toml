@@ -12,12 +12,15 @@ name = "anticloud_core"
 
 [dependencies]
 anyhow.workspace = true
+chrono.workspace = true
+cuid.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true
