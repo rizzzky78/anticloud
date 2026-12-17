@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { officePreviewsEnabled } from "@/lib/env";
+import { clamavEnabled, officePreviewsEnabled } from "@/lib/env";
 import { enqueueJob } from "@/lib/jobs";
 import { buildObjectKey, KeyPrefix, putObject, removeObjects } from "@/lib/storage";
 import { rendererFor } from "@/lib/thumbnail-renderers";
@@ -77,9 +77,19 @@ export async function generateThumbnail(
       displayName: true,
       thumbnailKey: true,
       deletedAt: true,
+      scanStatus: true,
     },
   });
   if (!file || file.deletedAt) return { thumbnailKey: null };
+
+  /**
+   * Never feed flagged content to the renderers (plan/phase-25), and leave
+   * content awaiting a verdict to the scan job, which queues this job again
+   * once it is CLEAN or SKIPPED. Neither case marks the preview as failed.
+   */
+  const awaitingVerdict =
+    clamavEnabled && (file.scanStatus === "PENDING" || file.scanStatus === "FAILED");
+  if (file.scanStatus === "INFECTED" || awaitingVerdict) return { thumbnailKey: null };
 
   const renderer = rendererFor(file.mimeType, file.displayName);
   if (!renderer || !supportsThumbnail(file.mimeType, file.size, file.displayName)) {
