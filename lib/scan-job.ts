@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { bustFileMeta } from "@/lib/file-meta";
 import { queueDriveSyncFiles } from "@/lib/google-drive";
 import { notify } from "@/lib/notify";
+import { invalidateUserSearchCache } from "@/lib/search";
 import { getObjectStream, statObject } from "@/lib/storage";
 import { queueThumbnail } from "@/lib/thumbnails";
 
@@ -86,7 +87,12 @@ async function markFailed(objectKey: string): Promise<void> {
   const where = { objectKey, OR: [{ scanStatus: "PENDING" as const }, { scanStatus: null }] };
   const data = { scanStatus: "FAILED" as const, scannedAt: new Date() };
   const file = await db.file.updateMany({ where, data });
-  if (file.count === 0) await db.fileVersion.updateMany({ where, data });
+  if (file.count === 0) {
+    await db.fileVersion.updateMany({ where, data });
+    return;
+  }
+  /** Search results cache the scan badge for minutes; drop them. */
+  await invalidateUserSearchCache().catch(() => {});
 }
 
 /** Run follow-ups independently; a failed one is logged, never fails the job. */
@@ -117,6 +123,8 @@ async function afterFileVerdict(objectKey: string, verdict: Verdict): Promise<vo
   if (!file) return;
 
   await bustFileMeta(file.id).catch((err) => console.error("[scan] Failed to bust file meta:", err));
+  /** Search results cache the scan badge for minutes; drop them. */
+  await invalidateUserSearchCache().catch((err) => console.error("[scan] Failed to bust search cache:", err));
 
   if (verdict.scanStatus === "INFECTED") {
     const admins = await db.user.findMany({

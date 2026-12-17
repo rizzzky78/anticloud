@@ -61,6 +61,7 @@ export const rescanFile = safeAction(async (payload: unknown) => {
 
   await queueScan(file.objectKey);
   await bustFileMeta(fileId);
+  await invalidateUserSearchCache();
   await recordAudit({
     actorId,
     action: "file.scan.rescan",
@@ -105,6 +106,7 @@ export const releaseFile = safeAction(async (payload: unknown) => {
   if (count === 0) throw AppError.conflict("The file changed; reload and try again");
 
   await bustFileMeta(fileId);
+  await invalidateUserSearchCache();
   await recordAudit({
     actorId,
     action: "file.scan.released",
@@ -188,6 +190,8 @@ export const rescanFailed = safeAction(async () => {
     }
     cursor = batch[batch.length - 1].id;
   }
+
+  if (files > 0) await invalidateUserSearchCache();
 
   await recordAudit({
     actorId,
