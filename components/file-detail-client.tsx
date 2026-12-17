@@ -747,7 +747,15 @@ export function FileDetailClient({
                   )}
 
                   {!isSoftDeleted && (
-                    <FileIntegrity fileId={file.id} version={file.version ?? 1} />
+                    <FileIntegrity
+                      fileId={file.id}
+                      version={file.version ?? 1}
+                      scan={{
+                        status: file.scanStatus ?? null,
+                        engine: file.scanEngine ?? null,
+                        scannedAt: file.scannedAt ?? null,
+                      }}
+                    />
                   )}
 
                   {!isSoftDeleted && (

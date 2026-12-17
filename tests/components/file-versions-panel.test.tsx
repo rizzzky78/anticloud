@@ -15,8 +15,14 @@ const ver = (n: number, over: Partial<FileVersionEntry> = {}): FileVersionEntry 
   mimeType: "text/plain",
   size: String(n * 1024),
   uploadedBy: { id: "u1", name: "Alice" },
+  uploadedById: "u1",
   uploadedAt: new Date(Date.now() - n * 86_400_000).toISOString(),
   supersededAt: new Date().toISOString(),
+  scanStatus: null,
+  scanSignature: null,
+  scannedAt: null,
+  scanEngine: null,
+  scanBlocked: null,
   ...over,
 });
 
@@ -153,5 +159,16 @@ describe("<FileVersionsPanel>", () => {
     );
     await waitFor(() => expect(getFileVersions).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Version 4")).toBeInTheDocument();
+  });
+
+  it("badges a blocked version and disables its download", async () => {
+    vi.mocked(getFileVersions).mockResolvedValue(
+      ok([ver(2, { scanStatus: "INFECTED", scanSignature: "Win.Test.EICAR_HDB-1", scanBlocked: "INFECTED" }), ver(1)]),
+    );
+    renderPanel();
+    expect(await screen.findByText("Blocked: malware")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download version 2" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download version 2" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Download version 1" })).toBeInTheDocument();
   });
 });

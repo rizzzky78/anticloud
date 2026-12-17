@@ -5,6 +5,8 @@ import { removeObjects } from "@/lib/storage";
 import { bustFileMeta } from "@/lib/file-meta";
 import { queueThumbnail } from "@/lib/thumbnails";
 import { queueDriveSyncFiles } from "@/lib/google-drive";
+import { scanBlock, type ScanBlock } from "@/lib/scan";
+import type { ScanStatus } from "@prisma/client";
 
 /**
  * File version history (plan/phase-13).
@@ -22,8 +24,17 @@ export interface FileVersionEntry {
   /** Serialised BigInt. */
   size: string;
   uploadedBy: { id: string; name: string } | null;
+  /** Uploader of this binary; the antivirus gate lets them fetch it while unscanned. */
+  uploadedById: string | null;
   uploadedAt: string;
   supersededAt: string;
+  /** Antivirus verdict of this binary (plan/phase-25); null = never scanned. */
+  scanStatus: ScanStatus | null;
+  scanSignature: string | null;
+  scannedAt: string | null;
+  scanEngine: string | null;
+  /** Gate decision for the viewer the history was listed for. */
+  scanBlocked: ScanBlock;
 }
 
 /** Drop the outdated thumbnail object and queue one for the new content. */
@@ -212,8 +223,8 @@ export async function versionObjectKeys(fileId: string): Promise<string[]> {
   return rows.map((r) => r.objectKey);
 }
 
-/** History of a file, newest first. */
-export async function listFileVersions(fileId: string): Promise<FileVersionEntry[]> {
+/** History of a file, newest first, with each binary's scan gate resolved for `viewerId`. */
+export async function listFileVersions(fileId: string, viewerId?: string | null): Promise<FileVersionEntry[]> {
   const rows = await db.fileVersion.findMany({
     where: { fileId },
     orderBy: { version: "desc" },
@@ -225,7 +236,13 @@ export async function listFileVersions(fileId: string): Promise<FileVersionEntry
     mimeType: v.mimeType,
     size: v.size.toString(),
     uploadedBy: v.uploadedBy,
+    uploadedById: v.uploadedById,
     uploadedAt: v.uploadedAt.toISOString(),
     supersededAt: v.createdAt.toISOString(),
+    scanStatus: v.scanStatus,
+    scanSignature: v.scanSignature,
+    scannedAt: v.scannedAt?.toISOString() ?? null,
+    scanEngine: v.scanEngine,
+    scanBlocked: scanBlock({ scanStatus: v.scanStatus, uploaderId: v.uploadedById }, viewerId),
   }));
 }
