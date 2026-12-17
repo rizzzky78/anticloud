@@ -3,7 +3,9 @@ import { type NextRequest } from "next/server";
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { buildObjectKey, putObjectCompensated } from "@/lib/storage";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { TOKEN_ROUTE_RATE_LIMIT, checkRateLimit, tokenRouteRateKey } from "@/lib/rate-limit";
+import { crossOriginRejection } from "@/lib/request-origin";
+import { auditIpFrom } from "@/lib/client-ip";
 import { AppError, toApiError, statusFor } from "@/lib/result";
 import { displayNameSchema, mimeTypeSchema } from "@/lib/paths";
 import { assertCanUpload } from "@/lib/folders";
@@ -55,6 +57,22 @@ export async function POST(
 ) {
   let reservedLinkId: string | null = null;
   try {
+    // Excluded from proxy.ts (it would truncate the body at 10 MB), so its
+    // CSRF origin check and anonymous token-route throttle run here.
+    const rejected = crossOriginRejection(request);
+    if (rejected) return rejected;
+    const routeLimit = await checkRateLimit(
+      tokenRouteRateKey(await clientIp()),
+      TOKEN_ROUTE_RATE_LIMIT.max,
+      TOKEN_ROUTE_RATE_LIMIT.windowSeconds,
+    ).catch(() => null); // fails open like the proxy: Redis down must not take links down
+    if (routeLimit && !routeLimit.allowed) {
+      return Response.json(
+        { code: "RATE_LIMITED", message: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(routeLimit.resetIn) } },
+      );
+    }
+
     const { token } = await params;
     const access = await getShareAccess(token);
     if (!access.ok) {
@@ -175,6 +193,7 @@ export async function POST(
       recordShareAccess(link, "UPLOAD", { detail }),
       recordAudit({
         actorId: null,
+        ip: auditIpFrom(request.headers),
         action: "share_link.upload",
         targetType: "file",
         targetId: id,

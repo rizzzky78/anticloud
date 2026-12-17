@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { redis } from "@/lib/redis";
 import { notify } from "@/lib/notify";
-import { getClientIp } from "@/lib/client-ip";
+import { resolveClientIp } from "@/lib/client-ip";
 
 /**
  * Public share links (plan/phase-14, extended for seamless sharing).
@@ -291,8 +291,11 @@ export function coarseIp(raw: string | null | undefined): string | null {
 }
 
 export async function clientIp(): Promise<string> {
-  // Trusted address from proxy.ts, never the spoofable left-most XFF entry.
-  return getClientIp();
+  // Resolved from the request itself (the last X-Forwarded-For hop, never the
+  // spoofable left-most entry), not from the header proxy.ts writes: the
+  // streaming /api/s/[token]/upload route is excluded from the proxy, so a
+  // client-sent x-client-ip would reach it unchecked. Same value either way.
+  return resolveClientIp(await headers());
 }
 
 /** Short, human-readable user agent: browser + OS, never the full string. */

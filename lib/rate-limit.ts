@@ -9,6 +9,14 @@ import { redis, redisKey, NS } from "@/lib/redis";
 export const UPLOAD_RATE_LIMIT = { max: 300, windowSeconds: 60 } as const;
 export const REPLACE_RATE_LIMIT = { max: 20, windowSeconds: 60 } as const;
 
+/**
+ * Anonymous bearer-token routes (share links, permanent URLs), per client
+ * address. Applied by proxy.ts, and by /api/s/[token]/upload itself since that
+ * streaming route is excluded from the proxy.
+ */
+export const TOKEN_ROUTE_RATE_LIMIT = { max: 120, windowSeconds: 60 } as const;
+export const tokenRouteRateKey = (ip: string) => `token-route:${ip}`;
+
 export const uploadRateKey = (userId: string) => `upload:${userId}`;
 export const replaceRateKey = (userId: string) => `replace:${userId}`;
 

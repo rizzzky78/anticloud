@@ -2,14 +2,11 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { redis } from '@/lib/redis';
 import { env, appOrigins } from '@/lib/env';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { TOKEN_ROUTE_RATE_LIMIT, checkRateLimit, tokenRouteRateKey } from '@/lib/rate-limit';
 import { CLIENT_IP_HEADER, resolveClientIp } from '@/lib/client-ip';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-// Anonymous token routes: share links, permanent URLs and the public viewer.
-const TOKEN_RATE_MAX = 120;
-const TOKEN_RATE_WINDOW = 60;
 
 function getSessionCookie(request: NextRequest) {
   // Better-Auth uses the __Secure- prefix only when served over HTTPS.
@@ -123,7 +120,7 @@ export async function proxy(request: NextRequest) {
   // Bearer-token routes are unauthenticated: throttle per client address.
   // Fails open — a Redis outage must not take shared links down.
   if (isTokenRoute) {
-    const limit = await checkRateLimit(`token-route:${clientIp}`, TOKEN_RATE_MAX, TOKEN_RATE_WINDOW)
+    const limit = await checkRateLimit(tokenRouteRateKey(clientIp), TOKEN_ROUTE_RATE_LIMIT.max, TOKEN_ROUTE_RATE_LIMIT.windowSeconds)
       .catch(() => null);
     if (limit && !limit.allowed) {
       return jsonError('RATE_LIMITED', 'Too many requests', 429, { 'Retry-After': String(limit.resetIn) });
@@ -160,13 +157,11 @@ export async function proxy(request: NextRequest) {
  * `proxyClientMaxBodySize` (10 MB), so every larger upload failed as
  * "incomplete". Those routes run the CSRF origin check and trusted client-IP
  * resolution themselves (`lib/request-origin#crossOriginRejection`,
- * `lib/client-ip#resolveClientIp`).
- * ponytail: /api/s/[token]/upload still passes through the proxy and keeps the
- * 10 MB ceiling; exclude it the same way once its IP-keyed limits read
- * `resolveClientIp` instead of the proxy header.
+ * `lib/client-ip#resolveClientIp`); the share upload also applies the
+ * token-route throttle.
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/files/upload|api/files/[^/]+/replace).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/files/upload|api/files/[^/]+/replace|api/s/[^/]+/upload).*)",
   ],
 };
