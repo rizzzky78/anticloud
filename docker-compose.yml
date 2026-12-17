@@ -6,6 +6,9 @@
 # Services:
 #   - anticloud-production : Next.js 16 web server (Bun runtime, standalone)
 #   - anticloud-worker     : background job consumer (worker.ts)
+#   - clamav               : clamd antivirus daemon (plan/phase-25), worker-only
+#   - gotenberg            : LibreOffice conversion API for office previews
+#                            (plan/phase-26), worker-only
 #
 # Topology:
 #                          host:3070 (HTTP)
@@ -99,8 +102,15 @@ services:
     restart: unless-stopped
 
     # Start after the web service has applied migrations and is reachable.
+    # clamav/gotenberg only need to be started, not healthy: jobs that reach
+    # them early retry with backoff, and other jobs are not held back while
+    # clamd downloads its signature database on first boot.
     depends_on:
       anticloud-production:
+        condition: service_started
+      clamav:
+        condition: service_started
+      gotenberg:
         condition: service_started
 
     env_file:
@@ -114,6 +124,62 @@ services:
 
     networks:
       - anticloud-net
+
+  # ---------------------------------------------------------------------------
+  # ClamAV (plan/phase-25) — clamd + freshclam. Scanned by the worker over TCP
+  # :3310 on the private network. NO published ports: clamd has no auth.
+  # Needs ~1.5 GB RAM for the signature database; first boot downloads it
+  # (1-5 min) before clamd listens.
+  # ---------------------------------------------------------------------------
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: anticloud-clamav
+    restart: unless-stopped
+    mem_limit: 2g
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - ./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    networks:
+      - anticloud-net
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+
+  # ---------------------------------------------------------------------------
+  # Gotenberg (plan/phase-26) — LibreOffice behind an HTTP API; the worker
+  # converts page 1 of office documents to PDF for thumbnails. The
+  # libreoffice-only variant has no Chromium (no HTML/URL routes), and
+  # download-from is disabled (SSRF). NO published ports: no auth.
+  # ---------------------------------------------------------------------------
+  gotenberg:
+    image: gotenberg/gotenberg:8-libreoffice
+    container_name: anticloud-gotenberg
+    restart: unless-stopped
+    mem_limit: 1g
+    command:
+      - gotenberg
+      - --api-timeout=90s
+      - --api-disable-download-from
+      - --libreoffice-restart-after=10
+      - --libreoffice-auto-start
+      - --log-level=warn
+    networks:
+      - anticloud-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+# =============================================================================
+# Persistent volumes.
+# =============================================================================
+volumes:
+  clamav-db:
 
 # =============================================================================
 # Private bridge network for app <-> worker traffic.

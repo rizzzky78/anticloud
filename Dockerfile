@@ -157,7 +157,10 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-RUN apk add --no-cache openssl ca-certificates
+# Preview renderers (plan/phase-26): poppler-utils (pdftoppm, PDF page 1),
+# ffmpeg (video frames, audio cover art / waveforms), fonts + fontconfig for
+# librsvg text/SVG rendering. Run as separate processes, never linked.
+RUN apk add --no-cache openssl ca-certificates poppler-utils ffmpeg font-dejavu fontconfig
 
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 --ingroup nodejs nodejs

@@ -10,6 +10,8 @@
 #   Postgres  localhost:15432
 #   Redis     localhost:16379
 #   MinIO     localhost:19000   (console :19001)
+#   ClamAV    localhost:13310   (clamd TCP, plan/phase-25)
+#   Gotenberg localhost:13000   (office previews, plan/phase-26)
 #
 # Credentials come from `.env` (LOCAL_PG_* / MINIO_ACCESS_KEY / MINIO_SECRET_KEY)
 # and must match DATABASE_URL / MINIO_* there. Data lives in named volumes, so
@@ -64,7 +66,35 @@ services:
     volumes:
       - miniodata:/data
 
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes:
+      - clamavdata:/var/lib/clamav
+      - ./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    ports:
+      - "127.0.0.1:13310:3310"
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 300s
+
+  gotenberg:
+    image: gotenberg/gotenberg:8-libreoffice
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --api-timeout=90s
+      - --api-disable-download-from
+      - --libreoffice-restart-after=10
+      - --libreoffice-auto-start
+    ports:
+      - "127.0.0.1:13000:3000"
+
 volumes:
+  clamavdata:
   pgdata:
   redisdata:
   miniodata:
