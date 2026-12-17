@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { getFileMeta } from "@/lib/file-meta";
 import { getCachedAccess } from "@/lib/permissions";
 import { isFileLocked } from "@/lib/file-password";
+import { scanBlock } from "@/lib/scan";
 import { db } from "@/lib/db";
 import { formatBytes } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,12 @@ export default async function FileViewPage({ params }: PageProps) {
   // One response for missing and forbidden, so ids can't be probed.
   if (!file || file.deletedAt || !level) notFound();
   if (lock && (await isFileLocked(lock, level))) redirect(`/files/${encodeURIComponent(id)}`);
+  /** Withheld by the antivirus gate: the detail page explains why. */
+  const blocked = scanBlock(
+    { scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId },
+    user.id,
+  );
+  if (blocked) redirect(`/files/${encodeURIComponent(id)}`);
 
   return (
     <div className="flex h-dvh flex-col bg-muted/30">

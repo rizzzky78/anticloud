@@ -55,6 +55,7 @@ export function fileEntry(over: Partial<FileListEntry> = {}): FileListEntry {
     version: 1,
     hasThumbnail: false,
     scanStatus: null,
+    contentBlocked: null,
     createdAt: now,
     updatedAt: now,
     bucket: "today" as FileListEntry["bucket"],

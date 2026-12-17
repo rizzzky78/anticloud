@@ -20,6 +20,8 @@ export interface ViewerFile {
   size: string | number;
   /** Password-protected: the bytes stay locked until unlocked on the detail page. */
   hasPassword?: boolean;
+  /** Withheld by the antivirus gate for this viewer (lib/scan.ts). */
+  contentBlocked?: "INFECTED" | "SCAN_PENDING" | null;
 }
 
 /** Search param holding the id of the file open in the viewer. */
@@ -256,7 +258,7 @@ export function AppFileViewer({
       onReachEnd={onReachEnd}
       renderActions={(f) => (
         <>
-          {!f.hasPassword && (
+          {!f.hasPassword && !f.contentBlocked && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" asChild>
@@ -268,7 +270,7 @@ export function AppFileViewer({
               <TooltipContent>Download</TooltipContent>
             </Tooltip>
           )}
-          {!f.hasPassword && canPreview(f.mimeType, f.displayName, f.size) && (
+          {!f.hasPassword && !f.contentBlocked && canPreview(f.mimeType, f.displayName, f.size) && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" asChild>
@@ -289,7 +291,26 @@ export function AppFileViewer({
         </>
       )}
       renderContent={(f) =>
-        f.hasPassword ? (
+        f.contentBlocked ? (
+          <ViewerFallback
+            file={f}
+            locked
+            title={
+              f.contentBlocked === "INFECTED"
+                ? "Blocked by the antivirus scanner"
+                : "This file is being scanned for viruses"
+            }
+            hint={
+              f.contentBlocked === "INFECTED"
+                ? "The scanner flagged this file as malware, so it can't be previewed or downloaded."
+                : "It can be previewed and downloaded once the scan finishes."
+            }
+          >
+            <Button asChild size="sm">
+              <Link href={`/files/${f.id}`}>Open details</Link>
+            </Button>
+          </ViewerFallback>
+        ) : f.hasPassword ? (
           <ViewerFallback
             file={f}
             locked

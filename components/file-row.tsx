@@ -50,7 +50,7 @@ import { RelativeDate } from "@/components/relative-date";
 import { canManage } from "@/lib/ui-access";
 import { getFileIcon } from "@/components/file-list-types";
 import { FileThumbnail } from "@/components/file-thumbnail";
-import { ScanStatusBadge } from "@/components/scan-status-badge";
+import { ScanStatusBadge, scanBlockReason } from "@/components/scan-status-badge";
 import { RenameDialog } from "@/components/rename-dialog";
 import { MoveDialog } from "@/components/move-dialog";
 import { VisibilityDialog } from "@/components/visibility-dialog";
@@ -140,17 +140,30 @@ export function FileRow({
     );
   };
 
+  /** Why the antivirus gate withholds this file's bytes from the viewer, if it does. */
+  const downloadBlockedReason = scanBlockReason(file.contentBlocked, file.scanStatus);
+
   const dropdownMenuItems = (
     <>
-      <DropdownMenuItem asChild>
-        <a
-          href={`/api/files/${file.id}?download=1`}
-          download={file.displayName}
-          className="flex items-center w-full"
-        >
-          <Download className="size-4 mr-2 text-muted-foreground" /> Download
-        </a>
-      </DropdownMenuItem>
+      {downloadBlockedReason ? (
+        wrapWithTooltip(
+          <DropdownMenuItem disabled>
+            <Download className="size-4 mr-2 text-muted-foreground" /> Download
+          </DropdownMenuItem>,
+          true,
+          downloadBlockedReason,
+        )
+      ) : (
+        <DropdownMenuItem asChild>
+          <a
+            href={`/api/files/${file.id}?download=1`}
+            download={file.displayName}
+            className="flex items-center w-full"
+          >
+            <Download className="size-4 mr-2 text-muted-foreground" /> Download
+          </a>
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem asChild>
         <Link href={`/files/${file.id}`} className="flex items-center w-full">
           <Settings className="size-4 mr-2 text-muted-foreground" /> Configure

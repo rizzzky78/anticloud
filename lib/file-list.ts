@@ -5,6 +5,7 @@ import { isolationGateSql } from "@/lib/folders";
 import { getJSON, setJSON } from "@/lib/cache";
 import { NS, redisKey } from "@/lib/redis";
 import { currentSearchEpoch } from "@/lib/search";
+import { scanBlock, type ScanBlock } from "@/lib/scan";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -37,6 +38,8 @@ export interface FileListEntry {
   hasThumbnail: boolean;
   /** Antivirus verdict of the current content (plan/phase-25); null = never scanned. */
   scanStatus: ScanStatus | null;
+  /** Whether the antivirus gate withholds the bytes from this viewer (lib/scan.ts). */
+  contentBlocked: ScanBlock;
   createdAt: string;
   updatedAt: string;
   bucket: BucketKey;
@@ -95,6 +98,7 @@ interface RawFileRow {
   version: number;
   has_thumbnail: boolean;
   scan_status: ScanStatus | null;
+  uploader_id: string | null;
   name_key: string;
   created_at: Date;
   updated_at: Date;
@@ -159,6 +163,7 @@ function selectCols(userId: string | null): Prisma.Sql {
   f.version,
   (f."thumbnailKey" IS NOT NULL) AS has_thumbnail,
   f."scanStatus"::text    AS scan_status,
+  COALESCE(f."contentUploadedById", f."ownerId") AS uploader_id,
   lower(f."displayName")  AS name_key,
   f."createdAt"           AS created_at,
   f."updatedAt"           AS updated_at,
@@ -166,7 +171,7 @@ function selectCols(userId: string | null): Prisma.Sql {
 `;
 }
 
-function toEntry(r: RawFileRow): FileListEntry {
+function toEntry(r: RawFileRow, viewerId: string | null): FileListEntry {
   return {
     id: r.id,
     ownerId: r.owner_id,
@@ -183,13 +188,14 @@ function toEntry(r: RawFileRow): FileListEntry {
     version: r.version,
     hasThumbnail: r.has_thumbnail,
     scanStatus: r.scan_status,
+    contentBlocked: scanBlock({ scanStatus: r.scan_status, uploaderId: r.uploader_id }, viewerId),
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
     bucket: r.bucket,
   };
 }
 
-function groupRows(rows: RawFileRow[]): FileBucket[] {
+function groupRows(rows: RawFileRow[], viewerId: string | null): FileBucket[] {
   const map = new Map<string, FileListEntry[]>();
   const order: string[] = [];
 
@@ -198,7 +204,7 @@ function groupRows(rows: RawFileRow[]): FileBucket[] {
       map.set(r.bucket, []);
       order.push(r.bucket);
     }
-    map.get(r.bucket)!.push(toEntry(r));
+    map.get(r.bucket)!.push(toEntry(r, viewerId));
   }
 
   return order.map((key) => ({
@@ -312,12 +318,13 @@ export async function listFilesPage(
     first && (before ? hasMore : !!after || offset > 0) ? encodeCursor(first, sort, dir) : null;
 
   let buckets: FileBucket[];
-  if (sort === "date") buckets = groupRows(rows);
+  const viewerId = user?.id ?? null;
+  if (sort === "date") buckets = groupRows(rows, viewerId);
   // Name/size sorts read better as one flat list than as date buckets.
   else
     buckets = rows.length === 0
       ? []
-      : [{ key: "all", label: sort === "name" ? "By name" : "By size", files: rows.map(toEntry) }];
+      : [{ key: "all", label: sort === "name" ? "By name" : "By size", files: rows.map((r) => toEntry(r, viewerId)) }];
 
   return { buckets, nextCursor, prevCursor };
 }
@@ -543,11 +550,17 @@ function timeCursorSql(cursor: { d: Date; id: string } | null, ts: Prisma.Sql, i
   return Prisma.sql`AND (${ts}, ${id}) < ((${cursor.d.toISOString()}::timestamptz AT TIME ZONE 'UTC'), ${cursor.id})`;
 }
 
-function sidePage(rows: TimedRow[], pageSize: number, key: string, label: string): FilePage {
+function sidePage(
+  rows: TimedRow[],
+  pageSize: number,
+  key: string,
+  label: string,
+  viewerId: string,
+): FilePage {
   const page = rows.slice(0, pageSize);
   const last = page[page.length - 1];
   return {
-    buckets: page.length === 0 ? [] : [{ key, label, files: page.map(toEntry) }],
+    buckets: page.length === 0 ? [] : [{ key, label, files: page.map((r) => toEntry(r, viewerId)) }],
     nextCursor: rows.length > pageSize && last ? encodeTimeCursor(last.sort_at, last.id) : null,
     prevCursor: null,
   };
@@ -572,7 +585,7 @@ export async function listStarredFilesPage(
     ORDER BY s."createdAt" DESC, s."fileId" DESC
     LIMIT ${pageSize + 1}
   `;
-  return sidePage(rows, pageSize, "starred", "Starred");
+  return sidePage(rows, pageSize, "starred", "Starred", user.id);
 }
 
 /** First page of starred files (see `listStarredFilesPage`). */
@@ -628,7 +641,7 @@ export async function listRecentFilesPage(
     ORDER BY r.last_at DESC, r.file_id DESC
     LIMIT ${pageSize + 1}
   `;
-  return sidePage(rows, pageSize, "recent", "Recent");
+  return sidePage(rows, pageSize, "recent", "Recent", user.id);
 }
 
 /** First page of recent files (see `listRecentFilesPage`). */

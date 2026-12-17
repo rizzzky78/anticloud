@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
 import { getCachedAccess } from "@/lib/permissions";
 import { isFileLocked } from "@/lib/file-password";
+import { scanBlock } from "@/lib/scan";
 import { formatBytes, formatDate } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { LockedFileCard } from "@/components/locked-file-card";
@@ -68,6 +69,11 @@ export default async function PublicFilePage({ params }: PageProps) {
     );
   }
 
+  /** Withheld by the antivirus gate: no preview or download, and no reason shown. */
+  const blocked = scanBlock(
+    { scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId },
+    user?.id,
+  );
   const src = `/api/files/${file.id}`;
   const mime = file.mimeType;
   const Icon = getFileIcon(mime);
@@ -104,15 +110,23 @@ export default async function PublicFilePage({ params }: PageProps) {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex min-w-0 justify-center">
-            <FilePreview fileId={file.id} name={file.displayName} mimeType={mime} size={meta.size} />
-          </div>
+          {blocked ? (
+            <p className="rounded-md border bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
+              This file is not available for download right now.
+            </p>
+          ) : (
+            <div className="flex min-w-0 justify-center">
+              <FilePreview fileId={file.id} name={file.displayName} mimeType={mime} size={meta.size} />
+            </div>
+          )}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button asChild className="h-11 flex-1 sm:h-10">
-              <a href={`${src}?download=1`}>
-                <Download className="mr-2 size-4" /> Download
-              </a>
-            </Button>
+            {!blocked && (
+              <Button asChild className="h-11 flex-1 sm:h-10">
+                <a href={`${src}?download=1`}>
+                  <Download className="mr-2 size-4" /> Download
+                </a>
+              </Button>
+            )}
             {session && (
               <Button asChild variant="outline" className="h-11 flex-1 sm:h-10">
                 <Link href={`/files/${file.id}`}>

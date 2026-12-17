@@ -4,6 +4,7 @@ import { redis } from './redis';
 import { getJSON, setJSON } from './cache';
 import { accessibleFilesSql } from './permissions';
 import { FileMetaRecord } from './file-meta';
+import { scanBlock, type ScanBlock } from './scan';
 import crypto from 'crypto';
 
 export type SearchFilters = {
@@ -26,6 +27,8 @@ export type SearchResult = Omit<
   tags: string[];
   /** A worker-rendered preview exists for the current content (plan/phase-26). */
   hasThumbnail: boolean;
+  /** Whether the antivirus gate withholds the bytes from this viewer (lib/scan.ts). */
+  contentBlocked: ScanBlock;
 };
 
 /** Search filters from the `/search` URL params (shared by the page and the paging API). */
@@ -239,6 +242,7 @@ export async function searchFiles(
       contentUpdatedAt: true,
       thumbnailKey: true,
       scanStatus: true,
+      contentUploadedById: true,
       visibility: true,
       folderPath: true,
       guestAccess: true,
@@ -266,6 +270,10 @@ export async function searchFiles(
     contentUpdatedAt: file.contentUpdatedAt.toISOString(),
     hasThumbnail: file.thumbnailKey !== null,
     scanStatus: file.scanStatus,
+    contentBlocked: scanBlock(
+      { scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId },
+      user.id,
+    ),
     owner: file.owner,
     tags: file.tags.map((ft) => ft.tag.value),
     visibility: file.visibility,
