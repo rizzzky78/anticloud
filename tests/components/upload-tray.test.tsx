@@ -46,6 +46,15 @@ function row(name: string) {
 }
 
 describe("upload queue + <UploadTray>", () => {
+  it("reads 'Uploaded · scanning for viruses' while the server scan is pending", () => {
+    renderTray();
+    enqueue("a.pdf", "b.pdf");
+    FakeXhr.instances[0].respond(201, { id: "f1", scanStatus: "PENDING" });
+    FakeXhr.instances[1].respond(201, { id: "f2", scanStatus: null });
+    expect(within(row("a.pdf")).getByText("Uploaded · scanning for viruses")).toBeInTheDocument();
+    expect(within(row("b.pdf")).getByText("Uploaded to /docs")).toBeInTheDocument();
+  });
+
   it("uploads in parallel up to the limit and starts the next as a slot frees", () => {
     renderTray();
     enqueue("a.pdf", "b.png", "c.mp4", "d.zip");

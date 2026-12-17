@@ -192,7 +192,8 @@ function UploadRow({
         )}
         {task.status === "success" && (
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <CheckCircle2 className="size-3.5" /> Uploaded to {task.folderPath}
+            <CheckCircle2 className="size-3.5" />
+            {task.scanning ? "Uploaded · scanning for viruses" : `Uploaded to ${task.folderPath}`}
           </p>
         )}
         {task.status === "error" && (

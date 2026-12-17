@@ -43,6 +43,8 @@ export interface UploadTask {
   status: UploadStatus;
   progress: number;
   error?: string;
+  /** Uploaded, and the server is still scanning it for viruses (plan/phase-25). */
+  scanning?: boolean;
 }
 
 export interface UploadOptions {
@@ -195,11 +197,15 @@ function start(task: UploadTask) {
       rateLimitHits.delete(task.id);
       batchOk++;
       useUploads.setState((s) => ({ completed: s.completed + 1 }));
-      // The server reports identical files the user can already see.
+      // The server reports identical files the user can already see, and
+      // whether the new content still awaits its antivirus scan.
+      let scanning = false;
       try {
         const res = JSON.parse(xhr.responseText) as {
           duplicates?: { displayName: string; folderPath: string }[];
+          scanStatus?: string | null;
         };
+        scanning = res.scanStatus === "PENDING";
         const dup = res.duplicates?.[0];
         if (dup) {
           toast.info(`"${task.name}" is identical to "${dup.displayName}" in ${dup.folderPath}.`);
@@ -207,7 +213,7 @@ function start(task: UploadTask) {
       } catch {
         // Response without a body is fine.
       }
-      finish(task.id, { status: "success", progress: 100 });
+      finish(task.id, { status: "success", progress: 100, scanning });
       return;
     }
     if (xhr.status === 429) {
