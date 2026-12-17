@@ -64,6 +64,8 @@ interface UploadDialogProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   currentFolderPath: string;
+  /** Files to preselect each time the dialog opens (e.g. dropped onto a folder page). */
+  initialFiles?: PickedFile[];
 }
 
 interface PendingFile {
@@ -73,7 +75,7 @@ interface PendingFile {
   relativeDir: string;
 }
 
-type PickedFile = Omit<PendingFile, "id">;
+export type PickedFile = Omit<PendingFile, "id">;
 
 type ConflictChoice = "replace" | "keep" | "skip";
 
@@ -176,6 +178,39 @@ async function walkEntry(entry: FileSystemEntry, dir: string, out: PickedFile[])
 }
 
 /**
+ * Read a drop's files and folders. Call it synchronously from the `drop`
+ * handler: the item list is emptied once the event returns. Resolves to an
+ * empty list when nothing could be read.
+ */
+export async function readDroppedFiles(dataTransfer: DataTransfer): Promise<PickedFile[]> {
+  const entries = Array.from(dataTransfer.items ?? [], (item) =>
+    item.kind === "file" ? item.webkitGetAsEntry() : null,
+  ).filter((entry): entry is FileSystemEntry => entry !== null);
+  // No entry API (older browsers): plain files only.
+  if (entries.length === 0) return fromFileList(dataTransfer.files);
+  const picked: PickedFile[] = [];
+  try {
+    for (const entry of entries) await walkEntry(entry, "", picked);
+  } catch {
+    toast.error("Some dropped items could not be read.");
+  }
+  return picked;
+}
+
+/** Drop files over the per-file upload limit, telling the user which. */
+function toPending(picked: PickedFile[]): PendingFile[] {
+  const out: PendingFile[] = [];
+  for (const { file, relativeDir } of picked) {
+    if (file.size > 2 * 1024 * 1024 * 1024) {
+      toast.error(`File ${file.name} exceeds the 2 GiB upload limit.`);
+      continue;
+    }
+    out.push({ id: newClientId(), file, relativeDir });
+  }
+  return out;
+}
+
+/**
  * Pick files and their settings, then hand them to the background upload
  * queue (`lib/upload-queue`). The dialog closes once uploads start; progress,
  * cancel and retry live in the upload tray, so the app stays usable.
@@ -184,6 +219,7 @@ export function UploadDialog({
   isOpen,
   onOpenChange,
   currentFolderPath,
+  initialFiles,
 }: UploadDialogProps) {
   const [destination, setDestination] = useState<FolderChoice>({
     parent: currentFolderPath,
@@ -210,11 +246,11 @@ export function UploadDialog({
       setPassword("");
       setTtlPreset("never");
       setCustomExpiry(undefined);
-      setQueue([]);
+      setQueue(initialFiles ? toPending(initialFiles) : []);
       setIsStarting(false);
       setReview(null);
     }
-  }, [isOpen, currentFolderPath]);
+  }, [isOpen, currentFolderPath, initialFiles]);
 
   /**
    * Resolve the selected TTL to an absolute ISO expiry, or null for "never".
@@ -242,14 +278,7 @@ export function UploadDialog({
 
   // `relativeDir` recreates the picked/dropped folder tree under the destination.
   const addFilesToQueue = (picked: PickedFile[]) => {
-    const newItems: PendingFile[] = [];
-    for (const { file, relativeDir } of picked) {
-      if (file.size > 2 * 1024 * 1024 * 1024) {
-        toast.error(`File ${file.name} exceeds the 2 GiB upload limit.`);
-        continue;
-      }
-      newItems.push({ id: newClientId(), file, relativeDir });
-    }
+    const newItems = toPending(picked);
     setQueue((prev) => [...prev, ...newItems]);
   };
 
@@ -257,25 +286,10 @@ export function UploadDialog({
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    // Entries must be taken synchronously: the item list is emptied after the event.
-    const entries = Array.from(e.dataTransfer.items ?? [], (item) =>
-      item.kind === "file" ? item.webkitGetAsEntry() : null,
-    ).filter((entry): entry is FileSystemEntry => entry !== null);
-    if (entries.length === 0) {
-      // No entry API (older browsers): plain files only.
-      if (e.dataTransfer.files.length > 0) addFilesToQueue(fromFileList(e.dataTransfer.files));
-      return;
-    }
-    void (async () => {
-      const picked: PickedFile[] = [];
-      try {
-        for (const entry of entries) await walkEntry(entry, "", picked);
-      } catch {
-        toast.error("Some dropped items could not be read.");
-      }
+    void readDroppedFiles(e.dataTransfer).then((picked) => {
       if (picked.length > 0) addFilesToQueue(picked);
       else toast.error("The dropped folder is empty.");
-    })();
+    });
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {

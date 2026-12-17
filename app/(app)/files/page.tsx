@@ -10,6 +10,7 @@ import {
 } from "@/lib/file-list";
 import { FileList } from "@/components/file-list";
 import { FolderToolbar } from "@/components/folder-toolbar";
+import { FolderDropZone } from "@/components/folder-drop-zone";
 import { SortSelect } from "@/components/sort-select";
 import { PageHeader } from "@/components/page-header";
 import { getFolderAccess } from "@/lib/folders";
@@ -84,7 +85,11 @@ export default async function FilesPage({ searchParams }: PageProps) {
   }).toString()}`;
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <FolderDropZone
+      currentFolderPath={folderPath}
+      canUpload={folderAccess.canUpload}
+      className="flex flex-1 flex-col gap-6"
+    >
       <PageHeader
         title={segments.length ? segments[segments.length - 1] : "Files"}
         eyebrow={
@@ -142,6 +147,6 @@ export default async function FilesPage({ searchParams }: PageProps) {
           currentFolderPath={folderPath}
         />
       </div>
-    </div>
+    </FolderDropZone>
   );
 }
