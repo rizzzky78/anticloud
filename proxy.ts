@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 import { redis } from '@/lib/redis';
 import { env, appOrigins } from '@/lib/env';
 import { checkRateLimit } from '@/lib/rate-limit';
-import { CLIENT_IP_HEADER } from '@/lib/client-ip';
+import { CLIENT_IP_HEADER, resolveClientIp } from '@/lib/client-ip';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -15,20 +15,6 @@ function getSessionCookie(request: NextRequest) {
   // Better-Auth uses the __Secure- prefix only when served over HTTPS.
   return request.cookies.get("better-auth.session_token") ||
          request.cookies.get("__Secure-better-auth.session_token");
-}
-
-/**
- * The client address as seen by the nearest proxy: the LAST X-Forwarded-For
- * entry (Next.js fills the header from the socket when it is absent).
- * ponytail: assumes at most one proxy hop (Cloudflare tunnel or none); a
- * multi-hop setup would need a configurable hop count.
- */
-function resolveClientIp(request: NextRequest): string {
-  const hops = (request.headers.get('x-forwarded-for') ?? '')
-    .split(',')
-    .map((h) => h.trim())
-    .filter(Boolean);
-  return hops.at(-1) ?? 'unknown';
 }
 
 function isHttps(request: NextRequest): boolean {
@@ -97,7 +83,7 @@ export async function proxy(request: NextRequest) {
 
   // A single trusted client-IP header for rate limiting and audit (also read
   // by Better-Auth). Any client-supplied value is overwritten here.
-  const clientIp = resolveClientIp(request);
+  const clientIp = resolveClientIp(request.headers);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(CLIENT_IP_HEADER, clientIp);
 
@@ -168,8 +154,19 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+/**
+ * Streaming upload routes are excluded: whenever the proxy matches a request
+ * with a body, Next.js buffers that body in memory and truncates it at
+ * `proxyClientMaxBodySize` (10 MB), so every larger upload failed as
+ * "incomplete". Those routes run the CSRF origin check and trusted client-IP
+ * resolution themselves (`lib/request-origin#crossOriginRejection`,
+ * `lib/client-ip#resolveClientIp`).
+ * ponytail: /api/s/[token]/upload still passes through the proxy and keeps the
+ * 10 MB ceiling; exclude it the same way once its IP-keyed limits read
+ * `resolveClientIp` instead of the proxy header.
+ */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/files/upload|api/files/[^/]+/replace).*)",
   ],
 };

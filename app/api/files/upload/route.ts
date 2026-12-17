@@ -13,6 +13,8 @@ import { hashStream } from "@/lib/checksum";
 import { resolveUploadMime } from "@/lib/file-sniff";
 import { findDuplicates } from "@/lib/duplicates";
 import { filePasswordSchema, hashFilePassword } from "@/lib/file-password";
+import { crossOriginRejection } from "@/lib/request-origin";
+import { auditIpFrom } from "@/lib/client-ip";
 import type { Role } from "@prisma/client";
 
 export const runtime = "nodejs";
@@ -69,6 +71,11 @@ function decodeHeader(value: string | null): string | null {
  */
 export async function POST(request: NextRequest) {
   try {
+    // Excluded from proxy.ts (it would truncate the body at 10 MB), so the
+    // CSRF origin check it applies to every other mutating route runs here.
+    const rejected = crossOriginRejection(request);
+    if (rejected) return rejected;
+
     const session = await getCurrentUser();
     if (!session) {
       return Response.json(
@@ -92,7 +99,8 @@ export async function POST(request: NextRequest) {
 
     const contentLengthRaw = request.headers.get("content-length");
     const size = contentLengthRaw ? parseInt(contentLengthRaw, 10) : NaN;
-    if (!Number.isFinite(size) || size <= 0) {
+    // Empty files are valid (folder uploads often carry .gitkeep, __init__.py).
+    if (!Number.isFinite(size) || size < 0) {
       return Response.json(
         { code: "BAD_REQUEST", message: "Content-Length header is required" },
         { status: 400 },
@@ -119,7 +127,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = request.body;
-    if (!body) {
+    if (!body && size > 0) {
       return Response.json(
         { code: "BAD_REQUEST", message: "Request body is empty" },
         { status: 400 },
@@ -143,9 +151,9 @@ export async function POST(request: NextRequest) {
 
     // Convert Web ReadableStream → Node.js Readable so MinIO can consume it.
     // The stream is never written to disk; it flows directly to object storage.
-    const nodeStream = Readable.fromWeb(
-      body as Parameters<typeof Readable.fromWeb>[0],
-    );
+    const nodeStream = body
+      ? Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0])
+      : Readable.from([]);
     // Client cancel / refresh / tab close: fail the stream at once so storage
     // aborts the multipart upload and drops the parts already received.
     const onAbort = () => nodeStream.destroy(new Error("Upload aborted by client"));
@@ -204,6 +212,7 @@ export async function POST(request: NextRequest) {
       queueThumbnail({ id, mimeType, size: BigInt(size) }),
       recordAudit({
         actorId: session.user.id,
+        ip: auditIpFrom(request.headers),
         action: "file.upload",
         targetType: "file",
         targetId: id,

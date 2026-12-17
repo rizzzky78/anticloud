@@ -188,7 +188,7 @@ function UploadRow({
           </div>
         )}
         {task.status === "queued" && (
-          <p className="text-xs text-muted-foreground">Waiting…</p>
+          <p className="text-xs text-muted-foreground">{task.error || "Waiting…"}</p>
         )}
         {task.status === "success" && (
           <p className="flex items-center gap-1 text-xs text-muted-foreground">

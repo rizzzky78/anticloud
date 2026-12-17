@@ -84,16 +84,25 @@ describe("POST /api/files/upload", () => {
     expect((await getStorageUsage(owner.id)).live).toBe(BigInt(5));
   });
 
-  it("requires a positive Content-Length", async () => {
+  it("requires a valid Content-Length", async () => {
     const owner = await createUser();
     actAs(owner);
-    for (const len of [undefined, "0", "-5", "abc"]) {
+    for (const len of [undefined, "-5", "abc"]) {
       const headers: Record<string, string> = { "x-display-name": "x.txt", "content-type": "text/plain" };
       if (len !== undefined) headers["content-length"] = len;
       const res = await rawUpload(headers, len === undefined ? undefined : Buffer.from("x"));
       expect(res.status).toBe(400);
       expect(await readJson(res)).toEqual({ code: "BAD_REQUEST", message: "Content-Length header is required" });
     }
+  });
+
+  it("accepts an empty file (Content-Length 0)", async () => {
+    const owner = await createUser();
+    actAs(owner);
+    const res = await rawUpload({ "content-length": "0", "x-display-name": ".gitkeep", "content-type": "text/plain" });
+    expect(res.status).toBe(201);
+    const { id } = await readJson<{ id: string }>(res);
+    expect(await fileRow(id)).toMatchObject({ displayName: ".gitkeep", size: BigInt(0), sha256: sha256("") });
   });
 
   it("rejects declared sizes above the 2 GiB cap before reading the body", async () => {

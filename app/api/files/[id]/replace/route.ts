@@ -12,6 +12,8 @@ import { assertWithinQuota, bustStorageUsage } from "@/lib/quota";
 import { hashStream } from "@/lib/checksum";
 import { resolveUploadMime } from "@/lib/file-sniff";
 import { toApiError, statusFor } from "@/lib/result";
+import { crossOriginRejection } from "@/lib/request-origin";
+import { auditIpFrom } from "@/lib/client-ip";
 
 export const runtime = "nodejs";
 
@@ -36,6 +38,11 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    // Excluded from proxy.ts (it would truncate the body at 10 MB), so the
+    // CSRF origin check it applies to every other mutating route runs here.
+    const rejected = crossOriginRejection(request);
+    if (rejected) return rejected;
+
     const { id } = await params;
 
     const session = await getCurrentUser();
@@ -80,7 +87,8 @@ export async function PUT(
 
     const contentLengthRaw = request.headers.get("content-length");
     const size = contentLengthRaw ? parseInt(contentLengthRaw, 10) : NaN;
-    if (!Number.isFinite(size) || size <= 0) {
+    // An empty replacement is valid content, same as an empty upload.
+    if (!Number.isFinite(size) || size < 0) {
       return Response.json(
         { code: "BAD_REQUEST", message: "Content-Length header is required" },
         { status: 400 },
@@ -94,7 +102,7 @@ export async function PUT(
     }
 
     const body = request.body;
-    if (!body) {
+    if (!body && size > 0) {
       return Response.json(
         { code: "BAD_REQUEST", message: "Request body is empty" },
         { status: 400 },
@@ -109,9 +117,9 @@ export async function PUT(
     const declaredMime = mime.success ? mime.data : file.mimeType;
 
     const { key: newKey } = buildObjectKey();
-    const nodeStream = Readable.fromWeb(
-      body as Parameters<typeof Readable.fromWeb>[0],
-    );
+    const nodeStream = body
+      ? Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0])
+      : Readable.from([]);
     // Client cancel / refresh: fail the stream so the partial upload is dropped.
     const onAbort = () => nodeStream.destroy(new Error("Upload aborted by client"));
     if (request.signal.aborted) onAbort();
@@ -158,6 +166,7 @@ export async function PUT(
     const { recordAudit } = await import("@/lib/audit");
     await recordAudit({
       actorId: session.user.id,
+      ip: auditIpFrom(request.headers),
       action: "file.replace",
       targetType: "file",
       targetId: id,

@@ -5,6 +5,29 @@
  */
 export const CLIENT_IP_HEADER = "x-client-ip";
 
+/**
+ * The client address as seen by the nearest proxy: the LAST X-Forwarded-For
+ * entry (Next.js fills the header from the socket when it is absent).
+ * `proxy.ts` writes this into `CLIENT_IP_HEADER`; route handlers excluded from
+ * the proxy matcher (streaming uploads) call it directly, because there a
+ * client-sent `x-client-ip` is not overwritten and cannot be trusted.
+ * ponytail: assumes at most one proxy hop (Cloudflare tunnel or none); a
+ * multi-hop setup would need a configurable hop count.
+ */
+export function resolveClientIp(headers: Headers): string {
+  const hops = (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+  return hops.at(-1) ?? "unknown";
+}
+
+/** `resolveClientIp` for an audit row: null instead of "unknown". */
+export function auditIpFrom(headers: Headers): string | null {
+  const ip = resolveClientIp(headers);
+  return ip === "unknown" ? null : ip;
+}
+
 export function clientIpFrom(headers: Headers): string {
   return headers.get(CLIENT_IP_HEADER) || "unknown";
 }

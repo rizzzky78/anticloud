@@ -18,6 +18,14 @@ import { toast } from "sonner";
  */
 export const MAX_PARALLEL_UPLOADS = 3;
 const STORAGE_PREFIX = "anticloud:uploads:";
+/**
+ * The server allows a fixed number of uploads per minute (lib/rate-limit.ts).
+ * A large folder upload hits it: instead of failing every remaining file,
+ * the whole queue pauses for the server's Retry-After and resumes on its own.
+ * Each file gets this many rate-limited attempts before it is marked failed.
+ */
+const MAX_RATE_LIMIT_RETRIES = 5;
+const DEFAULT_RETRY_AFTER_SECONDS = 30;
 
 export type UploadStatus = "queued" | "uploading" | "success" | "error" | "interrupted";
 
@@ -60,6 +68,10 @@ export const useUploads = create<UploadState>(() => ({
 const files = new Map<string, File>();
 const passwords = new Map<string, string>();
 const requests = new Map<string, XMLHttpRequest>();
+const rateLimitHits = new Map<string, number>();
+// Queue-wide pause after a 429, so parallel slots do not keep hammering.
+let pausedUntil = 0;
+let resumeTimer: ReturnType<typeof setTimeout> | null = null;
 // Outcome of the current batch, reported once the queue drains.
 let batchOk = 0;
 let batchFailed = 0;
@@ -77,6 +89,16 @@ function releaseTask(id: string) {
   requests.delete(id);
   files.delete(id);
   passwords.delete(id);
+  rateLimitHits.delete(id);
+}
+
+function pauseQueue(seconds: number) {
+  pausedUntil = Math.max(pausedUntil, Date.now() + seconds * 1000);
+  if (resumeTimer) clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => {
+    resumeTimer = null;
+    pump();
+  }, pausedUntil - Date.now());
 }
 
 /** Save unfinished items so a reload can report and retry them. */
@@ -170,6 +192,7 @@ function start(task: UploadTask) {
     if (xhr.status === 201) {
       files.delete(task.id);
       passwords.delete(task.id);
+      rateLimitHits.delete(task.id);
       batchOk++;
       useUploads.setState((s) => ({ completed: s.completed + 1 }));
       // The server reports identical files the user can already see.
@@ -186,6 +209,21 @@ function start(task: UploadTask) {
       }
       finish(task.id, { status: "success", progress: 100 });
       return;
+    }
+    if (xhr.status === 429) {
+      const hits = (rateLimitHits.get(task.id) ?? 0) + 1;
+      if (hits <= MAX_RATE_LIMIT_RETRIES) {
+        rateLimitHits.set(task.id, hits);
+        requests.delete(task.id);
+        // Back in line; `queued` keeps the batch open, so no toast fires yet.
+        patch(task.id, {
+          status: "queued",
+          progress: 0,
+          error: "Upload limit reached. Resuming automatically…",
+        });
+        pauseQueue(Number(xhr.getResponseHeader("Retry-After")) || DEFAULT_RETRY_AFTER_SECONDS);
+        return;
+      }
     }
     let error = "Upload failed";
     try {
@@ -206,6 +244,7 @@ function start(task: UploadTask) {
 
 /** Start queued items while parallel slots are free. */
 function pump() {
+  if (Date.now() < pausedUntil) return;
   // Re-read live state each turn: `start` can re-enter `pump` when it fails
   // synchronously, and always moves the item out of "queued", so this ends.
   for (;;) {
