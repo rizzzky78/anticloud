@@ -3,7 +3,8 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { db } from "@/lib/db";
 import { JobsClient } from "./jobs-client";
 import { BriefcaseIcon } from "lucide-react";
-import { redis, redisKey, NS } from "@/lib/redis";
+import { redis } from "@/lib/redis";
+import { queueDepth as getQueueDepth } from "@/lib/jobs";
 import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function AdminJobsPage() {
   }
 
   // Fetch telemetry metrics
-  const queueDepth = await redis.llen(redisKey(NS.job, "queue")).catch(() => 0);
+  const queueDepth = await getQueueDepth().catch(() => 0);
   const cacheHits = parseInt(
     (await redis.get("metrics:cache_hits_total")) || "0",
     10,

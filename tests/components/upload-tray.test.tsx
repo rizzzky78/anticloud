@@ -9,11 +9,13 @@ import {
   enqueueUploads,
   useUploads,
 } from "@/lib/upload-queue";
-import { setup } from "../helpers/components-render";
+import { getScanStatus } from "@/actions/scan-status";
+import { ok, setup } from "../helpers/components-render";
 import { FakeXhr } from "../helpers/components-xhr";
 import { routerMock } from "../helpers/next-runtime";
 
 vi.mock("sonner", () => import("../helpers/components-sonner"));
+vi.mock("@/actions/scan-status", () => ({ getScanStatus: vi.fn() }));
 
 const USER_ID = "user-1";
 const STORAGE_KEY = `anticloud:uploads:${USER_ID}`;
@@ -46,13 +48,38 @@ function row(name: string) {
 }
 
 describe("upload queue + <UploadTray>", () => {
-  it("reads 'Uploaded · scanning for viruses' while the server scan is pending", () => {
+  it("reads 'Uploaded · waiting for virus scan' while the server scan is pending", () => {
     renderTray();
     enqueue("a.pdf", "b.pdf");
     FakeXhr.instances[0].respond(201, { id: "f1", scanStatus: "PENDING" });
     FakeXhr.instances[1].respond(201, { id: "f2", scanStatus: null });
-    expect(within(row("a.pdf")).getByText("Uploaded · scanning for viruses")).toBeInTheDocument();
+    expect(within(row("a.pdf")).getByText("Uploaded · waiting for virus scan")).toBeInTheDocument();
     expect(within(row("b.pdf")).getByText("Uploaded to /docs")).toBeInTheDocument();
+  });
+
+  it("follows the scan live until its verdict", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(getScanStatus)
+        .mockResolvedValueOnce(ok({ scanStatus: "PENDING" as const, phase: "scanning" as const }))
+        .mockResolvedValueOnce(ok({ scanStatus: "CLEAN" as const, phase: null }));
+      renderTray();
+      enqueue("a.pdf");
+      FakeXhr.instances[0].respond(201, { id: "f1", scanStatus: "PENDING" });
+
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(getScanStatus).toHaveBeenCalledWith({ fileId: "f1" });
+      expect(within(row("a.pdf")).getByText("Uploaded · scanning for viruses")).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(within(row("a.pdf")).getByText("Uploaded to /docs · no threats found")).toBeInTheDocument();
+      expect(useUploads.getState().completed).toBe(2);
+
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(getScanStatus).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uploads in parallel up to the limit and starts the next as a slot frees", () => {

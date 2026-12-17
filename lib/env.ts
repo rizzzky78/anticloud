@@ -104,10 +104,17 @@ const envSchema = z.object({
   // background. Empty or unset disables scanning.
   CLAMAV_HOST: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
   CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
-  // Idle socket timeout (no bytes either way), not the total scan time.
+  // Idle socket timeout (no bytes either way) while content streams to clamd.
   CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(60_000),
+  // How long to wait for clamd's verdict after the last byte: clamd sends
+  // nothing while it scans. Stays under the 30 min stale-job window (lib/jobs).
+  CLAMAV_SCAN_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(1_500_000).default(600_000),
+  // Scans the worker runs at once. Keep at or below clamd's MaxThreads
+  // (docker/clamav/clamd.conf), leaving a thread for PING/VERSION.
+  CLAMAV_SCAN_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(3),
   // Larger content is marked SKIPPED (not scanned). Keep at or below clamd's
-  // StreamMaxLength / MaxFileSize / MaxScanSize (docker/clamav/clamd.conf).
+  // StreamMaxLength / MaxFileSize / MaxScanSize (docker/clamav/clamd.conf);
+  // anything clamd refuses as too large is marked SKIPPED as well.
   CLAMAV_MAX_SCAN_MB: z.coerce.number().int().min(1).max(2048).default(512),
   // true: content awaiting a verdict is served only to its uploader.
   // false: only INFECTED content is blocked.

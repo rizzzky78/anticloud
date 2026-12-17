@@ -4,6 +4,7 @@ import { consumeJobs, promoteDueJobs, recoverAbandonedJobs, requeueStrandedJobs 
 import { compressFile } from './lib/compression';
 import { runMaintenance } from './lib/maintenance';
 import { db } from './lib/db';
+import { env } from './lib/env';
 import { filterAccessibleFileIds } from './lib/permissions';
 import { buildObjectKey, getObjectStream, KeyPrefix, putObject, removeObject } from './lib/storage';
 import { createZipNamer } from './lib/zip-names';
@@ -142,7 +143,7 @@ async function main() {
   if (recovered > 0) console.log(`Recovered ${recovered} abandoned job(s).`);
   startSchedulers();
 
-  await consumeJobs(async (job: Job) => {
+  const handleJob = async (job: Job) => {
     console.log(`Processing job ${job.id} of type ${job.type}...`);
 
     switch (job.type) {
@@ -181,7 +182,16 @@ async function main() {
       default:
         throw new Error(`Unknown job type: ${job.type}`);
     }
-  });
+  };
+
+  /**
+   * Scans drain their own lane, capped below clamd's MaxThreads as the
+   * ClamAV protocol docs advise for clients (bounded in-flight requests).
+   */
+  await Promise.all([
+    consumeJobs(handleJob),
+    consumeJobs(handleJob, { lane: "scan", concurrency: env.CLAMAV_SCAN_CONCURRENCY }),
+  ]);
 }
 
 main().catch(err => {

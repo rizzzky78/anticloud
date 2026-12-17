@@ -128,14 +128,15 @@ services:
   # ---------------------------------------------------------------------------
   # ClamAV (plan/phase-25) — clamd + freshclam. Scanned by the worker over TCP
   # :3310 on the private network. NO published ports: clamd has no auth.
-  # Needs ~1.5 GB RAM for the signature database; first boot downloads it
-  # (1-5 min) before clamd listens.
+  # The official docs ask for at least 3 GiB RAM (4 GiB preferred); with
+  # ConcurrentDatabaseReload off a single database stays loaded. First boot
+  # downloads the signatures (1-5 min) before clamd listens.
   # ---------------------------------------------------------------------------
   clamav:
     image: clamav/clamav:1.4
     container_name: anticloud-clamav
     restart: unless-stopped
-    mem_limit: 2g
+    mem_limit: 3g
     volumes:
       - clamav-db:/var/lib/clamav
       - ./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro

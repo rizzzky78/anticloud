@@ -191,7 +191,7 @@ export function RequestUploadForm({ token, maxBytes, allowedExtensions, uploadsL
               {it.status === "uploading" && <Progress value={it.progress} className="h-1.5" />}
               {it.error && <p className="text-xs text-destructive">{it.error}</p>}
               {it.status === "done" && it.scanning && (
-                <p className="text-xs text-muted-foreground">Uploaded · scanning for viruses</p>
+                <p className="text-xs text-muted-foreground">Uploaded · queued for a virus scan</p>
               )}
             </li>
           ))}

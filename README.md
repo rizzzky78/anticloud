@@ -407,7 +407,9 @@ readable error.
 | `EMAIL_FROM` + `RESEND_API_KEY` or `SMTP_URL` | –  | Enable share-by-email and emailed one-time codes (Resend or any SMTP).  |
 | `CLAMAV_HOST`                           |    –     | clamd host (e.g. `clamav`); set to enable antivirus scanning (SETUP).    |
 | `CLAMAV_PORT`                           |    –     | clamd TCP port (default `3310`).                                         |
-| `CLAMAV_TIMEOUT_MS`                     |    –     | Idle socket timeout per scan in ms (default `60000`).                    |
+| `CLAMAV_TIMEOUT_MS`                     |    –     | Idle socket timeout while a file streams to clamd, in ms (default `60000`). |
+| `CLAMAV_SCAN_TIMEOUT_MS`                |    –     | Max wait for clamd's verdict after the last byte, in ms (default `600000`). |
+| `CLAMAV_SCAN_CONCURRENCY`               |    –     | Scans the worker runs at once; keep ≤ clamd `MaxThreads` (default `3`). |
 | `CLAMAV_MAX_SCAN_MB`                    |    –     | Larger content is not scanned, marked "Not scanned" (default `512`).     |
 | `CLAMAV_STRICT`                         |    –     | `true` serves unscanned content only to its uploader (default `true`).   |
 | `GOTENBERG_URL`                         |    –     | Gotenberg URL (e.g. `http://gotenberg:3000`); enables office previews.   |

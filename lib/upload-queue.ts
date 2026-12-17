@@ -2,6 +2,10 @@
 
 import { create } from "zustand";
 import { toast } from "sonner";
+import type { ScanStatus } from "@prisma/client";
+import { getScanStatus } from "@/actions/scan-status";
+import { unwrap } from "@/lib/result";
+import type { ScanPhase } from "@/lib/scan";
 
 /**
  * Background upload engine. Lives at module scope (not in a component), so
@@ -26,6 +30,15 @@ const STORAGE_PREFIX = "anticloud:uploads:";
  */
 const MAX_RATE_LIMIT_RETRIES = 5;
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
+/**
+ * Live antivirus status after upload: poll fast while a verdict is likely
+ * soon, then slower. Stops at the verdict, when the item is dismissed, or
+ * after the window that covers every retry of a scan job (~30 min).
+ */
+const SCAN_POLL_FAST_MS = 3_000;
+const SCAN_POLL_SLOW_MS = 10_000;
+const SCAN_POLL_FAST_FOR_MS = 2 * 60_000;
+const SCAN_WATCH_MAX_MS = 45 * 60_000;
 
 export type UploadStatus = "queued" | "uploading" | "success" | "error" | "interrupted";
 
@@ -48,8 +61,12 @@ export interface UploadTask {
   status: UploadStatus;
   progress: number;
   error?: string;
-  /** Uploaded, and the server is still scanning it for viruses (plan/phase-25). */
-  scanning?: boolean;
+  /** Id of the created file, once uploaded. */
+  fileId?: string;
+  /** Antivirus verdict of the uploaded content (plan/phase-25); PENDING while scanning. */
+  scanStatus?: ScanStatus | null;
+  /** Where a PENDING scan stands. */
+  scanPhase?: ScanPhase;
 }
 
 export interface UploadOptions {
@@ -211,13 +228,16 @@ function start(task: UploadTask) {
       useUploads.setState((s) => ({ completed: s.completed + 1 }));
       // The server reports identical files the user can already see, and
       // whether the new content still awaits its antivirus scan.
-      let scanning = false;
+      let fileId: string | undefined;
+      let scanStatus: ScanStatus | null = null;
       try {
         const res = JSON.parse(xhr.responseText) as {
+          id?: string;
           duplicates?: { displayName: string; folderPath: string }[];
-          scanStatus?: string | null;
+          scanStatus?: ScanStatus | null;
         };
-        scanning = res.scanStatus === "PENDING";
+        fileId = res.id;
+        scanStatus = res.scanStatus ?? null;
         const dup = res.duplicates?.[0];
         if (dup) {
           toast.info(`"${task.name}" is identical to "${dup.displayName}" in ${dup.folderPath}.`);
@@ -225,7 +245,15 @@ function start(task: UploadTask) {
       } catch {
         // Response without a body is fine.
       }
-      finish(task.id, { status: "success", progress: 100, scanning });
+      const scanning = scanStatus === "PENDING" && !!fileId;
+      finish(task.id, {
+        status: "success",
+        progress: 100,
+        fileId,
+        scanStatus: scanning ? "PENDING" : null,
+        scanPhase: scanning ? "queued" : undefined,
+      });
+      if (scanning) watchScan(task.id, fileId!);
       return;
     }
     if (xhr.status === 429) {
@@ -292,6 +320,44 @@ export interface UploadEntry {
   name?: string;
   /** Upload as a new version of this file ("replace"). */
   replaceFileId?: string;
+}
+
+/**
+ * Follow an uploaded file's antivirus scan until its verdict. One request at
+ * a time: the next poll is scheduled only after the previous one returned.
+ * On a verdict, `completed` is bumped so listings refresh their scan badges.
+ */
+function watchScan(taskId: string, fileId: string) {
+  const startedAt = Date.now();
+  const stillWatched = () =>
+    useUploads.getState().tasks.some((t) => t.id === taskId && t.scanStatus === "PENDING");
+
+  const poll = async () => {
+    if (!stillWatched()) return;
+    try {
+      const { scanStatus, phase } = unwrap(await getScanStatus({ fileId }));
+      if (!stillWatched()) return;
+      if (scanStatus !== "PENDING") {
+        patch(taskId, { scanStatus, scanPhase: undefined });
+        useUploads.setState((s) => ({ completed: s.completed + 1 }));
+        return;
+      }
+      if (phase) patch(taskId, { scanPhase: phase });
+    } catch (err) {
+      /** Deleted meanwhile or access lost: nothing left to report. */
+      const code = (err as { code?: string } | null)?.code;
+      if (code === "NOT_FOUND" || code === "FORBIDDEN" || code === "UNAUTHORIZED") {
+        patch(taskId, { scanStatus: null, scanPhase: undefined });
+        return;
+      }
+      /** Anything else is treated as transient: keep polling. */
+    }
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < SCAN_WATCH_MAX_MS) {
+      setTimeout(poll, elapsed < SCAN_POLL_FAST_FOR_MS ? SCAN_POLL_FAST_MS : SCAN_POLL_SLOW_MS);
+    }
+  };
+  setTimeout(poll, SCAN_POLL_FAST_MS);
 }
 
 /** Queue files for upload; returns at once, uploads run in the background. */

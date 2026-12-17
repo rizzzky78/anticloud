@@ -9,6 +9,7 @@ import { notify } from "@/lib/notify";
 import { invalidateUserSearchCache } from "@/lib/search";
 import { getObjectStream, statObject } from "@/lib/storage";
 import { queueThumbnail } from "@/lib/thumbnails";
+import { setScanPhase } from "@/lib/scan";
 
 /**
  * VIRUS_SCAN job handler (plan/phase-25 step 25.4).
@@ -179,12 +180,14 @@ export async function scanObject(
   objectKey: string,
   { lastAttempt }: { lastAttempt: boolean },
 ): Promise<ScanObjectResult> {
+  await setScanPhase(objectKey, "scanning");
   try {
     const size = await holderSize(objectKey);
     if (size === null) {
       if (await objectExists(objectKey)) {
         throw new Error("Scan target has no holder row yet (content swap in progress)");
       }
+      await setScanPhase(objectKey, null);
       return { skipped: "deleted" };
     }
 
@@ -203,12 +206,14 @@ export async function scanObject(
     }
 
     const target = await writeScanFields(objectKey, { ...verdict, scannedAt: new Date() });
+    await setScanPhase(objectKey, null);
     if (target === "file") await afterFileVerdict(objectKey, verdict);
     return { objectKey, scanStatus: verdict.scanStatus, signature: verdict.scanSignature, target };
   } catch (err) {
     if (lastAttempt) {
       await markFailed(objectKey).catch((e) => console.error("[scan] Failed to mark scan FAILED:", e));
     }
+    await setScanPhase(objectKey, lastAttempt ? null : "retrying");
     throw err;
   }
 }

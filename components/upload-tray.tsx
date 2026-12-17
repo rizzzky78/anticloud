@@ -7,9 +7,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Loader2,
   RotateCw,
+  ShieldAlert,
+  ShieldCheck,
   X,
 } from "lucide-react";
+import type { ScanPhase } from "@/lib/scan";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -150,6 +154,66 @@ export function UploadTray({ userId }: { userId: string }) {
   );
 }
 
+const SCAN_PHASE_TEXT: Record<ScanPhase, string> = {
+  queued: "Uploaded · waiting for virus scan",
+  scanning: "Uploaded · scanning for viruses",
+  retrying: "Uploaded · scanner unavailable, retrying the scan",
+};
+
+/** Outcome line of a finished upload, following its antivirus scan live. */
+function UploadedStatus({ task }: { task: UploadTask }) {
+  const line = "flex items-center gap-1 text-xs text-muted-foreground";
+  if (task.replaceFileId) {
+    return (
+      <p className={line}>
+        <CheckCircle2 className="size-3.5 shrink-0" /> Saved as a new version in {task.folderPath}
+      </p>
+    );
+  }
+  switch (task.scanStatus) {
+    case "PENDING":
+      return (
+        <p className={line} role="status">
+          <Loader2 className="size-3.5 shrink-0 animate-spin" />{" "}
+          {SCAN_PHASE_TEXT[task.scanPhase ?? "queued"]}
+        </p>
+      );
+    case "INFECTED":
+      return (
+        <p className="flex items-center gap-1 text-xs text-destructive" role="status">
+          <ShieldAlert className="size-3.5 shrink-0" /> Blocked: a virus was detected
+        </p>
+      );
+    case "FAILED":
+      return (
+        <p className={line} role="status">
+          <AlertCircle className="size-3.5 shrink-0" /> Uploaded · virus scan failed, an admin can
+          rescan it
+        </p>
+      );
+    case "CLEAN":
+      return (
+        <p className={line} role="status">
+          <ShieldCheck className="size-3.5 shrink-0" /> Uploaded to {task.folderPath} · no threats
+          found
+        </p>
+      );
+    case "SKIPPED":
+      return (
+        <p className={line} role="status">
+          <CheckCircle2 className="size-3.5 shrink-0" /> Uploaded to {task.folderPath} · too large
+          to scan
+        </p>
+      );
+    default:
+      return (
+        <p className={line}>
+          <CheckCircle2 className="size-3.5 shrink-0" /> Uploaded to {task.folderPath}
+        </p>
+      );
+  }
+}
+
 function UploadRow({
   task,
   onCancel,
@@ -195,16 +259,7 @@ function UploadRow({
         {task.status === "queued" && (
           <p className="text-xs text-muted-foreground">{task.error || "Waiting…"}</p>
         )}
-        {task.status === "success" && (
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <CheckCircle2 className="size-3.5" />{" "}
-            {task.replaceFileId
-              ? `Saved as a new version in ${task.folderPath}`
-              : task.scanning
-                ? "Uploaded · scanning for viruses"
-                : `Uploaded to ${task.folderPath}`}
-          </p>
-        )}
+        {task.status === "success" && <UploadedStatus task={task} />}
         {task.status === "error" && (
           <p className="flex items-start gap-1 text-xs leading-normal text-destructive">
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" />

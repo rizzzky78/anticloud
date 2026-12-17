@@ -49,11 +49,15 @@ function writable(socket: Socket): Promise<void> {
  * closed). Rejects on connection errors, idle timeout and an empty close.
  *
  * @param idleMs socket inactivity limit in either direction, not total time.
+ * @param replyMs once `send` has written everything, how long to wait for
+ *   the reply instead. clamd sends nothing until its verdict and has no
+ *   progress messages, so a slow scan must not count as an idle peer.
  */
 function exchange(
   idleMs: number,
   send: (socket: Socket) => Promise<void>,
   onSettle?: () => void,
+  replyMs?: number,
 ): Promise<string> {
   const host = env.CLAMAV_HOST;
   if (!host) return Promise.reject(new Error("ClamAV is not configured (CLAMAV_HOST is unset)"));
@@ -63,6 +67,7 @@ function exchange(
     const received: Buffer[] = [];
     let settled = false;
     let peerClosed = false;
+    let awaitingReply = false;
 
     const finish = (err: Error | null, reply?: string) => {
       if (settled) return;
@@ -73,7 +78,16 @@ function exchange(
       else resolve(reply ?? "");
     };
 
-    socket.setTimeout(idleMs, () => finish(new Error(`clamd timed out after ${idleMs} ms without activity`)));
+    socket.setTimeout(idleMs);
+    socket.on("timeout", () =>
+      finish(
+        new Error(
+          awaitingReply
+            ? `clamd sent no verdict within ${replyMs} ms after the stream ended`
+            : `clamd timed out after ${idleMs} ms without activity`,
+        ),
+      ),
+    );
 
     socket.on("data", (chunk: Buffer) => {
       received.push(chunk);
@@ -96,10 +110,17 @@ function exchange(
       else finish(new Error(peerClosed ? "clamd reset the connection without a reply" : "clamd closed the connection without a reply"));
     });
 
-    send(socket).catch((err: Error) => {
-      /** A write that failed because clamd hung up is settled by `close`. */
-      if (!peerClosed && !socket.destroyed) finish(err);
-    });
+    send(socket).then(
+      () => {
+        if (replyMs === undefined || settled || socket.destroyed) return;
+        awaitingReply = true;
+        socket.setTimeout(replyMs);
+      },
+      (err: Error) => {
+        /** A write that failed because clamd hung up is settled by `close`. */
+        if (!peerClosed && !socket.destroyed) finish(err);
+      },
+    );
   });
 }
 
@@ -131,7 +152,8 @@ function parseScanReply(reply: string): ScanStreamResult {
 
 /**
  * Scan a byte stream with clamd `INSTREAM`. Honors socket backpressure and
- * the idle timeout (`CLAMAV_TIMEOUT_MS`). The source stream is destroyed once
+ * the idle timeout (`CLAMAV_TIMEOUT_MS`) while streaming, then waits up to
+ * `CLAMAV_SCAN_TIMEOUT_MS` for the verdict. The source stream is destroyed once
  * clamd has answered. Throws on connection errors, timeouts and unknown
  * replies.
  */
@@ -153,6 +175,7 @@ export async function scanStream(stream: Readable): Promise<ScanStreamResult> {
     () => {
       if (!stream.destroyed) stream.destroy();
     },
+    env.CLAMAV_SCAN_TIMEOUT_MS,
   );
   if (sourceError) throw sourceError;
   return parseScanReply(reply);

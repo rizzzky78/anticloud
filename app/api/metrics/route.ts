@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
-import { redis, redisKey, NS } from "@/lib/redis";
+import { redis } from "@/lib/redis";
+import { queueDepth as getQueueDepth } from "@/lib/jobs";
 import type { ScanStatus } from "@prisma/client";
 import { clamavEnabled, env } from "@/lib/env";
 import { db } from "@/lib/db";
@@ -20,8 +21,6 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const queueKey = redisKey(NS.job, "queue");
-
     // Fetch metrics from Redis
     const [
       requestsRaw,
@@ -38,7 +37,7 @@ export async function GET(request: NextRequest) {
       redis.get("metrics:cache_hits_total"),
       redis.get("metrics:cache_misses_total"),
       redis.get("metrics:job_failures_total"),
-      redis.llen(queueKey),
+      getQueueDepth(),
       db.file.groupBy({ by: ["scanStatus"], _count: { _all: true } }),
       clamavEnabled ? pingClamd() : Promise.resolve(null),
     ]);

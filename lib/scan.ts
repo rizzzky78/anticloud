@@ -1,6 +1,7 @@
 import type { ScanStatus } from "@prisma/client";
 import { clamavEnabled, env } from "@/lib/env";
 import { enqueueJob } from "@/lib/jobs";
+import { redis, redisKey, NS } from "@/lib/redis";
 import { AppError } from "@/lib/result";
 
 /**
@@ -25,6 +26,36 @@ export function initialScanStatus(): ScanStatus | null {
 export async function queueScan(objectKey: string): Promise<void> {
   if (!clamavEnabled) return;
   await enqueueJob({ type: "VIRUS_SCAN", payload: { objectKey }, maxAttempts: 8 });
+}
+
+/**
+ * Where a PENDING scan stands, for live status in the UI. clamd reports no
+ * progress, so this is the job's state: waiting in the scan lane, being
+ * scanned now, or waiting to retry after a failed attempt.
+ */
+export type ScanPhase = "queued" | "scanning" | "retrying";
+
+/** Short-lived Redis marker set by the worker; absent means "queued". */
+function scanPhaseKey(objectKey: string): string {
+  return redisKey(NS.job, "scan", "phase", objectKey);
+}
+
+/**
+ * Record (or with null, clear) the phase of a scan. Best-effort: the marker
+ * only drives status text, so a Redis error never fails the scan. The TTL
+ * outlives a scan (CLAMAV_SCAN_TIMEOUT_MS) or a retry backoff (15 min max).
+ */
+export async function setScanPhase(objectKey: string, phase: ScanPhase | null): Promise<void> {
+  const key = scanPhaseKey(objectKey);
+  await (phase ? redis.set(key, phase, "EX", 30 * 60) : redis.del(key)).catch((err) =>
+    console.error("[scan] Failed to record scan phase:", err),
+  );
+}
+
+/** Current phase of a PENDING scan; "queued" when nothing is recorded. */
+export async function getScanPhase(objectKey: string): Promise<ScanPhase> {
+  const value = await redis.get(scanPhaseKey(objectKey)).catch(() => null);
+  return value === "scanning" || value === "retrying" ? value : "queued";
 }
 
 /** The scan facts the gate needs about one binary. */

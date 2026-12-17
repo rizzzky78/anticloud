@@ -16,6 +16,9 @@ import {
 const QUEUE = "job:queue";
 const PROCESSING = "job:processing";
 const DELAYED = "job:delayed";
+const SCAN_QUEUE = "job:scan:queue";
+const SCAN_PROCESSING = "job:scan:processing";
+const SCAN_DELAYED = "job:scan:delayed";
 
 /**
  * The worker loop (`consumeJobs`) blocks forever, so these tests drive the
@@ -23,8 +26,36 @@ const DELAYED = "job:delayed";
  */
 describe("lib/jobs", () => {
   beforeEach(async () => {
-    await redis.del(QUEUE, PROCESSING, DELAYED);
+    await redis.del(QUEUE, PROCESSING, DELAYED, SCAN_QUEUE, SCAN_PROCESSING, SCAN_DELAYED);
     await db.job.deleteMany();
+  });
+
+  it("routes virus scans through their own lane end to end", async () => {
+    const other = await enqueueJob({ type: "COMPRESSION", payload: {} });
+    const scan = await enqueueJob({ type: "VIRUS_SCAN", payload: { objectKey: "k" } });
+    expect(await redis.lrange(QUEUE, 0, -1)).toEqual([other.id]);
+    expect(await redis.lrange(SCAN_QUEUE, 0, -1)).toEqual([scan.id]);
+    expect(await queueDepth()).toBe(2);
+
+    await redis.del(SCAN_QUEUE);
+    await failJob(scan.id, "clamd down");
+    expect(await redis.zscore(SCAN_DELAYED, scan.id)).not.toBeNull();
+    expect(await redis.zscore(DELAYED, scan.id)).toBeNull();
+
+    await redis.zadd(SCAN_DELAYED, Date.now() - 1, scan.id);
+    expect(await promoteDueJobs()).toBe(1);
+    expect(await redis.lrange(SCAN_QUEUE, 0, -1)).toEqual([scan.id]);
+
+    await redis.del(SCAN_QUEUE);
+    await retryJob(scan.id);
+    expect(await redis.lrange(SCAN_QUEUE, 0, -1)).toEqual([scan.id]);
+
+    await redis.del(SCAN_QUEUE);
+    await redis.rpush(SCAN_PROCESSING, scan.id);
+    await db.job.update({ where: { id: scan.id }, data: { status: "RUNNING" } });
+    expect(await recoverAbandonedJobs()).toBe(1);
+    expect(await redis.lrange(SCAN_QUEUE, 0, -1)).toEqual([scan.id]);
+    expect(await redis.lrange(QUEUE, 0, -1)).toEqual([other.id]);
   });
 
   it("enqueueJob persists a PENDING row and pushes it onto the ready queue (FIFO)", async () => {

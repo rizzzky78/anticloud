@@ -2,12 +2,40 @@ import { db } from './db';
 import { redis, redisKey, NS } from './redis';
 import { JobType, Job, Prisma } from '@prisma/client';
 
-/** Ready-to-run job ids (FIFO). */
-const JOB_QUEUE_KEY = redisKey(NS.job, 'queue');
-/** Ids a worker has claimed and is currently processing. */
-const JOB_PROCESSING_KEY = redisKey(NS.job, 'processing');
-/** Failed jobs waiting for their backoff delay; score = due time (ms). */
-const JOB_DELAYED_KEY = redisKey(NS.job, 'delayed');
+/**
+ * Queue lanes, each drained by its own consumers. Virus scans have a lane of
+ * their own so uploads are never held behind slow compression, archive or
+ * thumbnail jobs, and can run several at once.
+ */
+export type JobLane = 'default' | 'scan';
+
+interface LaneKeys {
+  /** Ready-to-run job ids (FIFO). */
+  queue: string;
+  /** Ids a worker has claimed and is currently processing. */
+  processing: string;
+  /** Failed jobs waiting for their backoff delay; score = due time (ms). */
+  delayed: string;
+}
+
+const LANE_KEYS: Record<JobLane, LaneKeys> = {
+  /** The pre-lane keys, so ids queued before the split still run. */
+  default: {
+    queue: redisKey(NS.job, 'queue'),
+    processing: redisKey(NS.job, 'processing'),
+    delayed: redisKey(NS.job, 'delayed'),
+  },
+  scan: {
+    queue: redisKey(NS.job, 'scan', 'queue'),
+    processing: redisKey(NS.job, 'scan', 'processing'),
+    delayed: redisKey(NS.job, 'scan', 'delayed'),
+  },
+};
+const LANES = Object.keys(LANE_KEYS) as JobLane[];
+
+function laneOf(type: JobType): LaneKeys {
+  return LANE_KEYS[type === 'VIRUS_SCAN' ? 'scan' : 'default'];
+}
 
 const BASE_BACKOFF_MS = 15_000;
 const MAX_BACKOFF_MS = 15 * 60_000;
@@ -41,7 +69,7 @@ export async function enqueueJob({ type, payload, maxAttempts = 3 }: EnqueueOpti
 
   // The row is the durable record; if this push fails the job is picked up
   // later by requeueStrandedJobs instead of failing the caller's request.
-  await redis.rpush(JOB_QUEUE_KEY, job.id).catch((err) =>
+  await redis.rpush(laneOf(type).queue, job.id).catch((err) =>
     console.error(`[jobs] Failed to queue job ${job.id}; it will be re-queued:`, err),
   );
   return job;
@@ -80,7 +108,7 @@ export async function failJob(jobId: string, errorMsg: string): Promise<void> {
     .update({
       where: { id: jobId },
       data: { attempts: { increment: 1 }, error: errorMsg.slice(0, 2000), status: "FAILED" },
-      select: { attempts: true, maxAttempts: true },
+      select: { attempts: true, maxAttempts: true, type: true },
     })
     .catch(() => null);
   if (!job) return;
@@ -92,7 +120,7 @@ export async function failJob(jobId: string, errorMsg: string): Promise<void> {
   }
 
   if (!isDeadLetter) {
-    await redis.zadd(JOB_DELAYED_KEY, Date.now() + backoffMs(newAttempts), jobId);
+    await redis.zadd(laneOf(job.type).delayed, Date.now() + backoffMs(newAttempts), jobId);
   }
 }
 
@@ -101,24 +129,29 @@ export async function failJob(jobId: string, errorMsg: string): Promise<void> {
  * Used by the superadmin jobs console.
  */
 export async function retryJob(jobId: string): Promise<void> {
-  await db.job.update({
+  const { type } = await db.job.update({
     where: { id: jobId },
     data: { status: "PENDING", attempts: 0, error: null },
+    select: { type: true },
   });
-  await redis.zrem(JOB_DELAYED_KEY, jobId);
-  await redis.rpush(JOB_QUEUE_KEY, jobId);
+  const lane = laneOf(type);
+  await redis.zrem(lane.delayed, jobId);
+  await redis.rpush(lane.queue, jobId);
 }
 
 /** Move delayed jobs whose backoff has elapsed back onto the ready queue. */
 export async function promoteDueJobs(): Promise<number> {
-  const due = await redis.zrangebyscore(JOB_DELAYED_KEY, 0, Date.now(), 'LIMIT', 0, 100);
   let moved = 0;
-  for (const id of due) {
-    // ZREM returns 1 only for the caller that actually removed it — safe with
-    // several workers racing on the same set.
-    if ((await redis.zrem(JOB_DELAYED_KEY, id)) === 1) {
-      await redis.rpush(JOB_QUEUE_KEY, id);
-      moved++;
+  for (const lane of LANES) {
+    const { delayed, queue } = LANE_KEYS[lane];
+    const due = await redis.zrangebyscore(delayed, 0, Date.now(), 'LIMIT', 0, 100);
+    for (const id of due) {
+      // ZREM returns 1 only for the caller that actually removed it — safe with
+      // several workers racing on the same set.
+      if ((await redis.zrem(delayed, id)) === 1) {
+        await redis.rpush(queue, id);
+        moved++;
+      }
     }
   }
   return moved;
@@ -133,15 +166,18 @@ export async function promoteDueJobs(): Promise<number> {
 export async function recoverAbandonedJobs(): Promise<number> {
   let recovered = 0;
 
-  // Drain the processing list left over from a previous worker process.
-  for (;;) {
-    const id = await redis.lmove(JOB_PROCESSING_KEY, JOB_QUEUE_KEY, 'LEFT', 'RIGHT');
-    if (!id) break;
-    await db.job.updateMany({
-      where: { id, status: "RUNNING" },
-      data: { status: "PENDING" },
-    });
-    recovered++;
+  // Drain the processing lists left over from a previous worker process.
+  for (const lane of LANES) {
+    const { processing, queue } = LANE_KEYS[lane];
+    for (;;) {
+      const id = await redis.lmove(processing, queue, 'LEFT', 'RIGHT');
+      if (!id) break;
+      await db.job.updateMany({
+        where: { id, status: "RUNNING" },
+        data: { status: "PENDING" },
+      });
+      recovered++;
+    }
   }
 
   const stale = await db.job.findMany({
@@ -166,13 +202,18 @@ export async function requeueStrandedJobs(): Promise<number> {
   const cutoff = new Date(Date.now() - STRANDED_MS);
   const stranded = await db.job.findMany({
     where: { status: { in: ["PENDING", "FAILED"] }, updatedAt: { lt: cutoff } },
-    select: { id: true },
+    select: { id: true, type: true },
     take: 500,
   });
   if (stranded.length === 0) return 0;
   const ids = stranded.map((j) => j.id);
   await db.job.updateMany({ where: { id: { in: ids } }, data: { updatedAt: new Date() } });
-  await redis.rpush(JOB_QUEUE_KEY, ...ids);
+  const byQueue = new Map<string, string[]>();
+  for (const { id, type } of stranded) {
+    const { queue } = laneOf(type);
+    byQueue.set(queue, [...(byQueue.get(queue) ?? []), id]);
+  }
+  for (const [queue, queued] of byQueue) await redis.rpush(queue, ...queued);
   return ids.length;
 }
 
@@ -189,25 +230,37 @@ async function claimJob(jobId: string): Promise<Job | null> {
   return count === 1 ? db.job.findUnique({ where: { id: jobId } }) : null;
 }
 
-/** Number of jobs waiting in the ready queue (for metrics). */
+/** Number of jobs waiting in the ready queues of every lane (for metrics). */
 export async function queueDepth(): Promise<number> {
-  return redis.llen(JOB_QUEUE_KEY);
+  const depths = await Promise.all(LANES.map((lane) => redis.llen(LANE_KEYS[lane].queue)));
+  return depths.reduce((sum, n) => sum + n, 0);
+}
+
+type JobHandler = (job: Job) => Promise<Prisma.InputJsonValue | void>;
+
+/**
+ * Consume a lane with `concurrency` parallel loops. Jobs are claimed with
+ * BLMOVE into the lane's processing list so a crash mid-job leaves a
+ * recoverable trace instead of losing it. Never resolves.
+ */
+export async function consumeJobs(
+  handler: JobHandler,
+  { lane = 'default', concurrency = 1 }: { lane?: JobLane; concurrency?: number } = {},
+): Promise<void> {
+  console.log(`Worker started. Listening for ${lane} jobs (concurrency ${concurrency})...`);
+  await Promise.all(Array.from({ length: concurrency }, () => consumeLoop(handler, LANE_KEYS[lane])));
 }
 
 /**
- * Consume loop for a worker. Jobs are claimed with BLMOVE into a processing
- * list so a crash mid-job leaves a recoverable trace instead of losing it.
- *
- * Uses a dedicated connection because blocking commands would stall every
- * other command sharing the client.
+ * One consumer. Uses a dedicated connection because blocking commands would
+ * stall every other command sharing the client.
  */
-export async function consumeJobs(handler: (job: Job) => Promise<Prisma.InputJsonValue | void>) {
-  console.log("Worker started. Listening for jobs...");
+async function consumeLoop(handler: JobHandler, { queue, processing }: LaneKeys): Promise<void> {
   const blocking = redis.duplicate();
 
   while (true) {
     try {
-      const jobId = await blocking.blmove(JOB_QUEUE_KEY, JOB_PROCESSING_KEY, 'LEFT', 'RIGHT', 5);
+      const jobId = await blocking.blmove(queue, processing, 'LEFT', 'RIGHT', 5);
       if (!jobId) continue;
 
       try {
@@ -222,7 +275,7 @@ export async function consumeJobs(handler: (job: Job) => Promise<Prisma.InputJso
           await failJob(job.id, err instanceof Error ? err.message : "Unknown error");
         }
       } finally {
-        await redis.lrem(JOB_PROCESSING_KEY, 1, jobId);
+        await redis.lrem(processing, 1, jobId);
       }
     } catch (err) {
       console.error("Worker loop error:", err);
