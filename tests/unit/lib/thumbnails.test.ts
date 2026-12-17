@@ -19,12 +19,23 @@ describe("lib/thumbnails supportsThumbnail", () => {
     expect(supportsThumbnail(mime, 1024)).toBe(true);
   });
 
-  it.each(["image/svg+xml", "image/x-icon", "video/mp4", "application/pdf", "text/plain", ""])(
-    "skips %j",
+  it.each(["image/svg+xml", "video/mp4", "audio/mpeg", "application/pdf", "text/plain"])(
+    "previews %j through its renderer",
     (mime) => {
-      expect(supportsThumbnail(mime, 1024)).toBe(false);
+      expect(supportsThumbnail(mime, 1024)).toBe(true);
     },
   );
+
+  it.each(["image/x-icon", "application/zip", "application/octet-stream", ""])("skips %j", (mime) => {
+    expect(supportsThumbnail(mime, 1024)).toBe(false);
+  });
+
+  it("applies the per-kind source caps", () => {
+    expect(supportsThumbnail("image/svg+xml", 5 * 1024 * 1024 + 1)).toBe(false);
+    expect(supportsThumbnail("application/pdf", 200 * 1024 * 1024)).toBe(true);
+    expect(supportsThumbnail("application/pdf", 200 * 1024 * 1024 + 1)).toBe(false);
+    expect(supportsThumbnail("video/mp4", BigInt(10) ** BigInt(12))).toBe(true);
+  });
 
   it.each([
     [0, true],
