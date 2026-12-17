@@ -103,3 +103,54 @@ Plan: [`plan/ui/`](plan/ui/README.md). `⛔` = blocked on backend Phase 10.
 - [x] **UI11 Bulk** — 11.0 job-status read · 11.1 select · 11.2 bulk dl · 11.3 polling · 11.4 compress · 11.5 jobs drawer
 - [x] **UI12 Background uploads** — parallel queue (3 at once) · cancel drops partial blob · uploads survive dialog close/navigation · reload guard + interrupted-upload retry · stale multipart sweep
 - [x] **UI13 Guest shell** — /public uses the app frame; account-only nav, upload, search, notifications, tasks disabled or hidden for guests
+
+---
+
+# Rust Migration
+
+Plan: [`plan/rust/`](plan/rust/README.md). Big-bang cutover at R13; `main` must not be deployed on the old topology after R12.1.
+
+## R0 — Workspace foundation
+- [ ] 0.1 workspace · 0.2 config · 0.3 error · 0.4 db/redis/s3/cache · 0.5 api+worker skeletons · 0.6 containers + compose profile
+
+## R1 — Schema ownership (sqlx)
+- [ ] 1.1 baseline · 1.2 baseline marking + migrate · 1.3 typed rows/enums · 1.4 updatedAt defaults (needs approval) · 1.5 prisma demotion
+
+## R2 — Identity bridge & edge security
+- [ ] 2.1 session verify · 2.2 internal auth bridge · 2.3 edge middleware · 2.4 caddy gateway
+
+## R3 — Authorization
+- [ ] 3.1 pure resolver · 3.2 folder model · 3.3 cached access · 3.4 SQL mirror + property test · 3.5 write gates
+
+## R4 — Object storage & file bytes
+- [ ] 4.1 storage/checksum/sniff · 4.2 scan/password/quota gates · 4.3 download routes · 4.4 upload routes
+
+## R5 — Files, folders & lifecycle
+- [ ] 5.1 listings · 5.2 detail + mutations · 5.3 folders · 5.4 lifecycle/config · 5.5 versions/integrity/storage
+
+## R6 — Collaboration
+- [ ] 6.1 audit write · 6.2 notify + SSE · 6.3 notifications · 6.4 tags/mentions · 6.5 notes · 6.6 search · 6.7 audit read
+
+## R7 — Sharing
+- [ ] 7.1 user shares · 7.2 groups · 7.3 folder shares · 7.4 share links core · 7.5 public share routes · 7.6 email
+
+## R8 — Admin & operations
+- [ ] 8.1 user lifecycle · 8.2 roles/quotas/search · 8.3 jobs/quarantine/recycle bin · 8.4 metrics/cron
+
+## R9 — Worker core
+- [ ] 9.1 queue library · 9.2 consumer + scheduler · 9.3 maintenance
+
+## R10 — Worker handlers
+- [ ] 10.1 compression · 10.2 bulk archive · 10.3 preview renderers · 10.4 thumbnail job + backfills
+
+## R11 — Integrations
+- [ ] 11.1 clamd client · 11.2 scan job + backfill · 11.3 oauth token compat · 11.4 drive jobs + endpoints
+
+## R12 — Next.js rewiring
+- [ ] 12.1 deploy guard + client · 12.2 actions → wrappers · 12.3 pages → API · 12.4 proxy slimming · 12.5 delete TS backend
+
+## R13 — Parity & cutover
+- [ ] 13.1 parity harness · 13.2 gates G1–G7 · 13.3 final compose · 13.4 rollback rehearsal · 13.5 production cutover
+
+## R14 — Decommission & docs
+- [ ] 14.1 remnants · 14.2 docs + agent rules · 14.3 optional follow-ups
