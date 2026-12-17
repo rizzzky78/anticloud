@@ -18,9 +18,14 @@ export type SearchFilters = {
  * (`permanentUrlToken`) are deliberately excluded — results reach every
  * viewer, not only file managers.
  */
-export type SearchResult = Omit<FileMetaRecord, 'objectKey' | 'permanentUrlToken'> & {
+export type SearchResult = Omit<
+  FileMetaRecord,
+  'objectKey' | 'permanentUrlToken' | 'contentUploadedById' | 'scanSignature' | 'scannedAt' | 'scanEngine'
+> & {
   owner: { id: string; name: string; username: string | null } | null;
   tags: string[];
+  /** A worker-rendered preview exists for the current content (plan/phase-26). */
+  hasThumbnail: boolean;
 };
 
 /** Search filters from the `/search` URL params (shared by the page and the paging API). */
@@ -232,6 +237,8 @@ export async function searchFiles(
       size: true,
       version: true,
       contentUpdatedAt: true,
+      thumbnailKey: true,
+      scanStatus: true,
       visibility: true,
       folderPath: true,
       guestAccess: true,
@@ -257,6 +264,8 @@ export async function searchFiles(
     size: file.size.toString(),
     version: file.version,
     contentUpdatedAt: file.contentUpdatedAt.toISOString(),
+    hasThumbnail: file.thumbnailKey !== null,
+    scanStatus: file.scanStatus,
     owner: file.owner,
     tags: file.tags.map((ft) => ft.tag.value),
     visibility: file.visibility,
