@@ -40,6 +40,12 @@ export async function compressFile(jobId: string, fileId: string): Promise<{ der
   const originalFile = await db.file.findUnique({ where: { id: fileId } });
   if (!originalFile) throw new Error("Original file not found");
 
+  /** Blocked content is never copied into a derivative (viewer = nobody). */
+  const { scanBlock } = await import('./scan');
+  if (scanBlock({ scanStatus: originalFile.scanStatus, uploaderId: originalFile.contentUploadedById ?? originalFile.ownerId }, null)) {
+    throw new Error("File is blocked by antivirus");
+  }
+
   // Gzip cannot meaningfully shrink formats that are already compressed;
   // refuse them instead of burning CPU to produce a same-size copy.
   if (isAlreadyCompressed(originalFile.mimeType)) {

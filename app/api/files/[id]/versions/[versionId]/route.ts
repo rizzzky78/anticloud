@@ -8,6 +8,7 @@ import { getCachedAccess } from "@/lib/permissions";
 import { isFileLocked } from "@/lib/file-password";
 import { safeContentHeaders } from "@/lib/content-headers";
 import { toApiError, statusFor } from "@/lib/result";
+import { assertServable } from "@/lib/scan";
 
 export const runtime = "nodejs";
 
@@ -39,6 +40,11 @@ export async function GET(
     if (!level || (await isFileLocked(version.file, level))) {
       return new Response(null, { status: 404 });
     }
+    /** Antivirus gate on the version's own binary and uploader. */
+    assertServable(
+      { scanStatus: version.scanStatus, uploaderId: version.uploadedById },
+      session.user.id,
+    );
 
     const { recordAudit } = await import("@/lib/audit");
     await recordAudit({

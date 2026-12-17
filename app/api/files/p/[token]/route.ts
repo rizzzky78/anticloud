@@ -6,6 +6,7 @@ import { toApiError, statusFor } from "@/lib/result";
 import { safeContentHeaders } from "@/lib/content-headers";
 import { isFileLocked } from "@/lib/file-password";
 import { isIsolatedPath } from "@/lib/folders";
+import { assertServable } from "@/lib/scan";
 
 export const runtime = "nodejs";
 
@@ -58,6 +59,11 @@ export async function GET(
     if (await isFileLocked(file, "GUEST")) {
       return new Response(null, { status: 404 });
     }
+    /** Antivirus gate: anonymous callers only ever get clean or unscanned content. */
+    assertServable({
+      scanStatus: file.scanStatus,
+      uploaderId: file.contentUploadedById ?? file.ownerId,
+    }, null);
 
     const { recordAudit } = await import("@/lib/audit");
     await recordAudit({

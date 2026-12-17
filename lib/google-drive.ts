@@ -6,6 +6,7 @@ import { googleDriveEnabled } from "./env";
 import { enqueueJob } from "./jobs";
 import { getObjectStream } from "./storage";
 import { hasDriveScope } from "./google-drive-scope";
+import { scanBlock } from "./scan";
 
 /**
  * Google Drive mirror (plan/phase-24).
@@ -168,12 +169,22 @@ async function syncFile(fileId: string): Promise<Prisma.InputJsonValue> {
           mimeType: true,
           objectKey: true,
           deletedAt: true,
+          scanStatus: true,
+          contentUploadedById: true,
+          ownerId: true,
         },
       },
     },
   });
   if (!link) return { skipped: "not linked" };
   const { file } = link;
+  /**
+   * Blocked content (antivirus) is never pushed to Drive. Metadata, trash
+   * state and sharing still sync; the content follows on a later sync once
+   * the scan clears it, because `syncedObjectKey` is left unchanged.
+   */
+  const contentBlocked =
+    scanBlock({ scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId }, null) !== null;
 
   try {
     const api = driveClient(await accessTokenFor(link.userId));
@@ -192,6 +203,7 @@ async function syncFile(fileId: string): Promise<Prisma.InputJsonValue> {
       });
       return { fileId, state: "trashed" };
     }
+    if (!meta && contentBlocked) return { fileId, skipped: "content blocked by antivirus" };
 
     const parentId = await ensureFolderPath(api, file.folderPath);
     let syncedObjectKey = link.syncedObjectKey;
@@ -200,7 +212,7 @@ async function syncFile(fileId: string): Promise<Prisma.InputJsonValue> {
       const created = await createWithContent(api, file, parentId);
       meta = { id: created.id, webViewLink: created.webViewLink, name: file.displayName, parents: [parentId], trashed: false };
       syncedObjectKey = file.objectKey;
-    } else if (syncedObjectKey !== file.objectKey) {
+    } else if (syncedObjectKey !== file.objectKey && !contentBlocked) {
       await updateContent(api, meta.id!, file);
       syncedObjectKey = file.objectKey;
     }

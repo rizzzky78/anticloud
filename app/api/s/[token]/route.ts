@@ -11,6 +11,7 @@ import {
 import { recordAudit } from "@/lib/audit";
 import { findFolderLinkFile } from "@/lib/share-folders";
 import { toApiError, statusFor } from "@/lib/result";
+import { assertServable } from "@/lib/scan";
 
 export const runtime = "nodejs";
 
@@ -48,6 +49,14 @@ export async function GET(
           ? await findFolderLinkFile(link.folder.path, fileParam)
           : null;
     if (!file) return new Response(null, { status: 404 });
+    /**
+     * Antivirus gate after the link resolved the file, and before a download is
+     * counted, so a blocked attempt never uses up `maxDownloads`.
+     */
+    assertServable({
+      scanStatus: file.scanStatus,
+      uploaderId: file.contentUploadedById ?? file.ownerId,
+    }, null);
 
     const isPreview = request.nextUrl.searchParams.get("preview") === "1";
     if (isPreview) {

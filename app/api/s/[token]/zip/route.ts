@@ -4,6 +4,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 import { zipObjects } from "@/lib/zip-stream";
 import { toApiError, statusFor } from "@/lib/result";
+import { scanBlock } from "@/lib/scan";
 import {
   clientIp,
   consumeShareDownload,
@@ -54,7 +55,15 @@ export async function GET(
       where: folderLinkFileWhere(abs, true),
       orderBy: [{ folderPath: "asc" }, { displayName: "asc" }],
       take: MAX_ZIP_FILES + 1,
-      select: { id: true, displayName: true, objectKey: true, folderPath: true },
+      select: {
+        id: true,
+        displayName: true,
+        objectKey: true,
+        folderPath: true,
+        scanStatus: true,
+        contentUploadedById: true,
+        ownerId: true,
+      },
     });
     if (files.length === 0) return new Response(null, { status: 404 });
     if (files.length > MAX_ZIP_FILES) {
@@ -64,19 +73,25 @@ export async function GET(
       );
     }
 
+    /** Antivirus gate: blocked entries are left out of the archive (anonymous viewer). */
+    const servable = files.filter(
+      (f) => !scanBlock({ scanStatus: f.scanStatus, uploaderId: f.contentUploadedById ?? f.ownerId }, null),
+    );
+    if (servable.length === 0) return new Response(null, { status: 404 });
+
     if (!(await consumeShareDownload(link))) return new Response(null, { status: 410 });
     const name = abs === root ? link.folder.name : abs.slice(abs.lastIndexOf("/") + 1);
-    await recordShareAccess(link, "DOWNLOAD", { detail: `${name}.zip (${files.length} files)` });
+    await recordShareAccess(link, "DOWNLOAD", { detail: `${name}.zip (${servable.length} files)` });
     await recordAudit({
       actorId: null,
       action: "share_link.download_zip",
       targetType: "folder",
       targetId: abs,
-      metadata: { linkId: link.id, files: files.length },
+      metadata: { linkId: link.id, files: servable.length },
     });
 
     const body = zipObjects(async (zip) => {
-      for (const file of files) {
+      for (const file of servable) {
         await zip.addObject(file.displayName, file.objectKey, relativeDir(abs, file.folderPath));
       }
     });

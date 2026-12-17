@@ -48,11 +48,19 @@ function startSchedulers() {
  * partial object is removed, so retries stay idempotent.
  */
 async function buildBulkArchive(jobId: string, fileIds: string[], userId: string) {
+  const { scanBlock } = await import('./lib/scan');
   const requester = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
   const [files, permittedIds] = await Promise.all([
     db.file.findMany({
       where: { id: { in: fileIds } },
-      select: { id: true, displayName: true, objectKey: true },
+      select: {
+        id: true,
+        displayName: true,
+        objectKey: true,
+        scanStatus: true,
+        contentUploadedById: true,
+        ownerId: true,
+      },
     }),
     requester ? filterAccessibleFileIds(requester, fileIds) : Promise.resolve(new Set<string>()),
   ]);
@@ -85,6 +93,14 @@ async function buildBulkArchive(jobId: string, fileIds: string[], userId: string
       }
       if (!permittedIds.has(file.id)) {
         manifest += `[EXCLUDED] ${file.displayName}: Access denied\n`;
+        continue;
+      }
+      const block = scanBlock(
+        { scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId },
+        userId,
+      );
+      if (block) {
+        manifest += `[EXCLUDED] ${file.displayName}: ${block === "INFECTED" ? "Blocked by antivirus" : "Awaiting virus scan"}\n`;
         continue;
       }
       try {

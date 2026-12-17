@@ -7,6 +7,7 @@ import { toApiError, statusFor } from "@/lib/result";
 import { getCachedAccess } from "@/lib/permissions";
 import { safeContentHeaders } from "@/lib/content-headers";
 import { isFileLocked } from "@/lib/file-password";
+import { assertServable, scanBlock, type ScannedContent } from "@/lib/scan";
 import type { Role } from "@prisma/client";
 
 export const runtime = "nodejs";
@@ -112,24 +113,38 @@ export async function GET(
     // browser-cacheable rather than revalidated on every scroll/back-nav.
     const isPreview = request.nextUrl.searchParams.get("preview") === "1";
 
-    // List previews: serve the generated thumbnail when there is one, and
-    // never stream a large original just to draw a 36px chip.
-    if (isPreview && file.mimeType.startsWith("image/")) {
-      if (file.thumbnailKey) {
-        const thumb = await getObjectStream(file.thumbnailKey).catch(() => null);
-        if (thumb) {
-          return new Response(Readable.toWeb(thumb) as ReadableStream, {
-            status: 200,
-            headers: {
-              "Content-Type": "image/webp",
-              "Content-Disposition": "inline",
-              "X-Content-Type-Options": "nosniff",
-              "Content-Security-Policy": "sandbox; default-src 'none'",
-              "Cache-Control": "private, max-age=300, stale-while-revalidate=600",
-            },
-          });
-        }
+    /**
+     * Antivirus gate, applied only after access is confirmed so a 423 never
+     * reveals a file to callers without access. Previews answer 404 instead,
+     * letting the list fall back to the type icon.
+     */
+    const content: ScannedContent = {
+      scanStatus: file.scanStatus,
+      uploaderId: file.contentUploadedById ?? file.ownerId,
+    };
+    if (isPreview && scanBlock(content, user?.id)) {
+      return new Response(null, { status: 404 });
+    }
+    assertServable(content, user?.id);
+
+    // List previews: serve the generated thumbnail of any type when there is
+    // one, and never stream a large original just to draw a 36px chip.
+    if (isPreview && file.thumbnailKey) {
+      const thumb = await getObjectStream(file.thumbnailKey).catch(() => null);
+      if (thumb) {
+        return new Response(Readable.toWeb(thumb) as ReadableStream, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/webp",
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Cache-Control": "private, max-age=300, stale-while-revalidate=600",
+          },
+        });
       }
+    }
+    if (isPreview && file.mimeType.startsWith("image/")) {
       if (totalSize > PREVIEW_ORIGINAL_MAX_BYTES) return new Response(null, { status: 404 });
     }
 
