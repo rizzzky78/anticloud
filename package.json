@@ -12,6 +12,7 @@
     "seed": "bun run scripts/seed.ts",
     "backfill:thumbnails": "bun run scripts/backfill-thumbnails.ts",
     "backfill:checksums": "bun run scripts/backfill-checksums.ts",
+    "backfill:scans": "bun run scripts/backfill-scans.ts",
     "test": "bun run scripts/test-runner.ts",
     "test:unit": "bun run scripts/test-runner.ts --only=unit",
     "test:integration": "bun run scripts/test-runner.ts --only=integration",

@@ -88,8 +88,11 @@ A few design rules fall out of this:
   version is kept (configurable limit) and can be downloaded or restored.
 - **Folders as real objects** — create empty folders, rename, move or delete a
   whole folder tree, and upload entire folders from the browser.
-- **Thumbnails** — the worker renders small WebP previews for images, so lists
-  never download full-size originals.
+- **Previews for every file type** — the worker renders small WebP previews for
+  images, PDFs, Word/Excel/PowerPoint/ODF documents (via an isolated Gotenberg
+  container), video frames, audio cover art or waveforms, text/code and SVG, so
+  lists never download full-size originals. Files without a preview yet keep
+  their usual type icon.
 - **Checksums & duplicates** — SHA-256 computed while streaming each upload;
   identical files are flagged on upload, on the file page, and on the Storage page.
 - **Storage quotas** — per-user limits (with a deployment default) counting files,
@@ -173,7 +176,8 @@ A few design rules fall out of this:
   IP. No edit/delete path is exposed through the API.
 - **Admin console** — create accounts, reset passwords, disable leavers, delete
   users while transferring their files, set storage quotas, review the audit log,
-  inspect jobs, and manage the system recycle bin.
+  inspect jobs, manage the system recycle bin, and review the antivirus
+  quarantine.
 - **Prometheus metrics** — `/api/metrics` exposes request, error, cache, job, and
   queue-depth counters in standard exposition format (bearer-token secured).
 
@@ -187,6 +191,13 @@ A few design rules fall out of this:
 - **Strict environment contract** — every secret comes from the environment and is
   validated at boot; the app refuses to start half-configured.
 - **No SQL injection surface** — all data access goes through Prisma.
+- **Antivirus scanning (optional)** — with a ClamAV container configured, every
+  stored binary is scanned in the background after upload. Infected files are
+  blocked for everyone across downloads, previews, ZIPs, share links,
+  compression and Drive sync; owners, uploaders and superadmins are notified.
+  Files awaiting a verdict are served only to their uploader in strict mode. A
+  superadmin quarantine page rescans, releases false positives or deletes
+  flagged files, all audited.
 
 ---
 
@@ -394,6 +405,12 @@ readable error.
 | `TRUSTED_ORIGINS`                       |    –     | Other origins the app answers on (e.g. LAN IP + Cloudflare tunnel).      |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | –    | Enable the Google Drive integration (set both; see SETUP §5).           |
 | `EMAIL_FROM` + `RESEND_API_KEY` or `SMTP_URL` | –  | Enable share-by-email and emailed one-time codes (Resend or any SMTP).  |
+| `CLAMAV_HOST`                           |    –     | clamd host (e.g. `clamav`); set to enable antivirus scanning (SETUP).    |
+| `CLAMAV_PORT`                           |    –     | clamd TCP port (default `3310`).                                         |
+| `CLAMAV_TIMEOUT_MS`                     |    –     | Idle socket timeout per scan in ms (default `60000`).                    |
+| `CLAMAV_MAX_SCAN_MB`                    |    –     | Larger content is not scanned, marked "Not scanned" (default `512`).     |
+| `CLAMAV_STRICT`                         |    –     | `true` serves unscanned content only to its uploader (default `true`).   |
+| `GOTENBERG_URL`                         |    –     | Gotenberg URL (e.g. `http://gotenberg:3000`); enables office previews.   |
 | `SUPERADMIN_*`                          |    –     | Optional non-interactive bootstrap for the first admin.                  |
 
 ### Switching a service between local and cloud
