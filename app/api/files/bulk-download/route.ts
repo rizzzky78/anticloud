@@ -8,6 +8,7 @@ import { isFileLocked } from "@/lib/file-password";
 import type { Role } from "@prisma/client";
 import { enqueueJob } from "@/lib/jobs";
 import { zipObjects } from "@/lib/zip-stream";
+import { scanBlock } from "@/lib/scan";
 
 // Hard-depends on the Node runtime: node:stream (Readable.toWeb), archiver, and
 // MinIO object streams are unavailable on the Edge runtime.
@@ -83,7 +84,14 @@ export async function POST(req: Request) {
     const [files, permittedIds] = await Promise.all([
       db.file.findMany({
         where: { id: { in: fileIds } },
-        select: { id: true, displayName: true, objectKey: true },
+        select: {
+          id: true,
+          displayName: true,
+          objectKey: true,
+          scanStatus: true,
+          contentUploadedById: true,
+          ownerId: true,
+        },
       }),
       filterAccessibleFileIds(user, fileIds),
     ]);
@@ -101,6 +109,15 @@ export async function POST(req: Request) {
 
         if (!permittedIds.has(file.id)) {
           manifest += `[EXCLUDED] ${file.displayName}: Access denied\n`;
+          continue;
+        }
+
+        const block = scanBlock(
+          { scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId },
+          session.user.id,
+        );
+        if (block) {
+          manifest += `[EXCLUDED] ${file.displayName}: ${block === "INFECTED" ? "Blocked by antivirus" : "Awaiting virus scan"}\n`;
           continue;
         }
 
