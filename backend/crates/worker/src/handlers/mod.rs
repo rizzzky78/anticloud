@@ -3,4 +3,5 @@
 pub mod archive;
 pub mod compression;
 pub mod render;
+pub mod scan;
 pub mod thumbnail;

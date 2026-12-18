@@ -2,8 +2,8 @@
 //! the `switch` in `worker.ts#main`).
 //!
 //! Every arm parses its typed payload first, so a malformed payload fails the attempt with a
-//! clear message. Compression, bulk archives and thumbnails are R10's handlers; maintenance
-//! (R9.3) and Drive sync / virus scans (R11) still return [`NotImplemented`]. `JobType` mirrors
+//! clear message. Compression, bulk archives and thumbnails are R10's handlers, maintenance is
+//! R9.3's and virus scans R11.2's; Drive sync (R11.4) still returns [`NotImplemented`]. `JobType` mirrors
 //! the Postgres enum, so there is no unknown type to handle here.
 
 use anticloud_core::ctx::Ctx;
@@ -11,11 +11,12 @@ use anticloud_core::jobs::{
     BulkArchivePayload, CompressionPayload, DriveSyncPayload, JobPayload, ThumbnailPayload, TtlExpiryPayload,
     VirusScanPayload, is_last_attempt,
 };
+use anticloud_core::maintenance;
 use anticloud_core::model::{Job, JobType};
 use anyhow::Context;
 
 use crate::handlers::render::Renderer;
-use crate::handlers::{archive, compression, thumbnail};
+use crate::handlers::{archive, compression, scan, thumbnail};
 
 /// The handler of this job type has not been ported yet.
 #[derive(Debug, thiserror::Error)]
@@ -42,12 +43,17 @@ pub async fn dispatch(ctx: &Ctx, renderer: &Renderer, job: Job) -> anyhow::Resul
             Err(NotImplemented(job.kind).into())
         }
         JobType::VirusScan => {
-            let _payload: VirusScanPayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: VirusScanPayload = payload(&job)?;
+            scan::scan_object(ctx, &payload.object_key, is_last_attempt(&job)).await
         }
         JobType::TtlExpiry => {
             let _payload: TtlExpiryPayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let report = maintenance::run(ctx).await?;
+            let mut result = serde_json::to_value(report)?;
+            if let Some(fields) = result.as_object_mut() {
+                fields.insert("success".to_owned(), true.into());
+            }
+            Ok(result)
         }
     }
 }
