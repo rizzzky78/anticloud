@@ -26,5 +26,8 @@ pub fn router() -> Router<AppState> {
 /// Routes whose bodies stream for as long as the transfer takes: mounted outside the request
 /// deadline (`RUST_MIGRATION.md` R4 §2). Each guards against stalled clients itself.
 pub fn streaming_router() -> Router<AppState> {
-    Router::new().merge(downloads::router()).merge(uploads::router())
+    Router::new()
+        .merge(downloads::router())
+        .merge(public_share::streaming_router())
+        .merge(uploads::router())
 }

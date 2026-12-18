@@ -6,13 +6,13 @@
 
 use anticloud_core::content_headers::ContentHeaders;
 use anticloud_core::share_links::{
-    self, GrantCookie, OpenInput, PageQuery, PublicResult, PublicShareView, Refusal, SharedBytes, SharedZip,
-    Visitor,
+    self, GrantCookie, OpenInput, PageQuery, PublicResult, PublicShareView, Refusal, RequestUploadHeaders,
+    RequestUploaded, SharedBytes, SharedZip, Visitor,
 };
 use anticloud_core::zip::zip_content_disposition;
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -20,18 +20,27 @@ use serde::Deserialize;
 use tokio_util::io::ReaderStream;
 
 use super::share_links::request_origin;
+use super::uploads::{body_reader, decoded, header_str};
 use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::ClientIp;
 
-/// Public share routes.
+/// Public share routes that answer quickly (under the request deadline).
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/public/share/{token}", get(landing))
-        .route("/api/s/{token}", get(content))
-        .route("/api/s/{token}/zip", get(zip))
         .route("/api/s/{token}/open", post(open))
         .route("/api/s/{token}/otp", post(send_otp))
+}
+
+/// Public share routes whose bodies stream for as long as the transfer takes: shared bytes,
+/// folder ZIPs and request-link uploads (mounted outside the request deadline).
+pub fn streaming_router() -> Router<AppState> {
+    Router::new()
+        .route("/api/s/{token}", get(content))
+        .route("/api/s/{token}/zip", get(zip))
+        .route("/api/s/{token}/upload", post(upload))
+        .layer(DefaultBodyLimit::disable())
 }
 
 /// All `Cookie` headers as one line.
@@ -257,4 +266,39 @@ async fn zip(
     };
     let outcome = share_links::shared_folder_zip(&state.0, visitor, &token, params.dir.as_deref()).await?;
     Ok(outcome.map_or_else(refusal, zip_response))
+}
+
+/// Anonymous upload into a REQUEST link's folder. The body is the raw file (streamed, never
+/// buffered); headers: `Content-Length` (required), `X-Display-Name` (URI-encoded, required),
+/// `Content-Type`, `X-Uploader-Name` (URI-encoded, optional, shown to the owner).
+#[utoipa::path(post, path = "/api/s/{token}/upload", tag = "public-share",
+    params(("token" = String, Path)),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses((status = 201, body = RequestUploaded), (status = 400), (status = 401), (status = 404),
+        (status = 429)))]
+async fn upload(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Path(token): Path<String>,
+    body: Body,
+) -> ApiResult<(StatusCode, axum::Json<RequestUploaded>)> {
+    let cookies = cookie_header(&headers);
+    let visitor = Visitor {
+        ip: &ip,
+        user_agent: user_agent(&headers),
+        cookies: &cookies,
+    };
+    let (display_name, uploader_name) = (
+        decoded(&headers, "x-display-name"),
+        decoded(&headers, "x-uploader-name"),
+    );
+    let meta = RequestUploadHeaders {
+        content_length: header_str(&headers, "content-length"),
+        display_name: display_name.as_deref(),
+        content_type: header_str(&headers, "content-type"),
+        uploader_name: uploader_name.as_deref(),
+    };
+    let stored = share_links::request_upload(&state.0, visitor, &token, meta, body_reader(body)).await?;
+    Ok((StatusCode::CREATED, axum::Json(stored)))
 }
