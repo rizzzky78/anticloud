@@ -39,6 +39,7 @@ pub mod notify;
 pub mod paths;
 pub mod preview_kind;
 pub mod previews;
+pub mod quarantine;
 pub mod quota;
 pub mod rate_limit;
 pub mod realtime;
