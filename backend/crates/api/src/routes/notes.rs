@@ -23,6 +23,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/files/{id}/note/history", get(note_history))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(current_note, save_note, note_history))]
+pub(crate) struct ApiDoc;
+
 /// The current note of a file, `null` before the first save (any access level).
 #[utoipa::path(
     get,

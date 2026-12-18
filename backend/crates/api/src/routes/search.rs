@@ -25,6 +25,11 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/api/v1/search", get(search_files))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(search_files))]
+pub(crate) struct ApiDoc;
+
 /// `GET /api/v1/search` query.
 #[derive(Debug, Deserialize, Validate, IntoParams)]
 #[serde(rename_all = "camelCase")]

@@ -78,6 +78,38 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/storage/summary", get(summary))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    list_files,
+    detail,
+    rename,
+    move_file,
+    set_visibility,
+    set_starred,
+    is_starred,
+    set_ttl,
+    soft_delete,
+    bulk_delete,
+    recover,
+    restore,
+    delete_permanently,
+    set_read_only,
+    set_mention_restricted,
+    set_password,
+    unlock,
+    generate_token,
+    revoke_token,
+    list_versions,
+    restore_version,
+    delete_version,
+    integrity,
+    compress_file,
+    promote_derivative,
+    summary
+))]
+pub(crate) struct ApiDoc;
+
 /// The resolver's view of a signed-in caller.
 pub(super) fn access_user(user: &AuthUser) -> AccessUser<'_> {
     AccessUser {
@@ -192,6 +224,7 @@ async fn detail(
 /// `PATCH /api/v1/files/:id` body.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = FileRenameBody)]
 struct RenameBody {
     display_name: String,
 }
@@ -214,6 +247,7 @@ async fn rename(
 /// Move body.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = FileMoveBody)]
 struct MoveBody {
     folder_path: String,
 }

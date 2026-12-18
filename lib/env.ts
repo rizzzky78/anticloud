@@ -80,6 +80,12 @@ const envSchema = z.object({
     (v) => (v === "" ? undefined : v),
     z.url({ message: "must be a valid URL" }).default("http://anticloud-production:3000"),
   ),
+  // Base URL this server uses to reach the Rust API on the private network,
+  // bypassing the Caddy gateway (`lib/api/client.ts`, RUST_MIGRATION.md R12).
+  RUST_API_URL: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.url({ message: "must be a valid URL" }).default("http://anticloud-api:8080"),
+  ),
 
   // Previous versions kept per file when content is replaced. Oldest beyond
   // this limit are pruned (binary + row). 0 disables version history.

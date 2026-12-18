@@ -56,7 +56,6 @@ pub fn router() -> Router<AppState> {
         FileIdResult
     ))
 )]
-#[allow(dead_code, reason = "collected by api::openapi (W4-C) once merged")]
 pub(crate) struct ApiDoc;
 
 /// `POST /api/v1/drive/disconnect` body.

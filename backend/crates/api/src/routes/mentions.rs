@@ -23,6 +23,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/files/{id}/mentions/{user_id}", delete(remove_mention))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(add_mention, remove_mention))]
+pub(crate) struct ApiDoc;
+
 fn actor(user: &AuthUser) -> Actor<'_> {
     Actor {
         id: &user.id,

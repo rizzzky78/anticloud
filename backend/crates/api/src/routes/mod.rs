@@ -1,27 +1,28 @@
-//! Route registration point. Each work package adds one `.merge(<domain>::router())`
-//! line here, in alphabetical order (`RUST_MIGRATION.md` §9.4).
+//! Route registration point. Each work package adds one `pub(crate) mod <domain>;` and one
+//! `.merge(<domain>::router())` line here, in alphabetical order (`RUST_MIGRATION.md` §9.4).
+//! Modules are `pub(crate)` so `crate::openapi` can merge their `ApiDoc`.
 
-mod admin_users;
-mod audit;
+pub(crate) mod admin_users;
+pub(crate) mod audit;
 pub(crate) mod cron;
-mod downloads;
-mod drive;
-mod files;
-mod folders;
-mod groups;
-mod health;
-mod mentions;
-mod notes;
-mod notifications;
-mod ops;
-mod public_share;
+pub(crate) mod downloads;
+pub(crate) mod drive;
+pub(crate) mod files;
+pub(crate) mod folders;
+pub(crate) mod groups;
+pub(crate) mod health;
+pub(crate) mod mentions;
+pub(crate) mod notes;
+pub(crate) mod notifications;
+pub(crate) mod ops;
+pub(crate) mod public_share;
 pub(crate) mod scan;
-mod search;
-mod share_links;
-mod shares;
-mod tags;
-mod uploads;
-mod users;
+pub(crate) mod search;
+pub(crate) mod share_links;
+pub(crate) mod shares;
+pub(crate) mod tags;
+pub(crate) mod uploads;
+pub(crate) mod users;
 
 use axum::Router;
 

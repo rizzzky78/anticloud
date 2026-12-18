@@ -41,6 +41,23 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    list_groups,
+    create_group,
+    get_group,
+    update_group,
+    delete_group,
+    add_member,
+    remove_member,
+    set_manager,
+    list_file_grants,
+    grant_file_role,
+    revoke_file_role
+))]
+pub(crate) struct ApiDoc;
+
 /// Turn a core input rule into a `validator` error carrying the same message.
 fn rule(result: anticloud_core::error::AppResult<impl Sized>) -> Result<(), ValidationError> {
     result

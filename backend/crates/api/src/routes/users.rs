@@ -21,7 +21,6 @@ pub fn router() -> Router<AppState> {
 }
 
 /// OpenAPI fragment of this module, merged by `openapi.rs`.
-#[allow(dead_code, reason = "read only by openapi.rs, which W4-C adds at merge")]
 #[derive(utoipa::OpenApi)]
 #[openapi(paths(search_users), components(schemas(UserHit)))]
 pub(crate) struct ApiDoc;

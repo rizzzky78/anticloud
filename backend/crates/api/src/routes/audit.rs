@@ -22,6 +22,11 @@ pub fn router() -> Router<AppState> {
     Router::new().route("/api/v1/admin/audit", get(audit_logs))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(audit_logs))]
+pub(crate) struct ApiDoc;
+
 fn default_page() -> u32 {
     1
 }

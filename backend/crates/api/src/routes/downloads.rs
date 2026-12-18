@@ -39,6 +39,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/avatars/{user_id}", get(avatar))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(file_content, version_content, permanent_content, job_download, avatar))]
+pub(crate) struct ApiDoc;
+
 /// `?preview=1` (list thumbnail) and `?download=1` (force attachment).
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -154,6 +159,7 @@ fn parse_range(header: Option<&str>, size: u64) -> Option<(u64, u64)> {
 #[utoipa::path(
     get,
     path = "/api/files/{id}",
+    security((), ("session_cookie" = [])),
     params(("id" = String, Path, description = "File id"), ContentQuery),
     responses(
         (status = 200, description = "Whole content"),
@@ -254,6 +260,7 @@ async fn preview(state: &AppState, file: &File, viewer: Option<&str>) -> Option<
 #[utoipa::path(
     get,
     path = "/api/files/{id}/versions/{version_id}",
+    security((), ("session_cookie" = [])),
     params(
         ("id" = String, Path, description = "File id"),
         ("version_id" = String, Path, description = "Version id"),
@@ -306,6 +313,7 @@ pub async fn version_content(
 #[utoipa::path(
     get,
     path = "/api/files/p/{token}",
+    security(()),
     params(("token" = String, Path, description = "Permanent URL token"), ContentQuery),
     responses(
         (status = 200, description = "File content"),
@@ -352,6 +360,7 @@ pub async fn permanent_content(
 #[utoipa::path(
     get,
     path = "/api/jobs/{id}/download",
+    security(("session_cookie" = [])),
     params(("id" = String, Path, description = "Job id")),
     responses(
         (status = 200, description = "ZIP archive", content_type = "application/zip"),
@@ -395,6 +404,7 @@ pub async fn job_download(
 #[utoipa::path(
     get,
     path = "/api/avatars/{user_id}",
+    security(("session_cookie" = [])),
     params(("user_id" = String, Path, description = "User id")),
     responses(
         (status = 200, description = "WebP avatar", content_type = "image/webp"),

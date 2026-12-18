@@ -45,6 +45,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/notifications/{id}/read", post(mark_read))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(stream_notifications, list, mark_read, mark_all_read, unread_count))]
+pub(crate) struct ApiDoc;
+
 /// `GET /api/notifications/stream` query: none. Server-Sent Events of the caller's new
 /// notifications: first frame `retry: 5000` / `event: ready` / `data: {}`, then one
 /// `event: notification` per payload, and a `: ping` comment every 25 s. Clients reconnect

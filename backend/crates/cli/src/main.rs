@@ -35,6 +35,8 @@ enum Command {
         #[command(subcommand)]
         command: backfill::BackfillCommand,
     },
+    /// Print the OpenAPI document of the HTTP API as JSON (committed as `backend/openapi.json`).
+    Openapi,
     /// Print the CLI version.
     Version,
     /// Validate the environment like the api and worker do at boot, without connecting.
@@ -60,6 +62,7 @@ async fn run(command: Command) -> anyhow::Result<()> {
             let ctx = Ctx::connect(load_config()?, BACKFILL_MAX_CONNECTIONS)?;
             backfill::run(command, &ctx).await?;
         }
+        Command::Openapi => println!("{}", anticloud_api::openapi::doc().to_pretty_json()?),
         Command::Version => println!("anticloud-cli {}", env!("CARGO_PKG_VERSION")),
         Command::CheckConfig => {
             load_config()?;
