@@ -12,6 +12,7 @@ mod folder_links;
 mod manage;
 mod public;
 mod resolve;
+mod upload;
 
 pub use activity::{AccessRecord, coarse_ip, coarse_user_agent, record_share_access};
 pub use folder_links::{
@@ -35,3 +36,4 @@ pub use resolve::{
     ShareLinkFailure, consume_share_download, consume_share_view, has_grant, is_gated, link_url_token,
     resolve_share_link, share_access, share_url,
 };
+pub use upload::{RequestUploadHeaders, RequestUploaded, request_upload};
