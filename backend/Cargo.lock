@@ -119,6 +119,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "url",
+ "utoipa",
  "uuid",
  "validator",
 ]
