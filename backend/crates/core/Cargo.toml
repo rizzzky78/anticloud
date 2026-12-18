@@ -21,6 +21,7 @@ chrono.workspace = true
 cuid.workspace = true
 hex.workspace = true
 hmac.workspace = true
+image.workspace = true
 lettre.workspace = true
 percent-encoding.workspace = true
 rand.workspace = true
@@ -42,6 +43,7 @@ utoipa.workspace = true
 uuid.workspace = true
 dashmap.workspace = true
 futures.workspace = true
+webp.workspace = true
 
 [dev-dependencies]
 uuid.workspace = true
