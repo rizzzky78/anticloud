@@ -105,7 +105,8 @@ pub(crate) fn iso(at: Timestamp) -> String {
 /// `invalidateUserSearchCache`: bump the global search epoch so every cached result set is
 /// orphaned (grants change what a user may find).
 ///
-/// ponytail: duplicates W3-B's `files::index::bump_search_epoch`; switch to that at merge.
+/// ponytail: the one W3-D copy (groups use it too); W3-B adds `files::index::bump_search_epoch`,
+/// switch both call sites to that at merge.
 pub(crate) async fn bump_search_epoch(redis: &RedisHandle) -> AppResult<()> {
     let _: i64 = ::redis::AsyncCommands::incr(&mut redis.conn(), key(Namespace::Search, &[&"epoch"]), 1)
         .await

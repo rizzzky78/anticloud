@@ -9,7 +9,6 @@ use chrono::Utc;
 use serde_json::json;
 use sqlx::PgPool;
 
-use super::service::bump_search_epoch;
 use super::types::{FileGroupGrant, GroupGrantInput, iso, parse_expiry};
 use crate::access::invalidate;
 use crate::audit::{self, AuditAction, AuditEntry, AuditTarget};
@@ -19,6 +18,7 @@ use crate::model::Role;
 use crate::notify::{self, NotificationKind, NotifyInput};
 use crate::redis::RedisHandle;
 use crate::session::AuthUser;
+use crate::shares::bump_search_epoch;
 
 /// Members told about a new group share (`MAX_NOTIFIED_MEMBERS`).
 const MAX_NOTIFIED_MEMBERS: i64 = 500;

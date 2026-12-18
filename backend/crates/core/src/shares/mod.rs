@@ -6,6 +6,7 @@ mod file_grants;
 mod folder_shares;
 mod views;
 
+pub(crate) use common::bump_search_epoch;
 pub use common::{ShareRequest, ShareRole};
 pub use file_grants::{
     FilePermissionEntry, PermissionGrantor, PermissionUser, file_permissions, grant_file_role, leave_share,

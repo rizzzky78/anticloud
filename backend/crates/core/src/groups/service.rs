@@ -5,7 +5,6 @@
 //! every file permission the user inherits through the group, so it bumps that user's perm
 //! epoch and the search epoch (`onMembershipChanged`), exactly where TS does.
 
-use ::redis::AsyncCommands as _;
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -18,8 +17,9 @@ use crate::error::{AppError, AppErrorCode, AppResult};
 use crate::ids::new_cuid;
 use crate::model::Role;
 use crate::notify::{self, NotificationKind, NotifyInput};
-use crate::redis::{Namespace, RedisHandle, key};
+use crate::redis::RedisHandle;
 use crate::session::AuthUser;
+use crate::shares::bump_search_epoch;
 
 /// Groups returned by [`list_groups`] (`take: 500`).
 const LIST_LIMIT: i64 = 500;
@@ -30,19 +30,6 @@ const INVALIDATE_CONCURRENCY: usize = 16;
 /// `ADMIN` or `SUPERADMIN` (`isSystemAdmin`).
 const fn is_system_admin(role: Role) -> bool {
     role.at_least(Role::Admin)
-}
-
-/// `invalidateUserSearchCache`: bump `search:epoch` so every cached search result goes stale.
-///
-/// ponytail: W3-B adds the same one-liner as `files::index::bump_search_epoch`; merge onto that
-/// one when both land.
-pub(crate) async fn bump_search_epoch(redis: &RedisHandle) -> AppResult<()> {
-    redis
-        .conn()
-        .incr::<_, _, i64>(key(Namespace::Search, &[&"epoch"]), 1)
-        .await
-        .map(|_| ())
-        .map_err(AppError::internal)
 }
 
 /// Bump the perm epoch of every file, or every user, in `ids` (`Promise.all` over
