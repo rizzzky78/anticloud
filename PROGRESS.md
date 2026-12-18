@@ -117,19 +117,19 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 1.1 baseline · 1.2 baseline marking + migrate · 1.3 typed rows/enums · 1.4 updatedAt defaults (pre-approved, §12) · 1.5 prisma demotion
 
 ## R2 — Identity bridge & edge security
-- [ ] 2.1 session verify · 2.2 internal auth bridge (done) · 2.3 edge middleware · 2.4 caddy gateway (done)
+- [x] 2.1 session verify · 2.2 internal auth bridge · 2.3 edge middleware · 2.4 caddy gateway
 
 ## R3 — Authorization
-- [ ] 3.1 pure resolver · 3.2 folder model · 3.3 cached access · 3.4 SQL mirror + property test · 3.5 write gates
+- [ ] 3.1 pure resolver (done) · 3.2 folder model (done) · 3.3 cached access (done) · 3.4 SQL mirror + property test (done) · 3.5 write gates (core gates done; `FileAccess` extractor pending)
 
 ## R4 — Object storage & file bytes
-- [ ] 4.1 storage/checksum/sniff · 4.2 scan/password/quota gates · 4.3 download routes · 4.4 upload routes
+- [ ] 4.1 storage/checksum/sniff (done) · 4.2 scan/password/quota gates (done) · 4.3 download routes · 4.4 upload routes
 
 ## R5 — Files, folders & lifecycle
 - [ ] 5.1 listings · 5.2 detail + mutations · 5.3 folders · 5.4 lifecycle/config · 5.5 versions/integrity/storage
 
 ## R6 — Collaboration
-- [ ] 6.1 audit write · 6.2 notify + SSE · 6.3 notifications · 6.4 tags/mentions · 6.5 notes · 6.6 search · 6.7 audit read
+- [ ] 6.1 audit write (done) · 6.2 notify + SSE (notify + realtime hub done; SSE route pending) · 6.3 notifications · 6.4 tags/mentions · 6.5 notes · 6.6 search · 6.7 audit read
 
 ## R7 — Sharing
 - [ ] 7.1 user shares · 7.2 groups · 7.3 folder shares · 7.4 share links core · 7.5 public share routes · 7.6 email
@@ -138,7 +138,7 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [ ] 8.1 user lifecycle · 8.2 roles/quotas/search · 8.3 jobs/quarantine/recycle bin · 8.4 metrics/cron
 
 ## R9 — Worker core
-- [ ] 9.1 queue library · 9.2 consumer + scheduler · 9.3 maintenance
+- [ ] 9.1 queue library (done) · 9.2 consumer + scheduler (done) · 9.3 maintenance
 
 ## R10 — Worker handlers
 - [ ] 10.1 compression · 10.2 bulk archive · 10.3 preview renderers · 10.4 thumbnail job + backfills
