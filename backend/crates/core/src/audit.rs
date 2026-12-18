@@ -287,7 +287,8 @@ mod tests {
             assert!(seen.insert(name), "duplicate {name}");
             assert!(name.contains('.'), "{name}");
             assert!(
-                name.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '_'),
+                name.chars()
+                    .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_'),
                 "{name}"
             );
         }
