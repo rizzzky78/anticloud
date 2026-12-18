@@ -48,13 +48,13 @@ pub fn router() -> Router<AppState> {
 }
 
 /// A header as text.
-fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(crate) fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }
 
 /// `decodeHeader`: names arrive URI-encoded because headers cannot carry raw non-ASCII; a
 /// value that does not decode is used as sent.
-fn decoded(headers: &HeaderMap, name: &str) -> Option<String> {
+pub(crate) fn decoded(headers: &HeaderMap, name: &str) -> Option<String> {
     let raw = header_str(headers, name)?;
     Some(
         percent_decode_str(raw)
@@ -64,7 +64,7 @@ fn decoded(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 /// The request body as a reader that fails after [`IDLE_READ_TIMEOUT`] without data.
-fn body_reader(body: Body) -> IdleTimeout<impl AsyncRead + Unpin + Send> {
+pub(crate) fn body_reader(body: Body) -> IdleTimeout<impl AsyncRead + Unpin + Send> {
     let stream = body.into_data_stream().map_err(io::Error::other);
     IdleTimeout::new(StreamReader::new(stream), IDLE_READ_TIMEOUT)
 }

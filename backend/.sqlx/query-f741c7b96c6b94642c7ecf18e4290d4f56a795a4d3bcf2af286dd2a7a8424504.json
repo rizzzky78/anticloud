@@ -1,0 +1,156 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.role AS \"role: Role\", p.\"expiresAt\" AS expires_at,\n            u.id AS \"user_id?\", u.name AS \"user_name?\", u.username AS \"user_username?\",\n            u.email AS \"user_email?\",\n            gr.id AS \"group_id?\", gr.name AS \"group_name?\",\n            (SELECT COUNT(*) FROM group_member m WHERE m.\"groupId\" = gr.id) AS \"group_members!\",\n            g.name AS \"granted_by?\"\n        FROM folder_permission p\n        JOIN folder fo ON fo.id = p.\"folderId\"\n        LEFT JOIN \"user\" u ON u.id = p.\"userId\"\n        LEFT JOIN \"group\" gr ON gr.id = p.\"groupId\"\n        LEFT JOIN \"user\" g ON g.id = p.\"grantedById\"\n        WHERE fo.path = $1\n            AND (p.\"expiresAt\" IS NULL OR p.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n        ORDER BY p.\"createdAt\" DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder_permission",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "folder_permission",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "folder_permission",
+            "name": "expiresAt"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "user_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "user_username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "user_email?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "group_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"group\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "group_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"group\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "group_members!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "granted_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "f741c7b96c6b94642c7ecf18e4290d4f56a795a4d3bcf2af286dd2a7a8424504"
+}

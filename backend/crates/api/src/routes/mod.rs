@@ -5,11 +5,15 @@ mod audit;
 mod downloads;
 mod files;
 mod folders;
+mod groups;
 mod health;
 mod mentions;
 mod notes;
 mod notifications;
+mod public_share;
 mod search;
+mod share_links;
+mod shares;
 mod tags;
 mod uploads;
 
@@ -23,16 +27,23 @@ pub fn router() -> Router<AppState> {
         .merge(audit::router())
         .merge(files::router())
         .merge(folders::router())
+        .merge(groups::router())
         .merge(health::router())
         .merge(mentions::router())
         .merge(notes::router())
         .merge(notifications::router())
+        .merge(public_share::router())
         .merge(search::router())
+        .merge(share_links::router())
+        .merge(shares::router())
         .merge(tags::router())
 }
 
 /// Routes whose bodies stream for as long as the transfer takes: mounted outside the request
 /// deadline (`RUST_MIGRATION.md` R4 §2). Each guards against stalled clients itself.
 pub fn streaming_router() -> Router<AppState> {
-    Router::new().merge(downloads::router()).merge(uploads::router())
+    Router::new()
+        .merge(downloads::router())
+        .merge(public_share::streaming_router())
+        .merge(uploads::router())
 }

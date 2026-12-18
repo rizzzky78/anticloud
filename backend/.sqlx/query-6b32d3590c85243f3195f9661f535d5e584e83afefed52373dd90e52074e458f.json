@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_group_permission WHERE \"fileId\" = $1 AND \"groupId\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b32d3590c85243f3195f9661f535d5e584e83afefed52373dd90e52074e458f"
+}

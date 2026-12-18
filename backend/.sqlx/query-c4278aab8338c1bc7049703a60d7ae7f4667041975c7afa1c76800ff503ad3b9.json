@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE share_link SET \"downloadCount\" = \"downloadCount\" + 1, \"lastAccessAt\" = $3\n        WHERE id = $1 AND \"revokedAt\" IS NULL AND ($2::int IS NULL OR \"downloadCount\" < $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4278aab8338c1bc7049703a60d7ae7f4667041975c7afa1c76800ff503ad3b9"
+}

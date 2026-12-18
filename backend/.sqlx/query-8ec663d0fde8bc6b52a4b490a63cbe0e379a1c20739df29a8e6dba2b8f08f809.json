@@ -1,0 +1,97 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT file_id AS \"file_id!\", display_name AS \"display_name!\", mime_type AS \"mime_type!\",\n            size AS \"size!\", updated_at AS \"updated_at!\", people AS \"people!\", groups AS \"groups!\",\n            active_links AS \"active_links!\"\n        FROM (\n            SELECT f.id AS file_id, f.\"displayName\" AS display_name, f.\"mimeType\" AS mime_type,\n                f.size, f.\"updatedAt\" AS updated_at,\n                (SELECT COUNT(*) FROM file_permission p WHERE p.\"fileId\" = f.id\n                    AND (p.\"expiresAt\" IS NULL OR p.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))) AS people,\n                (SELECT COUNT(*) FROM file_group_permission p WHERE p.\"fileId\" = f.id\n                    AND (p.\"expiresAt\" IS NULL OR p.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))) AS groups,\n                (SELECT COUNT(*) FROM share_link l WHERE l.\"fileId\" = f.id AND l.\"revokedAt\" IS NULL\n                    AND (l.\"expiresAt\" IS NULL OR l.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))) AS active_links\n            FROM file f\n            WHERE f.\"ownerId\" = $1\n                AND f.\"deletedAt\" IS NULL\n                AND (f.\"expiresAt\" IS NULL OR f.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n        ) shared\n        WHERE people > 0 OR groups > 0 OR active_links > 0\n        ORDER BY updated_at DESC\n        LIMIT 500",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mime_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "mimeType"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at!",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "updatedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "people!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "groups!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "active_links!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8ec663d0fde8bc6b52a4b490a63cbe0e379a1c20739df29a8e6dba2b8f08f809"
+}

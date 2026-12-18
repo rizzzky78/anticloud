@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE share_link SET \"uploadCount\" = \"uploadCount\" - 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "068cc883bcda90440d6415a837e201891cef55e3d57bd6f4f51bb6c8758e8fe2"
+}

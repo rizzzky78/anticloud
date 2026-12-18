@@ -43,6 +43,8 @@ utoipa.workspace = true
 uuid.workspace = true
 dashmap.workspace = true
 futures.workspace = true
+async_zip.workspace = true
+tokio-util.workspace = true
 webp.workspace = true
 
 [dev-dependencies]

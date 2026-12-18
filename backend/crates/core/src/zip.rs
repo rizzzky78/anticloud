@@ -1,11 +1,156 @@
 //! Streaming ZIP writer and entry naming (R7/W1-D; port of `lib/zip-stream.ts`,
 //! `lib/zip-names.ts`).
 //!
-//! W1-D ships the entry namer; the streaming writer lands with R7.
+//! [`stream_objects`] writes stored objects into a ZIP as the client reads it, so a 5000-file
+//! folder never sits in memory. Entries are *stored* (no compression): blobs are usually
+//! already-compressed media, and deflate would only burn CPU.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::pin::Pin;
+
+use async_zip::base::write::ZipFileWriter;
+use async_zip::{Compression, ZipDateTimeBuilder, ZipEntryBuilder};
+use bytes::Bytes;
+use chrono::{Datelike, Timelike, Utc};
+use futures::{AsyncWriteExt as _, Stream, StreamExt as _};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use tokio::io::DuplexStream;
+use tokio_util::io::ReaderStream;
 
 use crate::paths::{js_trim, split_extension, strip_separators};
+use crate::storage::Storage;
+
+/// Buffer between the archive writer and the response; bounds memory per download.
+const PIPE_BYTES: usize = 64 * 1024;
+
+/// A streamed archive body.
+pub type ZipStream = Pin<Box<dyn Stream<Item = io::Result<Bytes>> + Send>>;
+
+/// One stored object to put into an archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ZipEntrySource {
+    /// File name shown to the user (sanitised and de-duplicated per directory).
+    pub display_name: String,
+    /// MinIO key of the content.
+    pub object_key: String,
+    /// Directory inside the archive (`""` for the top level).
+    pub dir: String,
+}
+
+/// `a/../b//c` → `a/b/c`, each segment without separators, control characters or leading
+/// dots (`safeDir`), so a stored path can never climb out of the archive.
+fn safe_dir(dir: &str) -> String {
+    dir.split('/')
+        .map(|segment| {
+            let cleaned: String = segment
+                .chars()
+                .filter(|c| !(*c <= '\u{1f}' || *c == '\u{7f}' || *c == '\\'))
+                .collect();
+            js_trim(cleaned.trim_start_matches('.')).to_owned()
+        })
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn to_io(err: async_zip::error::ZipError) -> io::Error {
+    io::Error::other(err)
+}
+
+/// Write every entry into the archive; objects that cannot be opened are skipped (logged),
+/// like `addObject` returning false.
+async fn write_archive(storage: &Storage, entries: Vec<ZipEntrySource>, out: DuplexStream) -> io::Result<()> {
+    let mut zip = ZipFileWriter::with_tokio(out);
+    let now = Utc::now();
+    let stamp = ZipDateTimeBuilder::new()
+        .year(now.year())
+        .month(now.month())
+        .day(now.day())
+        .hour(now.hour())
+        .minute(now.minute())
+        .second(now.second())
+        .build();
+    let mut namers: HashMap<String, ZipNamer> = HashMap::new();
+    for entry in entries {
+        let folder = safe_dir(&entry.dir);
+        let mut body = match storage.get_stream(&entry.object_key, None).await {
+            Ok(body) => body,
+            Err(err) => {
+                tracing::error!(key = %entry.object_key, error = ?err.source_error(), "zip entry skipped");
+                continue;
+            }
+        };
+        let name = namers
+            .entry(folder.clone())
+            .or_default()
+            .entry_name(&entry.display_name);
+        let path = if folder.is_empty() {
+            name
+        } else {
+            format!("{folder}/{name}")
+        };
+        let builder = ZipEntryBuilder::new(path.into(), Compression::Stored)
+            .unix_permissions(0o644)
+            .last_modification_date(stamp);
+        let mut writer = zip.write_entry_stream(builder).await.map_err(to_io)?;
+        while let Some(chunk) = body.next().await {
+            writer.write_all(&chunk.map_err(io::Error::other)?).await?;
+        }
+        writer.close().await.map_err(to_io)?;
+    }
+    zip.close().await.map_err(to_io)?;
+    Ok(())
+}
+
+/// Stream a ZIP of stored objects with backpressure (`zipObjects`).
+///
+/// The archive is written on its own task into a bounded pipe the response reads from. A
+/// failure mid-archive ends the stream with an error, so the client's download fails instead
+/// of completing with a truncated file; a client that goes away stops the writer.
+pub fn stream_objects(storage: Storage, entries: Vec<ZipEntrySource>) -> ZipStream {
+    let (reader, writer) = tokio::io::duplex(PIPE_BYTES);
+    let (failed_tx, failed_rx) = tokio::sync::oneshot::channel::<io::Error>();
+    tokio::spawn(async move {
+        if let Err(err) = write_archive(&storage, entries, writer).await {
+            tracing::error!(error = %err, "zip archive failed");
+            let _ = failed_tx.send(err);
+        }
+    });
+    let failure = futures::stream::once(async move { failed_rx.await.ok() })
+        .filter_map(|err| async move { err.map(Err) });
+    Box::pin(ReaderStream::new(reader).chain(failure))
+}
+
+/// Bytes `encodeURIComponent` leaves alone besides ASCII alphanumerics.
+const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
+/// `attachment; filename="<ascii>.zip"; filename*=UTF-8''<encoded>.zip` for an archive name,
+/// as the share ZIP route builds it (every non-printable-ASCII UTF-16 unit becomes `_`).
+#[must_use]
+pub fn zip_content_disposition(name: &str) -> String {
+    let ascii: String = name
+        .encode_utf16()
+        .map(|unit| match u8::try_from(unit) {
+            Ok(b'"' | b'\\') => '_',
+            Ok(b) if (0x20..=0x7e).contains(&b) => char::from(b),
+            _ => '_',
+        })
+        .collect();
+    format!(
+        "attachment; filename=\"{ascii}.zip\"; filename*=UTF-8''{}.zip",
+        utf8_percent_encode(name, URI_COMPONENT)
+    )
+}
 
 /// Safe, unique entry names for one archive (`createZipNamer`).
 ///
@@ -61,6 +206,21 @@ fn clean(display_name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archive_dirs_and_names_are_safe() {
+        assert_eq!(safe_dir("a/../b//c"), "a/b/c");
+        assert_eq!(safe_dir("..\\x/.hidden/\u{1}y"), "x/hidden/y");
+        assert_eq!(safe_dir(""), "");
+        assert_eq!(
+            zip_content_disposition("Fotos 2026 ✨"),
+            "attachment; filename=\"Fotos 2026 _.zip\"; filename*=UTF-8''Fotos%202026%20%E2%9C%A8.zip"
+        );
+        assert_eq!(
+            zip_content_disposition("a\"b😀"),
+            "attachment; filename=\"a_b__.zip\"; filename*=UTF-8''a%22b%F0%9F%98%80.zip"
+        );
+    }
 
     #[test]
     fn cleans_names() {
