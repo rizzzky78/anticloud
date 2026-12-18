@@ -120,7 +120,7 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 2.1 session verify · 2.2 internal auth bridge · 2.3 edge middleware · 2.4 caddy gateway
 
 ## R3 — Authorization
-- [ ] 3.1 pure resolver (done) · 3.2 folder model (done) · 3.3 cached access (done) · 3.4 SQL mirror + property test (done) · 3.5 write gates (core gates done; `FileAccess` extractor pending)
+- [x] 3.1 pure resolver · 3.2 folder model · 3.3 cached access · 3.4 SQL mirror + property test · 3.5 write gates
 
 ## R4 — Object storage & file bytes
 - [ ] 4.1 storage/checksum/sniff (done) · 4.2 scan/password/quota gates (done) · 4.3 download routes · 4.4 upload routes
