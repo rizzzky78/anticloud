@@ -163,7 +163,7 @@ async fn quota_overflow_is_refused_before_any_byte_is_stored(db: PgPool) {
             .unwrap()
             .starts_with("Storage quota exceeded")
     );
-    assert!(object_keys(&ctx).await.is_empty());
+    assert_eq!(object_keys(&ctx).await, Vec::<String>::new());
     let rows: i64 = sqlx::query_scalar(r#"SELECT COUNT(*) FROM file WHERE "ownerId" = $1"#)
         .bind(&user)
         .fetch_one(&ctx.db)
@@ -207,7 +207,7 @@ async fn wrong_content_length_is_400_and_nothing_is_kept(db: PgPool) {
         "Content-Length header is required"
     );
 
-    assert!(object_keys(&ctx).await.is_empty());
+    assert_eq!(object_keys(&ctx).await, Vec::<String>::new());
     let uploads = ctx
         .storage
         .client()
@@ -216,7 +216,7 @@ async fn wrong_content_length_is_400_and_nothing_is_kept(db: PgPool) {
         .send()
         .await
         .unwrap();
-    assert!(uploads.uploads().is_empty());
+    assert_eq!(uploads.uploads().len(), 0);
     drop_bucket(&ctx).await;
 }
 
@@ -490,8 +490,9 @@ async fn avatars_are_reencoded_served_and_removed(db: PgPool) {
     )
     .await;
     assert_eq!(gone.status(), StatusCode::NOT_FOUND);
-    assert!(
-        object_keys(&ctx).await.is_empty(),
+    assert_eq!(
+        object_keys(&ctx).await,
+        Vec::<String>::new(),
         "previous avatar objects are removed"
     );
     let anonymous = send(

@@ -90,6 +90,12 @@ pub async fn object_keys(ctx: &Ctx) -> Vec<String> {
         .collect()
 }
 
+/// The captured Better-Auth session record (`fixtures/session.json`).
+#[derive(serde::Deserialize)]
+struct SessionFixture {
+    record: String,
+}
+
 /// A user row plus a live session; returns `(user id, Cookie header value)`.
 pub async fn sign_in(ctx: &Ctx, role: &str, quota: Option<i64>) -> (String, String) {
     let id = format!("user{}", test_id());
@@ -104,11 +110,8 @@ pub async fn sign_in(ctx: &Ctx, role: &str, quota: Option<i64>) -> (String, Stri
     .await
     .unwrap();
 
-    #[derive(serde::Deserialize)]
-    struct Fixture {
-        record: String,
-    }
-    let fixture: Fixture = serde_json::from_str(include_str!("../../../../fixtures/session.json")).unwrap();
+    let fixture: SessionFixture =
+        serde_json::from_str(include_str!("../../../../fixtures/session.json")).unwrap();
     let mut record: serde_json::Value = serde_json::from_str(&fixture.record).unwrap();
     let expires = chrono::Utc::now() + chrono::Duration::hours(1);
     record["session"]["expiresAt"] = expires

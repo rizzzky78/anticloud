@@ -38,7 +38,7 @@ async fn two_gib_upload_stays_under_150_mib_rss(db: PgPool) {
     let mut chunk = vec![0u8; CHUNK];
     rand::fill(&mut chunk[..]);
     let chunk = Bytes::from(chunk);
-    let chunks = (TOTAL / CHUNK as u64) as usize;
+    let chunks = usize::try_from(TOTAL / CHUNK as u64).unwrap();
     let stream = futures::stream::iter((0..chunks).map(move |_| Ok::<_, std::io::Error>(chunk.clone())));
 
     let peak = Arc::new(AtomicU64::new(rss_bytes()));
