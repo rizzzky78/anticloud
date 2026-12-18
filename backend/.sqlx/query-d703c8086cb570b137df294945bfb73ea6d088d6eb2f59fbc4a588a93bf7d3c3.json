@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, secret, \"backupCodes\" AS backup_codes, \"userId\" AS user_id, verified\n            FROM two_factor WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "secret",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "secret"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "backup_codes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "backupCodes"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "userId"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "verified",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "two_factor",
+            "name": "verified"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d703c8086cb570b137df294945bfb73ea6d088d6eb2f59fbc4a588a93bf7d3c3"
+}

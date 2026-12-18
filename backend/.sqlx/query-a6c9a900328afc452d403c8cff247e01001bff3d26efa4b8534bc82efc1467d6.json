@@ -1,0 +1,181 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, \"fileId\" AS file_id, \"userId\" AS user_id, \"driveFileId\" AS drive_file_id,\n                \"webViewLink\" AS web_view_link, sharing AS \"sharing: DriveSharing\",\n                status AS \"status: DriveSyncStatus\", \"lastError\" AS last_error,\n                \"syncedObjectKey\" AS synced_object_key, \"syncedAt\" AS synced_at,\n                \"createdAt\" AS created_at, \"updatedAt\" AS updated_at\n            FROM drive_link WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "file_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "fileId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "userId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "drive_file_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "driveFileId"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "web_view_link",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "webViewLink"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sharing: DriveSharing",
+        "type_info": {
+          "Custom": {
+            "name": "\"DriveSharing\"",
+            "kind": {
+              "Enum": [
+                "PRIVATE",
+                "PUBLIC"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "sharing"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status: DriveSyncStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"DriveSyncStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "SYNCED",
+                "ERROR"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "lastError"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "synced_object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "syncedObjectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "synced_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "syncedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "updatedAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "a6c9a900328afc452d403c8cff247e01001bff3d26efa4b8534bc82efc1467d6"
+}
