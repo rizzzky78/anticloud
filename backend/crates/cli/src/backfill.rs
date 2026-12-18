@@ -34,7 +34,7 @@ pub enum BackfillCommand {
         #[arg(long, alias = "all")]
         retry_failed: bool,
     },
-    /// Queue VIRUS_SCAN jobs for files and versions that were never scanned. Run it off-hours:
+    /// Queue virus scans for files and versions that were never scanned. Run it off-hours:
     /// scans share the scan lane with new uploads.
     Scans {
         /// Also rescan CLEAN and SKIPPED content (to apply new signatures).
@@ -145,7 +145,9 @@ async fn scans(ctx: &Ctx, queue: &JobQueue, all: bool, failed: bool) -> anyhow::
         )
         .fetch_all(&ctx.db)
         .await?;
-        let Some(last) = batch.iter().map(|row| &row.id).max() else { break };
+        let Some(last) = batch.iter().map(|row| &row.id).max() else {
+            break;
+        };
         cursor.clone_from(last);
         for row in &batch {
             enqueue_scan(queue, &row.object_key).await?;
@@ -171,7 +173,9 @@ async fn scans(ctx: &Ctx, queue: &JobQueue, all: bool, failed: bool) -> anyhow::
         )
         .fetch_all(&ctx.db)
         .await?;
-        let Some(last) = batch.iter().map(|row| &row.id).max() else { break };
+        let Some(last) = batch.iter().map(|row| &row.id).max() else {
+            break;
+        };
         cursor.clone_from(last);
         for row in &batch {
             enqueue_scan(queue, &row.object_key).await?;

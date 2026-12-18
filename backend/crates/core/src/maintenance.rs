@@ -38,7 +38,8 @@ const SWEPT_PREFIXES: [KeyPrefix; 4] = [
     KeyPrefix::Avatar,
 ];
 /// Deletes the lock only while it still holds our token.
-const RELEASE_LOCK: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) else return 0 end"#;
+const RELEASE_LOCK: &str =
+    r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) else return 0 end"#;
 
 /// The Redis keys of a pass; tests use their own so parallel runs never meet.
 struct Keys<'a> {
@@ -149,10 +150,13 @@ async fn cleanup_shares(ctx: &Ctx, now: NaiveDateTime) -> AppResult<u64> {
         .execute(&ctx.db)
         .await?
         .rows_affected();
-    let group_grants = sqlx::query!(r#"DELETE FROM file_group_permission WHERE "expiresAt" <= $1"#, now)
-        .execute(&ctx.db)
-        .await?
-        .rows_affected();
+    let group_grants = sqlx::query!(
+        r#"DELETE FROM file_group_permission WHERE "expiresAt" <= $1"#,
+        now
+    )
+    .execute(&ctx.db)
+    .await?
+    .rows_affected();
     let folder_grants = sqlx::query!(r#"DELETE FROM folder_permission WHERE "expiresAt" <= $1"#, now)
         .execute(&ctx.db)
         .await?
@@ -328,9 +332,16 @@ mod tests {
     }
 
     async fn drop_bucket(ctx: &Ctx) {
-        let (keys, _) = list_page(&ctx.storage, KeyPrefix::File, i64::MAX, None).await.unwrap();
+        let (keys, _) = list_page(&ctx.storage, KeyPrefix::File, i64::MAX, None)
+            .await
+            .unwrap();
         ctx.storage.remove_many(&keys).await.unwrap();
-        for prefix in [KeyPrefix::Derived, KeyPrefix::Archive, KeyPrefix::Thumbnail, KeyPrefix::Avatar] {
+        for prefix in [
+            KeyPrefix::Derived,
+            KeyPrefix::Archive,
+            KeyPrefix::Thumbnail,
+            KeyPrefix::Avatar,
+        ] {
             let (keys, _) = list_page(&ctx.storage, prefix, i64::MAX, None).await.unwrap();
             ctx.storage.remove_many(&keys).await.unwrap();
         }
@@ -443,7 +454,10 @@ mod tests {
 
         // Two days on, every object is past the archive retention and the orphan grace.
         let (lock, sweep) = keys();
-        let keys = Keys { lock: &lock, orphan_sweep: &sweep };
+        let keys = Keys {
+            lock: &lock,
+            orphan_sweep: &sweep,
+        };
         let report = run_pass(&ctx, &keys, now + TimeDelta::days(2)).await.unwrap();
         assert_eq!(
             report,
@@ -465,7 +479,13 @@ mod tests {
 
         // The sweep is daily: a second pass finds nothing left and does not sweep again.
         let again = run_pass(&ctx, &keys, now + TimeDelta::days(2)).await.unwrap();
-        assert_eq!(again, MaintenanceReport { ran: true, ..MaintenanceReport::default() });
+        assert_eq!(
+            again,
+            MaintenanceReport {
+                ran: true,
+                ..MaintenanceReport::default()
+            }
+        );
 
         let mut conn = ctx.redis.conn();
         let _: () = conn.del(&[&lock, &sweep]).await.unwrap();
@@ -478,7 +498,10 @@ mod tests {
     async fn concurrent_callers_run_one_pass(db: PgPool) {
         let ctx = ctx(&db).await;
         let (lock, sweep) = keys();
-        let keys = Keys { lock: &lock, orphan_sweep: &sweep };
+        let keys = Keys {
+            lock: &lock,
+            orphan_sweep: &sweep,
+        };
         let now = Utc::now().naive_utc();
         let (a, b) = tokio::join!(run_pass(&ctx, &keys, now), run_pass(&ctx, &keys, now));
         let ran = [a.unwrap().ran, b.unwrap().ran];
@@ -497,7 +520,10 @@ mod tests {
     async fn a_held_lock_is_left_alone(db: PgPool) {
         let ctx = ctx(&db).await;
         let (lock, sweep) = keys();
-        let keys = Keys { lock: &lock, orphan_sweep: &sweep };
+        let keys = Keys {
+            lock: &lock,
+            orphan_sweep: &sweep,
+        };
         let mut conn = ctx.redis.conn();
         let _: () = conn.set_ex(&lock, "other", 60).await.unwrap();
         let report = run_pass(&ctx, &keys, Utc::now().naive_utc()).await.unwrap();

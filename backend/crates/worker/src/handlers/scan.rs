@@ -65,7 +65,11 @@ fn clamd(config: &Config) -> Option<ClamdConfig> {
 /// Scan one stored binary and record the verdict on its current holder. Returns
 /// `{ objectKey, scanStatus, signature, target }`, or `{ skipped: "deleted" }` when the content
 /// is gone. Any error on the last attempt marks the content `FAILED`, then fails the job.
-pub async fn scan_object(ctx: &Ctx, object_key: &str, last_attempt: bool) -> anyhow::Result<serde_json::Value> {
+pub async fn scan_object(
+    ctx: &Ctx,
+    object_key: &str,
+    last_attempt: bool,
+) -> anyhow::Result<serde_json::Value> {
     set_scan_phase(&ctx.redis, object_key, Some(ScanPhase::Scanning)).await;
     match scan(ctx, object_key).await {
         Ok(result) => Ok(result),
@@ -83,7 +87,9 @@ pub async fn scan_object(ctx: &Ctx, object_key: &str, last_attempt: bool) -> any
 async fn scan(ctx: &Ctx, object_key: &str) -> anyhow::Result<serde_json::Value> {
     let Some(size) = holder_size(ctx, object_key).await? else {
         if ctx.storage.stat(object_key).await?.is_some() {
-            return Err(anyhow!("Scan target has no holder row yet (content swap in progress)"));
+            return Err(anyhow!(
+                "Scan target has no holder row yet (content swap in progress)"
+            ));
         }
         set_scan_phase(&ctx.redis, object_key, None).await;
         return Ok(json!({ "skipped": "deleted" }));
@@ -98,11 +104,7 @@ async fn scan(ctx: &Ctx, object_key: &str) -> anyhow::Result<serde_json::Value> 
         }
     } else {
         let config = clamd(&ctx.config).ok_or_else(|| anyhow!("Antivirus scanning is not configured"))?;
-        let mut source = ctx
-            .storage
-            .get_stream(object_key, None)
-            .await?
-            .into_async_read();
+        let mut source = ctx.storage.get_stream(object_key, None).await?.into_async_read();
         let result = clamav::scan_stream(&config, &mut source).await?;
         let engine = engine_version(&config).await;
         match result {
@@ -167,11 +169,12 @@ async fn holder_size(ctx: &Ctx, object_key: &str) -> anyhow::Result<Option<i64>>
     if file.is_some() {
         return Ok(file);
     }
-    Ok(
-        sqlx::query_scalar!(r#"SELECT size FROM file_version WHERE "objectKey" = $1"#, object_key)
-            .fetch_optional(&ctx.db)
-            .await?,
+    Ok(sqlx::query_scalar!(
+        r#"SELECT size FROM file_version WHERE "objectKey" = $1"#,
+        object_key
     )
+    .fetch_optional(&ctx.db)
+    .await?)
 }
 
 /// Write the verdict on the holder of `object_key`: `file` first, else `file_version`.
@@ -292,7 +295,8 @@ async fn after_file_verdict(ctx: &Ctx, object_key: &str, verdict: &Verdict) -> a
         }
         ScanStatus::Clean | ScanStatus::Skipped => {
             let size = u64::try_from(file.size).unwrap_or(0);
-            if let Err(err) = queue_thumbnail(ctx, &file.id, &file.mime_type, size, &file.display_name).await {
+            if let Err(err) = queue_thumbnail(ctx, &file.id, &file.mime_type, size, &file.display_name).await
+            {
                 tracing::error!(error = %err, "release follow-up failed: thumbnail");
             }
             drive::queue_sync_files(ctx, &[&file.id]).await;
@@ -325,7 +329,9 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
             loop {
-                let Ok((mut socket, _)) = listener.accept().await else { return };
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
                 tokio::spawn(async move {
                     let mut command = Vec::new();
                     loop {
@@ -363,7 +369,11 @@ mod tests {
     }
 
     async fn scanner_ctx(db: PgPool, port: u16) -> Ctx {
-        test_ctx(db, &[("CLAMAV_HOST", "127.0.0.1"), ("CLAMAV_PORT", &port.to_string())]).await
+        test_ctx(
+            db,
+            &[("CLAMAV_HOST", "127.0.0.1"), ("CLAMAV_PORT", &port.to_string())],
+        )
+        .await
     }
 
     async fn status(db: &PgPool, file_id: &str) -> (Option<ScanStatus>, Option<String>, Option<String>) {
@@ -380,7 +390,10 @@ mod tests {
 
     /// Drop the job ids the producers pushed onto the shared `job:*` lanes.
     async fn forget_jobs(ctx: &Ctx) {
-        let ids = sqlx::query_scalar!("SELECT id FROM job").fetch_all(&ctx.db).await.unwrap();
+        let ids = sqlx::query_scalar!("SELECT id FROM job")
+            .fetch_all(&ctx.db)
+            .await
+            .unwrap();
         let mut conn = ctx.redis.conn();
         for id in ids {
             let _: i64 = conn.lrem("job:queue", 0, &id).await.unwrap();
@@ -408,7 +421,11 @@ mod tests {
         let owner = insert_user(&db, Role::Viewer).await;
         let admin = insert_user(&db, Role::Superadmin).await;
         let key = put(&ctx.storage, EICAR, "text/plain").await;
-        let file = insert_file(&db, &new_file(&owner, &key, "text/plain", i64::try_from(EICAR.len()).unwrap())).await;
+        let file = insert_file(
+            &db,
+            &new_file(&owner, &key, "text/plain", i64::try_from(EICAR.len()).unwrap()),
+        )
+        .await;
 
         let result = scan_object(&ctx, &key, false).await.unwrap();
         assert_eq!(result["scanStatus"], "INFECTED");
@@ -524,12 +541,20 @@ mod tests {
     async fn oversized_content_is_skipped(db: PgPool) {
         let ctx = test_ctx(
             db.clone(),
-            &[("CLAMAV_HOST", "127.0.0.1"), ("CLAMAV_PORT", "1"), ("CLAMAV_MAX_SCAN_MB", "1")],
+            &[
+                ("CLAMAV_HOST", "127.0.0.1"),
+                ("CLAMAV_PORT", "1"),
+                ("CLAMAV_MAX_SCAN_MB", "1"),
+            ],
         )
         .await;
         let owner = insert_user(&db, Role::Viewer).await;
         let key = put(&ctx.storage, b"x", "application/octet-stream").await;
-        let file = insert_file(&db, &new_file(&owner, &key, "application/octet-stream", 2 * 1024 * 1024)).await;
+        let file = insert_file(
+            &db,
+            &new_file(&owner, &key, "application/octet-stream", 2 * 1024 * 1024),
+        )
+        .await;
         scan_object(&ctx, &key, false).await.unwrap();
         assert_eq!(status(&db, &file).await.0, Some(ScanStatus::Skipped));
         forget_jobs(&ctx).await;
