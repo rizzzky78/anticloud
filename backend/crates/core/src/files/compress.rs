@@ -7,10 +7,10 @@ use serde_json::json;
 use crate::access::write::assert_write_access;
 use crate::audit::{AuditAction, AuditTarget};
 use crate::compression::is_already_compressed;
+use crate::content::queue_thumbnail;
 use crate::ctx::Ctx;
 use crate::drive;
 use crate::error::{AppError, AppResult};
-use crate::files::hooks::queue_thumbnail;
 use crate::files::index::{bump_search_epoch, update_search_vector};
 use crate::files::meta::bust_file_meta;
 use crate::files::{Actor, FileIdResult, audit_as};
@@ -124,15 +124,26 @@ pub async fn promote_derivative(
     {
         tracing::warn!(error = ?err.source_error(), "failed to remove stale thumbnails");
     }
-    queue_thumbnail(
-        ctx,
-        &original_id,
-        &derivative.mime_type,
-        derivative.size,
-        &original.display_name,
-    )
-    .await;
-    queue_thumbnail(ctx, derivative_id, &original.mime_type, original.size, &renamed).await;
+    let thumbnails = [
+        (
+            original_id.as_str(),
+            derivative.mime_type.as_str(),
+            derivative.size,
+            original.display_name.as_str(),
+        ),
+        (
+            derivative_id,
+            original.mime_type.as_str(),
+            original.size,
+            renamed.as_str(),
+        ),
+    ];
+    for (id, mime_type, size, name) in thumbnails {
+        let size = u64::try_from(size).unwrap_or_default();
+        if let Err(err) = queue_thumbnail(ctx, id, mime_type, size, name).await {
+            tracing::error!(file_id = id, error = ?err.source_error(), "failed to queue thumbnail");
+        }
+    }
     bust_file_meta(&ctx.redis, &original_id).await;
     bust_file_meta(&ctx.redis, derivative_id).await;
     drive::queue_sync_files(ctx, &[&original_id, derivative_id]).await;

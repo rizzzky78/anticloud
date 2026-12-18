@@ -2,7 +2,9 @@
 //!
 //! The `file` row always points at the live binary. Replacing or restoring content moves the
 //! outgoing binary into a `file_version` row, so objects are never overwritten in place and
-//! every prior state stays recoverable until pruned past `FILE_VERSION_LIMIT`.
+//! every prior state stays recoverable until pruned past `FILE_VERSION_LIMIT`. Replacing content
+//! and the shared follow-ups (`prune_versions`, `after_content_change`) live in
+//! [`crate::content`]; this module lists, restores and deletes history.
 
 use serde::Serialize;
 use serde_json::json;
@@ -11,10 +13,10 @@ use sqlx::PgPool;
 use crate::access::folders::now_utc;
 use crate::access::write::{assert_edit_access, assert_not_read_only, assert_write_access};
 use crate::audit::{AuditAction, AuditTarget};
+use crate::content::{ThumbnailTarget, after_content_change, prune_versions};
 use crate::ctx::Ctx;
 use crate::drive;
 use crate::error::{AppError, AppResult};
-use crate::files::hooks::{queue_scan, queue_thumbnail};
 use crate::files::index::bump_search_epoch;
 use crate::files::list::block_name;
 use crate::files::meta::bust_file_meta;
@@ -196,105 +198,6 @@ async fn swap_content(
     Ok(())
 }
 
-/// Drop the stale thumbnail, queue a scan when asked, and release cleared content to the
-/// preview and Drive jobs (`afterContentChange`). Content awaiting a verdict is released by
-/// the scan job instead; infected content never is.
-async fn after_content_change(
-    ctx: &Ctx,
-    old_thumbnail: Option<&str>,
-    file: &File,
-    content: (&str, &str, i64, Option<ScanStatus>),
-    scan: bool,
-) {
-    let (object_key, mime_type, size, scan_status) = content;
-    if let Some(key) = old_thumbnail
-        && let Err(err) = ctx.storage.remove(key).await
-    {
-        tracing::warn!(error = ?err.source_error(), "failed to remove a stale thumbnail");
-    }
-    if scan {
-        queue_scan(ctx, object_key).await;
-    }
-    let release = scan_status != Some(ScanStatus::Infected)
-        && (!ctx.config.clamav_enabled()
-            || matches!(scan_status, Some(ScanStatus::Clean | ScanStatus::Skipped)));
-    if release {
-        queue_thumbnail(ctx, &file.id, mime_type, size, &file.display_name).await;
-        drive::queue_sync_files(ctx, &[&file.id]).await;
-    }
-}
-
-/// A freshly stored binary that replaces a file's content.
-#[derive(Debug, Clone)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "W3-A's core::content owns the public copy")
-)]
-pub(crate) struct Replacement<'a> {
-    /// The file.
-    pub file_id: &'a str,
-    /// Key of the new object.
-    pub object_key: &'a str,
-    /// MIME type of the new content.
-    pub mime_type: &'a str,
-    /// Size of the new content.
-    pub size: i64,
-    /// Hex SHA-256 of the new content.
-    pub sha256: Option<&'a str>,
-    /// Who uploaded it.
-    pub actor_id: &'a str,
-}
-
-/// Point a file at freshly uploaded content, moving the previous binary into history
-/// (`replaceFileContent`). Returns the new version number.
-///
-/// Crate-private: W3-A's `core::content` owns the public copy used by the replace route, along
-/// with `prune_versions` and `after_content_change`; the orchestrator dedupes the two at merge.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "W3-A's core::content owns the public copy")
-)]
-pub(crate) async fn replace_file_content(ctx: &Ctx, input: &Replacement<'_>) -> AppResult<i32> {
-    let file = File::find(&ctx.db, input.file_id)
-        .await?
-        .ok_or_else(|| AppError::not_found("File not found"))?;
-    let previous_uploader = existing_user_id(
-        &ctx.db,
-        file.content_uploaded_by_id
-            .as_deref()
-            .or(file.owner_id.as_deref()),
-    )
-    .await?;
-    let keep_history = ctx.config.file_version_limit > 0;
-    let scan_status = initial_scan_status(ScanPolicy::from(&*ctx.config));
-    let content = NewContent {
-        object_key: input.object_key,
-        mime_type: input.mime_type,
-        size: input.size,
-        sha256: input.sha256,
-        scan_status,
-        scan_signature: None,
-        scanned_at: None,
-        scan_engine: None,
-    };
-
-    let mut tx = ctx.db.begin().await?;
-    swap_content(&mut tx, &file, &content, input.actor_id).await?;
-    if keep_history {
-        snapshot(&mut tx, &file, previous_uploader.as_deref()).await?;
-    }
-    tx.commit().await?;
-
-    if !keep_history && let Err(err) = ctx.storage.remove(&file.object_key).await {
-        tracing::error!(error = ?err.source_error(), "failed to remove the replaced object");
-    }
-    let change = (input.object_key, input.mime_type, input.size, scan_status);
-    after_content_change(ctx, file.thumbnail_key.as_deref(), &file, change, true).await;
-    bust_file_meta(&ctx.redis, &file.id).await;
-    prune_versions(ctx, &file.id).await?;
-    Ok(file.version + 1)
-}
-
 /// `{ fileId, restoredVersion }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -375,20 +278,30 @@ pub async fn restore_version(
     tx.commit().await?;
 
     /* A verdict travels with its binary; only never-scanned content needs a scan. */
-    let change = (
-        target.object_key.as_str(),
-        target.mime_type.as_str(),
-        target.size,
-        restored_status,
-    );
+    let target_thumb = ThumbnailTarget {
+        file_id: &file.id,
+        mime_type: &target.mime_type,
+        size: u64::try_from(target.size).unwrap_or_default(),
+        display_name: &file.display_name,
+    };
+    let rescan = target.scan_status.is_none();
     after_content_change(
         ctx,
         file.thumbnail_key.as_deref(),
-        &file,
-        change,
-        target.scan_status.is_none(),
+        &target_thumb,
+        &target.object_key,
+        restored_status,
+        rescan,
     )
     .await;
+    /* Released content goes to Drive as a new revision (TS afterContentChange; core::content
+    leaves this hook to core::drive). */
+    let released = restored_status != Some(ScanStatus::Infected)
+        && (!ctx.config.clamav_enabled()
+            || matches!(restored_status, Some(ScanStatus::Clean | ScanStatus::Skipped)));
+    if released {
+        drive::queue_sync_files(ctx, &[&file.id]).await;
+    }
     bust_file_meta(&ctx.redis, &file.id).await;
     prune_versions(ctx, &file.id).await?;
 
@@ -454,29 +367,4 @@ pub async fn delete_version(
         file_id: target.file_id,
         version: target.version,
     })
-}
-
-/// Keep only the newest `FILE_VERSION_LIMIT` versions (`pruneVersions`). Returns how many
-/// were removed. Crate-private, see [`replace_file_content`].
-async fn prune_versions(ctx: &Ctx, file_id: &str) -> AppResult<usize> {
-    let stale = sqlx::query!(
-        r#"SELECT id, "objectKey" AS object_key FROM file_version WHERE "fileId" = $1
-        ORDER BY version DESC OFFSET $2"#,
-        file_id,
-        i64::from(ctx.config.file_version_limit)
-    )
-    .fetch_all(&ctx.db)
-    .await?;
-    if stale.is_empty() {
-        return Ok(0);
-    }
-    let ids: Vec<String> = stale.iter().map(|v| v.id.clone()).collect();
-    sqlx::query!("DELETE FROM file_version WHERE id = ANY($1)", &ids)
-        .execute(&ctx.db)
-        .await?;
-    let keys: Vec<String> = stale.into_iter().map(|v| v.object_key).collect();
-    if let Err(err) = ctx.storage.remove_many(&keys).await {
-        tracing::error!(error = ?err.source_error(), "failed to prune version objects");
-    }
-    Ok(ids.len())
 }

@@ -7,13 +7,14 @@ use sqlx::PgPool;
 
 use crate::access::testing::{Seed, ctx};
 use crate::access::{AccessUser, folder_access};
+use crate::content::{ContentSwap, replace_file_content};
 use crate::files::lifecycle::{self, FileFlag};
 use crate::files::list::{self, ListOptions};
 use crate::files::{Actor, FileSort, SortDir, mutate};
 use crate::folders;
 use crate::model::{Role, Visibility};
 use crate::scan::ScanPolicy;
-use crate::versions::{self, Replacement};
+use crate::versions;
 
 const POLICY: ScanPolicy = ScanPolicy {
     enabled: false,
@@ -436,15 +437,15 @@ async fn restoring_a_version_snapshots_the_current_content(db: PgPool) {
     let owner = seed.user(Role::Viewer).await;
     let file = seed.file(Some(&owner), "/", Visibility::Private).await;
     let new_key = format!("test-{file}/v2");
-    let replaced = Replacement {
+    let replaced = ContentSwap {
         file_id: &file,
-        object_key: &new_key,
+        new_object_key: &new_key,
         mime_type: "text/plain",
         size: 9,
         sha256: None,
         actor_id: &owner,
     };
-    assert_eq!(versions::replace_file_content(&ctx, &replaced).await.unwrap(), 2);
+    assert_eq!(replace_file_content(&ctx, &replaced).await.unwrap(), 2);
     let history = versions::list_versions(&db, POLICY, &file, Some(&owner))
         .await
         .unwrap();

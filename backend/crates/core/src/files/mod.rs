@@ -4,7 +4,6 @@
 //! hands components exactly what the server actions returned.
 
 pub mod compress;
-pub mod hooks;
 pub mod index;
 pub mod lifecycle;
 pub mod list;
