@@ -220,14 +220,14 @@ struct Controls {
 
 /// Collected validation issues, rendered like `toApiError` renders a `ZodError`.
 #[derive(Default)]
-struct Issues(Vec<String>);
+pub(crate) struct Issues(Vec<String>);
 
 impl Issues {
-    fn push(&mut self, message: impl Into<String>) {
+    pub(crate) fn push(&mut self, message: impl Into<String>) {
         self.0.push(message.into());
     }
 
-    fn finish(self) -> AppResult<()> {
+    pub(crate) fn finish(self) -> AppResult<()> {
         if self.0.is_empty() {
             return Ok(());
         }
@@ -837,7 +837,7 @@ async fn deliver_share_email(
 }
 
 /// zod `z.email()` (v4 default pattern), on an already trimmed, lower-cased address.
-fn is_email(s: &str) -> bool {
+pub(crate) fn is_email(s: &str) -> bool {
     let Some((local, domain)) = s.rsplit_once('@') else {
         return false;
     };

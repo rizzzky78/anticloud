@@ -37,3 +37,4 @@ pub use resolve::{
     resolve_share_link, share_access, share_url,
 };
 pub use upload::{RequestUploadHeaders, RequestUploaded, request_upload};
+pub(crate) use manage::{Issues, is_email};
