@@ -5,6 +5,7 @@
 //! (`403 FORBIDDEN`). The session is resolved once per request and cached in the request
 //! extensions, so stacking extractors costs one Redis read. [`FileAccess`] is
 //! `withPermission` (R3.5): it resolves the caller's level on the `{id}` file of the route.
+//! [`ValidJson`] and [`ValidQuery`] deserialise and `validator::Validate` a request (§7.4).
 
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -16,10 +17,13 @@ use anticloud_core::error::AppError;
 use anticloud_core::model::Role;
 use anticloud_core::redis::RedisHandle;
 use anticloud_core::session::{AuthUser, current_user};
-use axum::extract::{FromRef, FromRequestParts, RawPathParams};
+use axum::Json;
+use axum::extract::{FromRef, FromRequest, FromRequestParts, Query, RawPathParams, Request};
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
+use serde::de::DeserializeOwned;
 use sqlx::PgPool;
+use validator::{Validate, ValidationErrors, ValidationErrorsKind};
 
 use crate::error::ApiError;
 
@@ -236,4 +240,77 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
         let ip = client_ip_from(parts.headers.get(CLIENT_IP_HEADER).and_then(|v| v.to_str().ok()));
         std::future::ready(Ok(Self(ip)))
     }
+}
+
+/// A JSON body deserialised into `T` and validated: `400 BAD_REQUEST` with the first field
+/// message, or `"Invalid request body"` when it does not parse (no serde internals leak).
+#[derive(Debug, Clone)]
+pub struct ValidJson<T>(pub T);
+
+impl<S, T> FromRequest<S> for ValidJson<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned + Validate,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let Json(value) = Json::<T>::from_request(req, state)
+            .await
+            .map_err(|_| ApiError(AppError::bad_request("Invalid request body")))?;
+        validated(value).map(Self)
+    }
+}
+
+/// Query parameters deserialised into `T` and validated, like [`ValidJson`]
+/// (`"Invalid query parameters"` when they do not parse).
+#[derive(Debug, Clone)]
+pub struct ValidQuery<T>(pub T);
+
+impl<S, T> FromRequestParts<S> for ValidQuery<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned + Validate,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let Query(value) = Query::<T>::from_request_parts(parts, state)
+            .await
+            .map_err(|_| ApiError(AppError::bad_request("Invalid query parameters")))?;
+        validated(value).map(Self)
+    }
+}
+
+fn validated<T: Validate>(value: T) -> Result<T, ApiError> {
+    value
+        .validate()
+        .map(|()| value)
+        .map_err(|errors| ApiError(AppError::bad_request(first_message(&errors))))
+}
+
+/// The first validation message, by field name.
+///
+/// ponytail: `ValidationErrors` is a `HashMap`, so "first" is the alphabetically first field,
+/// not declaration order like zod's first issue; a field-order list is the upgrade if a
+/// client ever depends on which of several messages it gets.
+fn first_message(errors: &ValidationErrors) -> String {
+    let mut fields: Vec<_> = errors.errors().iter().collect();
+    fields.sort_by(|a, b| a.0.cmp(b.0));
+    for (field, kind) in fields {
+        let message = match kind {
+            ValidationErrorsKind::Field(list) => list.first().map(|error| {
+                error
+                    .message
+                    .as_ref()
+                    .map_or_else(|| format!("{field} is invalid"), ToString::to_string)
+            }),
+            ValidationErrorsKind::Struct(inner) => Some(first_message(inner)),
+            ValidationErrorsKind::List(items) => items.values().next().map(|inner| first_message(inner)),
+        };
+        if let Some(message) = message {
+            return message;
+        }
+    }
+    "Invalid request".to_owned()
 }
