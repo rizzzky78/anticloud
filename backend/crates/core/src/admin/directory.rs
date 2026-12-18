@@ -69,9 +69,12 @@ pub struct AdminUserRow {
 /// than 2 characters (after trimming, cut to 100) returns nothing, so the directory cannot be
 /// dumped in one call; at most 10 hits.
 pub async fn search_users(ctx: &Ctx, query: Option<&str>) -> AppResult<Vec<UserHit>> {
-    let query = query.ok_or_else(|| AppError::bad_request("Invalid input: expected string, received undefined"))?;
+    let query =
+        query.ok_or_else(|| AppError::bad_request("Invalid input: expected string, received undefined"))?;
     if utf16_len(query) > 200 {
-        return Err(AppError::bad_request("Too big: expected string to have <=200 characters"));
+        return Err(AppError::bad_request(
+            "Too big: expected string to have <=200 characters",
+        ));
     }
     let trimmed = truncate_utf16(js_trim(query), 100);
     if utf16_len(trimmed) < 2 {
@@ -131,7 +134,8 @@ pub async fn list_users(ctx: &Ctx) -> AppResult<Vec<AdminUserRow>> {
     Ok(rows
         .into_iter()
         .map(|u| AdminUserRow {
-            storage_quota_effective: effective_quota(u.role, u.storage_quota, default_mb).map(|q| q.to_string()),
+            storage_quota_effective: effective_quota(u.role, u.storage_quota, default_mb)
+                .map(|q| q.to_string()),
             storage_quota_setting: u.storage_quota.map(|q| q.to_string()),
             storage_used: u.storage_used.to_string(),
             created_at: iso(u.created_at),
@@ -182,23 +186,30 @@ pub async fn set_user_quota(
 /// `z.number().int().min(0).max(100_000_000)`.
 fn whole_mib(value: f64) -> AppResult<i64> {
     if value.fract() != 0.0 || !value.is_finite() {
-        return Err(AppError::bad_request("Invalid input: expected int, received number"));
+        return Err(AppError::bad_request(
+            "Invalid input: expected int, received number",
+        ));
     }
     if value < 0.0 {
         return Err(AppError::bad_request("Too small: expected number to be >=0"));
     }
     if value > 1e8 {
-        return Err(AppError::bad_request(format!("Too big: expected number to be <={QUOTA_MB_MAX}")));
+        return Err(AppError::bad_request(format!(
+            "Too big: expected number to be <={QUOTA_MB_MAX}"
+        )));
     }
     #[expect(clippy::cast_possible_truncation, reason = "a whole number within 0..=1e8")]
     Ok(value as i64)
 }
 
 async fn target_role(ctx: &Ctx, user_id: &str) -> AppResult<Role> {
-    sqlx::query_scalar!(r#"SELECT role AS "role: Role" FROM "user" WHERE id = $1"#, user_id)
-        .fetch_optional(&ctx.db)
-        .await?
-        .ok_or_else(|| AppError::not_found("User not found"))
+    sqlx::query_scalar!(
+        r#"SELECT role AS "role: Role" FROM "user" WHERE id = $1"#,
+        user_id
+    )
+    .fetch_optional(&ctx.db)
+    .await?
+    .ok_or_else(|| AppError::not_found("User not found"))
 }
 
 /// Change a user's system role (`setSystemRole`). Nobody changes their own role (no

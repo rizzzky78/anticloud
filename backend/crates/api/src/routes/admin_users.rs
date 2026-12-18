@@ -33,10 +33,28 @@ pub fn router() -> Router<AppState> {
 #[allow(dead_code, reason = "read only by openapi.rs, which W4-C adds at merge")]
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(list_users, create_user, delete_user, set_disabled, sign_out, reset_password, set_role, set_quota),
+    paths(
+        list_users,
+        create_user,
+        delete_user,
+        set_disabled,
+        sign_out,
+        reset_password,
+        set_role,
+        set_quota
+    ),
     components(schemas(
-        CreateUserBody, DisabledBody, PasswordBody, RoleBody, QuotaBody, UserRef, Disabled, Success,
-        AccountDeleted, AdminUserRow, SystemRole
+        CreateUserBody,
+        DisabledBody,
+        PasswordBody,
+        RoleBody,
+        QuotaBody,
+        UserRef,
+        Disabled,
+        Success,
+        AccountDeleted,
+        AdminUserRow,
+        SystemRole
     ))
 )]
 pub(crate) struct ApiDoc;
@@ -129,7 +147,10 @@ fn user_ref(user_id: String) -> Json<UserRef> {
 /// Every user with usage and quotas (`getUsers`).
 #[utoipa::path(get, path = "/api/v1/admin/users", tag = "admin-users",
     responses((status = 200, body = Vec<AdminUserRow>)))]
-async fn list_users(State(state): State<AppState>, _admin: RequireRole<Admin>) -> ApiResult<Json<Vec<AdminUserRow>>> {
+async fn list_users(
+    State(state): State<AppState>,
+    _admin: RequireRole<Admin>,
+) -> ApiResult<Json<Vec<AdminUserRow>>> {
     Ok(Json(admin::list_users(&state.0).await?))
 }
 
@@ -166,7 +187,10 @@ async fn set_disabled(
 ) -> ApiResult<Json<Disabled>> {
     let reason = body.reason.as_deref();
     admin::set_disabled(&state.0, &actor.0, &ip, &id, body.disabled, reason).await?;
-    Ok(Json(Disabled { user_id: id, disabled: body.disabled }))
+    Ok(Json(Disabled {
+        user_id: id,
+        disabled: body.disabled,
+    }))
 }
 
 /// Sign a user out of every device (`signOutUserEverywhere`).
@@ -211,7 +235,9 @@ async fn delete_user(
     ValidQuery(query): ValidQuery<DeleteQuery>,
 ) -> ApiResult<Json<AccountDeleted>> {
     let transfer_to = query.transfer_to_user_id.as_deref();
-    Ok(Json(admin::delete_account(&state.0, &actor.0, &ip, &id, transfer_to).await?))
+    Ok(Json(
+        admin::delete_account(&state.0, &actor.0, &ip, &id, transfer_to).await?,
+    ))
 }
 
 /// Change a user's system role (`setSystemRole`).

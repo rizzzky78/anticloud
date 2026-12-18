@@ -79,7 +79,11 @@ async fn load_target(db: &PgPool, actor: &AuthUser, user_id: &str) -> AppResult<
     let target = find_target(db, user_id)
         .await?
         .ok_or_else(|| AppError::not_found("User not found"))?;
-    guard_superadmin(actor, target.role, "Only a superadmin can manage a superadmin account")?;
+    guard_superadmin(
+        actor,
+        target.role,
+        "Only a superadmin can manage a superadmin account",
+    )?;
     Ok(target)
 }
 

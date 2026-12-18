@@ -61,7 +61,9 @@ fn too_big(max: usize) -> String {
 fn check_password(issues: &mut Issues, password: &SecretString) {
     let len = utf16_len(secrecy::ExposeSecret::expose_secret(password));
     if len < PASSWORD_MIN_LENGTH {
-        issues.push(format!("Password must be at least {PASSWORD_MIN_LENGTH} characters"));
+        issues.push(format!(
+            "Password must be at least {PASSWORD_MIN_LENGTH} characters"
+        ));
     }
     if len > PASSWORD_MAX_LENGTH {
         issues.push(too_big(PASSWORD_MAX_LENGTH));
@@ -209,7 +211,11 @@ pub async fn set_disabled(
     load_target(&ctx.db, actor, user_id).await?;
 
     let now = Utc::now().naive_utc();
-    let (disabled_at, stored_reason) = if disabled { (Some(now), reason) } else { (None, None) };
+    let (disabled_at, stored_reason) = if disabled {
+        (Some(now), reason)
+    } else {
+        (None, None)
+    };
     sqlx::query!(
         r#"UPDATE "user" SET "disabledAt" = $2, "disabledReason" = $3, "updatedAt" = $4 WHERE id = $1"#,
         user_id,
@@ -251,7 +257,11 @@ pub async fn sign_out_everywhere(ctx: &Ctx, actor: &AuthUser, ip: &str, user_id:
         return Err(AppError::bad_request("You cannot do this to your own account"));
     }
     if let Some(target) = find_target(&ctx.db, user_id).await? {
-        guard_superadmin(actor, target.role, "Only a superadmin can manage a superadmin account")?;
+        guard_superadmin(
+            actor,
+            target.role,
+            "Only a superadmin can manage a superadmin account",
+        )?;
     }
     let message = "Sessions not yet revoked, retry";
     sessions_after_commit(&ctx.config, user_id, SessionOp::Revoke, message).await?;
@@ -316,7 +326,9 @@ pub async fn delete_account(
     transfer_to: Option<&str>,
 ) -> AppResult<AccountDeleted> {
     if transfer_to == Some("") {
-        return Err(AppError::bad_request("Too small: expected string to have >=1 characters"));
+        return Err(AppError::bad_request(
+            "Too small: expected string to have >=1 characters",
+        ));
     }
     let target = load_target(&ctx.db, actor, user_id).await?;
     if let Some(recipient) = transfer_to {

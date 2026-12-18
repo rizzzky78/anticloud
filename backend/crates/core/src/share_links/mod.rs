@@ -25,6 +25,7 @@ pub use manage::{
     regenerate_share_link, resend_share_email, revoke_share_link, share_by_email, share_link_activity,
     update_share_link,
 };
+pub(crate) use manage::{Issues, is_email};
 pub use public::{
     GrantCookie, MAX_REQUEST_UPLOAD_BYTES, OpenInput, OpenOutcome, OtpCheck, PageQuery, PublicFile,
     PublicResult, PublicShareView, Refusal, ShareContentView, ShareGateInfo, SharedBytes, SharedZip, Visitor,
@@ -37,4 +38,3 @@ pub use resolve::{
     resolve_share_link, share_access, share_url,
 };
 pub use upload::{RequestUploadHeaders, RequestUploaded, request_upload};
-pub(crate) use manage::{Issues, is_email};
