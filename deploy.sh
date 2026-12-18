@@ -345,6 +345,26 @@ fi
 info "commit" "$TAG"
 info "subject" "$(git log -1 --pretty=%s "${TARGET_SHA:-HEAD}")"
 
+# Topology guard (RUST_MIGRATION.md §12.1). From R12 on (the revision ships
+# lib/api/client.ts) the web app reads its data from the Rust API, so that
+# revision deploys only when its own compose file enables the gateway and the
+# Rust services (the `rust` profile is removed at the R13 cutover). Earlier
+# revisions, i.e. a rollback to pre-R12 images, deploy as before.
+REV="${TARGET_SHA:-HEAD}"
+if git cat-file -e "$REV:lib/api/client.ts" 2>/dev/null; then
+  enabled="$(git show "$REV:docker-compose.yml" \
+    | compose --project-directory . -f - config --services 2>&1)" \
+    || die "docker compose could not read docker-compose.yml @ $TAG:" "$enabled"
+  absent=()
+  for svc in anticloud-gateway anticloud-api anticloud-worker-rs; do
+    grep -qx "$svc" <<<"$enabled" || absent+=("$svc")
+  done
+  (( ${#absent[@]} == 0 )) || die \
+    "this revision needs the Rust stack, but docker-compose.yml does not enable: ${absent[*]}" \
+    "deploying it on the old topology would break the app; see RUST_MIGRATION.md R13 (cutover)"
+  ok "Rust stack enabled in docker-compose.yml"
+fi
+
 # 4. Images. Reuse the ones already tagged with this commit (rollback, or a
 #    re-run after a failed gate); runtime config comes from .env, so an image
 #    never needs rebuilding for an env change.
