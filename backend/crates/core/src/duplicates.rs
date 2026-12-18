@@ -33,7 +33,9 @@ pub struct FileIntegrity {
     pub duplicates: Vec<DuplicateFile>,
 }
 
-/// Readable live files with `sha256`, excluding `exclude_id` (`findDuplicates`).
+/// Readable live files with `sha256`, excluding `exclude_id` (`findDuplicates`), oldest first,
+/// at most `limit`. Pass `""` as `exclude_id` to exclude nothing (TS `excludeId ?? ""`). The
+/// upload route calls it with the new file's id and a limit of 3; the integrity view with 10.
 pub async fn find_duplicates(
     db: &PgPool,
     user: AccessUser<'_>,

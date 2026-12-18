@@ -226,7 +226,11 @@ async fn after_content_change(
 
 /// A freshly stored binary that replaces a file's content.
 #[derive(Debug, Clone)]
-pub struct Replacement<'a> {
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "W3-A's core::content owns the public copy")
+)]
+pub(crate) struct Replacement<'a> {
     /// The file.
     pub file_id: &'a str,
     /// Key of the new object.
@@ -242,8 +246,15 @@ pub struct Replacement<'a> {
 }
 
 /// Point a file at freshly uploaded content, moving the previous binary into history
-/// (`replaceFileContent`, used by the replace route). Returns the new version number.
-pub async fn replace_file_content(ctx: &Ctx, input: &Replacement<'_>) -> AppResult<i32> {
+/// (`replaceFileContent`). Returns the new version number.
+///
+/// Crate-private: W3-A's `core::content` owns the public copy used by the replace route, along
+/// with `prune_versions` and `after_content_change`; the orchestrator dedupes the two at merge.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "W3-A's core::content owns the public copy")
+)]
+pub(crate) async fn replace_file_content(ctx: &Ctx, input: &Replacement<'_>) -> AppResult<i32> {
     let file = File::find(&ctx.db, input.file_id)
         .await?
         .ok_or_else(|| AppError::not_found("File not found"))?;
@@ -446,8 +457,8 @@ pub async fn delete_version(
 }
 
 /// Keep only the newest `FILE_VERSION_LIMIT` versions (`pruneVersions`). Returns how many
-/// were removed.
-pub async fn prune_versions(ctx: &Ctx, file_id: &str) -> AppResult<usize> {
+/// were removed. Crate-private, see [`replace_file_content`].
+async fn prune_versions(ctx: &Ctx, file_id: &str) -> AppResult<usize> {
     let stale = sqlx::query!(
         r#"SELECT id, "objectKey" AS object_key FROM file_version WHERE "fileId" = $1
         ORDER BY version DESC OFFSET $2"#,
