@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"ownerId\" = $2, \"updatedAt\" = $3 WHERE \"ownerId\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3bf5b40f57d5fc2c0ee5c52b8a8140fd78c4593e4c53eab5f71400e01f62e47a"
+}

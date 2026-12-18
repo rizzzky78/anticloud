@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"user\" SET \"disabledAt\" = $2, \"disabledReason\" = $3, \"updatedAt\" = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d0a4868a40e18f8d7af42d43750d784d400c6c29ae5108b0d47a4fb657e1420"
+}

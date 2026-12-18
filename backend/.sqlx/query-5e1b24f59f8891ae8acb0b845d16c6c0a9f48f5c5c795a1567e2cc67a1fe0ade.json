@@ -1,0 +1,166 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.name, u.email, u.image, u.username, u.role AS \"role: Role\",\n                  u.\"createdAt\" AS created_at, u.\"storageQuota\" AS storage_quota,\n                  u.\"disabledAt\" AS disabled_at, u.\"disabledReason\" AS disabled_reason,\n                  u.\"twoFactorEnabled\" AS two_factor_enabled,\n                  COALESCE(usage.bytes, 0)::bigint AS \"storage_used!\"\n           FROM \"user\" u\n           LEFT JOIN (\n             SELECT owner_id, SUM(bytes) AS bytes FROM (\n               SELECT f.\"ownerId\" AS owner_id, f.size AS bytes FROM file f WHERE f.\"ownerId\" IS NOT NULL\n               UNION ALL\n               SELECT f.\"ownerId\", v.size FROM file_version v JOIN file f ON f.id = v.\"fileId\"\n               WHERE f.\"ownerId\" IS NOT NULL\n             ) t GROUP BY owner_id\n           ) usage ON usage.owner_id = u.id\n           ORDER BY u.\"createdAt\" DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "image",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "image"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "storage_quota",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "storageQuota"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "disabled_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "disabledAt"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "disabled_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "disabledReason"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "two_factor_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "twoFactorEnabled"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "storage_used!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "5e1b24f59f8891ae8acb0b845d16c6c0a9f48f5c5c795a1567e2cc67a1fe0ade"
+}
