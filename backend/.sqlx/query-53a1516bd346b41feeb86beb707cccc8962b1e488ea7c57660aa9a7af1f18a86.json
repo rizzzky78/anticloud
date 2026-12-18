@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"objectKey\" = $3, \"mimeType\" = $4, size = $5, sha256 = $6, \"scanStatus\" = $7,\n            \"scanSignature\" = NULL, \"scannedAt\" = NULL, \"scanEngine\" = NULL, version = $8,\n            \"contentUploadedById\" = $9, \"contentUpdatedAt\" = $10, \"thumbnailKey\" = NULL,\n            \"thumbnailFailedAt\" = NULL, \"updatedAt\" = $10\n        WHERE id = $1 AND version = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "53a1516bd346b41feeb86beb707cccc8962b1e488ea7c57660aa9a7af1f18a86"
+}

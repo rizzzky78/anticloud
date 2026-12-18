@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"user\" SET \"avatarKey\" = NULL, image = NULL, \"updatedAt\" = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "98e53ec61874bc54ef8606972d51fd443254b257bd7734a9fa2cbe10fdc0f5b2"
+}
