@@ -1,4 +1,5 @@
-//! Audit log write path (R6.1; port of `lib/audit.ts#recordAudit`). The read path is R6.7.
+//! Audit log write path (R6.1; port of `lib/audit.ts#recordAudit`) and read path (R6.7; port of
+//! `actions/audit.ts#getAuditLogs`).
 //!
 //! Every service records its security-relevant mutations here. Rows are byte-compatible with
 //! what the TS code writes, so the admin audit console reads both stacks' rows the same way:
@@ -15,11 +16,17 @@
 //!   (the auth-side ones in `lib/auth.ts` stay in Next.js, decision D1).
 
 use chrono::Utc;
+use serde::Serialize;
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, QueryBuilder};
+use utoipa::ToSchema;
 
-use crate::error::AppResult;
+use crate::cache::{get_json, set_json};
+use crate::error::{AppError, AppResult};
 use crate::ids::new_cuid;
+use crate::model::Timestamp;
+use crate::redis::RedisHandle;
+use crate::search::{ilike_pattern, iso};
 
 /// Declares [`AuditAction`] with its wire names in one place, so the enum, `as_str` and `ALL`
 /// can never drift apart.
@@ -273,6 +280,205 @@ pub async fn try_record(db: &PgPool, entry: &AuditEntry<'_>) -> AppResult<String
     .execute(db)
     .await?;
     Ok(id)
+}
+
+/// Audit-log filters (`auditQuerySchema`, validated by the caller).
+#[derive(Debug, Clone, Default)]
+pub struct AuditQuery {
+    /// Case-insensitive substring of the actor's name, email or username.
+    pub actor_query: Option<String>,
+    /// Exact target id.
+    pub target_id: Option<String>,
+    /// Exact action name (`all` or `None` for every action). Any string, not only
+    /// [`AuditAction`]: Next.js still writes the auth-side actions (`auth.*`).
+    pub action: Option<String>,
+    /// `createdAt >= start`.
+    pub start: Option<Timestamp>,
+    /// `createdAt <= end`.
+    pub end: Option<Timestamp>,
+    /// 1-based page.
+    pub page: u32,
+    /// Rows per page.
+    pub limit: u32,
+}
+
+/// The actor shown on an audit row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AuditActor {
+    /// User id.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Email.
+    pub email: String,
+    /// Username.
+    pub username: Option<String>,
+    /// Avatar URL.
+    pub image: Option<String>,
+}
+
+/// One audit row (the `auditLog` row plus its actor, `createdAt` as ISO-8601).
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditLogEntry {
+    /// Row id.
+    pub id: String,
+    /// Acting user id.
+    pub actor_id: Option<String>,
+    /// Action name.
+    pub action: String,
+    /// Target kind.
+    pub target_type: Option<String>,
+    /// Target id.
+    pub target_id: Option<String>,
+    /// Client address.
+    pub ip: Option<String>,
+    /// Structured details.
+    #[schema(value_type = Option<Object>)]
+    pub metadata: Option<Value>,
+    /// When (ISO-8601).
+    pub created_at: String,
+    /// Acting user, if it still exists.
+    pub actor: Option<AuditActor>,
+}
+
+/// One page of the audit log (`getAuditLogs` result).
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditPage {
+    /// The rows, newest first.
+    pub logs: Vec<AuditLogEntry>,
+    /// Rows matching the filters.
+    pub total: i64,
+    /// This page.
+    pub page: u32,
+    /// Page size.
+    pub limit: u32,
+    /// `ceil(total / limit)`.
+    pub total_pages: i64,
+    /// Every distinct action in the log, for the filter dropdown.
+    pub action_types: Vec<String>,
+}
+
+/// Cache key of the distinct-action list.
+const ACTION_TYPES_KEY: &str = "audit:action-types";
+/// Its lifetime: grouping the whole append-only table is the expensive part of the screen.
+const ACTION_TYPES_TTL_SECONDS: u64 = 10 * 60;
+
+/// Append the filters (table alias `l`) after a `WHERE`.
+fn push_audit_filters(qb: &mut QueryBuilder<Postgres>, query: &AuditQuery) {
+    qb.push("TRUE");
+    if let Some(action) = query.action.as_deref().filter(|a| *a != "all") {
+        qb.push(" AND l.action = ").push_bind(action.to_owned());
+    }
+    if let Some(target_id) = &query.target_id {
+        qb.push(r#" AND l."targetId" = "#).push_bind(target_id.clone());
+    }
+    if let Some(start) = query.start {
+        qb.push(r#" AND l."createdAt" >= "#).push_bind(start);
+    }
+    if let Some(end) = query.end {
+        qb.push(r#" AND l."createdAt" <= "#).push_bind(end);
+    }
+    if let Some(actor) = &query.actor_query {
+        let pattern = ilike_pattern(actor);
+        qb.push(r#" AND EXISTS (SELECT 1 FROM "user" a WHERE a.id = l."actorId" AND (a.name ILIKE "#)
+            .push_bind(pattern.clone())
+            .push(" OR a.email ILIKE ")
+            .push_bind(pattern.clone())
+            .push(" OR a.username ILIKE ")
+            .push_bind(pattern)
+            .push("))");
+    }
+}
+
+/// Distinct actions, cached (`listActionTypes`); cache failures fall through to the query.
+async fn action_types(db: &PgPool, redis: &RedisHandle) -> AppResult<Vec<String>> {
+    if let Ok(Some(cached)) = get_json::<Vec<String>>(redis, ACTION_TYPES_KEY).await {
+        return Ok(cached);
+    }
+    let actions = sqlx::query_scalar!("SELECT DISTINCT action FROM audit_log ORDER BY action")
+        .fetch_all(db)
+        .await?;
+    let _ = set_json(redis, ACTION_TYPES_KEY, &actions, Some(ACTION_TYPES_TTL_SECONDS)).await;
+    Ok(actions)
+}
+
+#[derive(sqlx::FromRow)]
+struct AuditRow {
+    id: String,
+    actor_id: Option<String>,
+    action: String,
+    target_type: Option<String>,
+    target_id: Option<String>,
+    ip: Option<String>,
+    metadata: Option<Value>,
+    created_at: Timestamp,
+    a_id: Option<String>,
+    a_name: Option<String>,
+    a_email: Option<String>,
+    a_username: Option<String>,
+    a_image: Option<String>,
+}
+
+/// One page of the audit log, newest first (`getAuditLogs`): offset pages on
+/// `(createdAt, id)`, the total for the filters, and the action list. The caller checks the
+/// `SUPERADMIN` role.
+pub async fn list_audit_logs(db: &PgPool, redis: &RedisHandle, query: &AuditQuery) -> AppResult<AuditPage> {
+    let mut rows_qb = QueryBuilder::new(
+        r#"SELECT l.id, l."actorId" AS actor_id, l.action, l."targetType" AS target_type,
+                  l."targetId" AS target_id, l.ip, l.metadata, l."createdAt" AS created_at,
+                  a.id AS a_id, a.name AS a_name, a.email AS a_email, a.username AS a_username,
+                  a.image AS a_image
+           FROM audit_log l LEFT JOIN "user" a ON a.id = l."actorId" WHERE "#,
+    );
+    push_audit_filters(&mut rows_qb, query);
+    rows_qb
+        .push(r#" ORDER BY l."createdAt" DESC, l.id DESC LIMIT "#)
+        .push_bind(i64::from(query.limit))
+        .push(" OFFSET ")
+        .push_bind(i64::from(query.page.saturating_sub(1)) * i64::from(query.limit));
+    let mut count_qb = QueryBuilder::new("SELECT count(*) FROM audit_log l WHERE ");
+    push_audit_filters(&mut count_qb, query);
+
+    let (rows, total, action_types) = tokio::try_join!(
+        async { Ok::<_, AppError>(rows_qb.build_query_as::<AuditRow>().fetch_all(db).await?) },
+        async { Ok::<_, AppError>(count_qb.build_query_scalar::<i64>().fetch_one(db).await?) },
+        action_types(db, redis),
+    )?;
+
+    let logs = rows
+        .into_iter()
+        .map(|row| AuditLogEntry {
+            actor: match (row.a_id, row.a_name, row.a_email) {
+                (Some(id), Some(name), Some(email)) => Some(AuditActor {
+                    id,
+                    name,
+                    email,
+                    username: row.a_username,
+                    image: row.a_image,
+                }),
+                _ => None,
+            },
+            id: row.id,
+            actor_id: row.actor_id,
+            action: row.action,
+            target_type: row.target_type,
+            target_id: row.target_id,
+            ip: row.ip,
+            metadata: row.metadata,
+            created_at: iso(row.created_at),
+        })
+        .collect();
+    let limit = i64::from(query.limit.max(1));
+    Ok(AuditPage {
+        logs,
+        total,
+        page: query.page,
+        limit: query.limit,
+        total_pages: (total + limit - 1) / limit,
+        action_types,
+    })
 }
 
 #[cfg(test)]

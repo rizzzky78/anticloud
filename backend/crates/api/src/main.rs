@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use anticloud_core::config::{API_DEFAULT_MAX_CONNECTIONS, Config};
 use anticloud_core::ctx::Ctx;
+use anticloud_core::realtime::RealtimeHub;
 use anticloud_core::shutdown::shutdown_signal;
 use anticloud_core::telemetry::init_tracing;
 use anyhow::Context;
@@ -59,16 +60,22 @@ async fn run(config: Config) -> anyhow::Result<()> {
         .with_context(|| format!("failed to bind {bind}"))?;
     tracing::info!(%bind, "api listening");
 
+    // One notification subscriber per process (R6.2); shut down first on SIGTERM so open SSE
+    // streams end instead of holding the drain until the grace period.
+    let hub = RealtimeHub::start(&ctx.redis);
     let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
-    let server = axum::serve(listener, anticloud_api::app(ctx)).with_graceful_shutdown(async move {
-        let _ = stop_rx.wait_for(|stop| *stop).await;
-    });
+    let server = axum::serve(listener, anticloud_api::app_with_hub(ctx, hub.clone())).with_graceful_shutdown(
+        async move {
+            let _ = stop_rx.wait_for(|stop| *stop).await;
+        },
+    );
     let mut server = tokio::spawn(async move { server.await });
 
     tokio::select! {
         joined = &mut server => return joined.context("server task failed")?.context("server failed"),
         () = shutdown_signal() => {}
     }
+    hub.shutdown();
     let _ = stop_tx.send(true);
     let Ok(joined) = tokio::time::timeout(grace, &mut server).await else {
         server.abort();

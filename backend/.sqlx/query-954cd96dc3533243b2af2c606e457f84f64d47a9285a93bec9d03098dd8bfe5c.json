@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH t AS (\n             INSERT INTO tag (id, value, \"createdAt\") VALUES ($1, $2, $3)\n             ON CONFLICT (value) DO UPDATE SET value = EXCLUDED.value\n             RETURNING id\n           )\n           INSERT INTO file_tag (\"fileId\", \"tagId\") SELECT $4, id FROM t\n           ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "954cd96dc3533243b2af2c606e457f84f64d47a9285a93bec9d03098dd8bfe5c"
+}

@@ -1,0 +1,312 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id AS \"id!\", f.\"ownerId\" AS \"owner_id?\", f.\"displayName\" AS \"display_name!\",\n                  f.\"mimeType\" AS \"mime_type!\", f.size AS \"size!\", f.version AS \"version!\",\n                  f.\"contentUpdatedAt\" AS \"content_updated_at!\",\n                  f.\"thumbnailKey\" IS NOT NULL AS \"has_thumbnail!\",\n                  f.\"scanStatus\" AS \"scan_status?: ScanStatus\",\n                  f.\"contentUploadedById\" AS \"content_uploaded_by_id?\",\n                  f.visibility AS \"visibility!: Visibility\", f.\"folderPath\" AS \"folder_path!\",\n                  f.\"guestAccess\" AS \"guest_access!\", f.\"isReadOnly\" AS \"is_read_only!\",\n                  f.\"isMentionRestricted\" AS \"is_mention_restricted!\",\n                  f.\"accessPasswordHash\" IS NOT NULL AS \"has_password!\",\n                  f.\"expiresAt\" AS \"expires_at?\", f.\"deletedAt\" AS \"deleted_at?\",\n                  f.\"createdAt\" AS \"created_at!\", f.\"updatedAt\" AS \"updated_at!\",\n                  u.id AS \"owner_ref?\", u.name AS \"owner_name?\", u.username AS \"owner_username?\",\n                  coalesce((SELECT array_agg(t.value ORDER BY t.value)\n                            FROM file_tag ft JOIN tag t ON t.id = ft.\"tagId\"\n                            WHERE ft.\"fileId\" = f.id), '{}') AS \"tags!\"\n           FROM \"file\" f LEFT JOIN \"user\" u ON u.id = f.\"ownerId\"\n           WHERE f.id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "ownerId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mime_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "mimeType"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "version!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "content_updated_at!",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "contentUpdatedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "has_thumbnail!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "scan_status?: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanStatus"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "content_uploaded_by_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "contentUploadedById"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "visibility!: Visibility",
+        "type_info": {
+          "Custom": {
+            "name": "\"Visibility\"",
+            "kind": {
+              "Enum": [
+                "PUBLIC",
+                "PRIVATE"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "folder_path!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "folderPath"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "guest_access!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "guestAccess"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "is_read_only!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "isReadOnly"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "is_mention_restricted!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "isMentionRestricted"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "has_password!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "expires_at?",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "expiresAt"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "deleted_at?",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "deletedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "created_at!",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "updated_at!",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "updatedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "owner_ref?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "owner_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "owner_username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "tags!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "01a1bc15748a946e16e25099917a19f6b427c8fa49985c38771c68d5f0c05aae"
+}

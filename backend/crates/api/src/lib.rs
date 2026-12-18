@@ -15,12 +15,13 @@ use std::time::Duration;
 use anticloud_core::config::Config;
 use anticloud_core::ctx::Ctx;
 use anticloud_core::error::AppError;
+use anticloud_core::realtime::RealtimeHub;
 use anticloud_core::redis::RedisHandle;
 use anticloud_core::storage::Storage;
-use axum::Router;
 use axum::extract::FromRef;
 use axum::http::{HeaderName, Request, Response, StatusCode, header};
 use axum::response::IntoResponse;
+use axum::{Extension, Router};
 use sqlx::PgPool;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
@@ -70,7 +71,18 @@ impl FromRef<AppState> for Storage {
 /// the caller sent one), trace (request id, method, path, status, latency; never headers),
 /// echo the request id, turn panics into `INTERNAL`, the edge layers of
 /// [`middleware::edge`], and the request deadline.
+///
+/// Starts its own [`RealtimeHub`]; the binary uses [`app_with_hub`] to keep a handle for
+/// graceful shutdown.
 pub fn app(ctx: Ctx) -> Router {
+    let hub = RealtimeHub::start(&ctx.redis);
+    app_with_hub(ctx, hub)
+}
+
+/// [`app`] with the process's notification hub (R6.2), reachable by handlers as
+/// `Extension<RealtimeHub>`. The request deadline bounds only the time to the response head,
+/// so the SSE stream body is not cut off by it.
+pub fn app_with_hub(ctx: Ctx, hub: RealtimeHub) -> Router {
     let x_request_id = HeaderName::from_static("x-request-id");
     let state = AppState(ctx);
     let routes = routes::router()
@@ -79,6 +91,7 @@ pub fn app(ctx: Ctx) -> Router {
             REQUEST_TIMEOUT,
         ))
         .merge(routes::streaming_router())
+        .layer(Extension(hub))
         .with_state(state.clone());
     middleware::edge(routes, &state.0)
         .layer(CatchPanicLayer::custom(panic_response))

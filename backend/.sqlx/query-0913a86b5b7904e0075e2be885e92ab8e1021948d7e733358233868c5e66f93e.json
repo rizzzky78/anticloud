@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"file\"\n        SET \"searchVector\" =\n          setweight(to_tsvector('english', coalesce(\"displayName\", '')), 'A') ||\n          setweight(to_tsvector('english', coalesce((\n            SELECT string_agg(t.value, ' ')\n            FROM file_tag ft\n            JOIN tag t ON ft.\"tagId\" = t.id\n            WHERE ft.\"fileId\" = file.id\n          ), '')), 'B') ||\n          setweight(to_tsvector('english', coalesce((\n            SELECT string_agg(u.username, ' ')\n            FROM file_mention fm\n            JOIN \"user\" u ON fm.\"mentionedUserId\" = u.id\n            WHERE fm.\"fileId\" = file.id\n          ), '')), 'C') ||\n          setweight(to_tsvector('english', coalesce((\n            SELECT body\n            FROM file_note fn\n            WHERE fn.\"fileId\" = file.id\n            ORDER BY version DESC\n            LIMIT 1\n          ), '')), 'D')\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0913a86b5b7904e0075e2be885e92ab8e1021948d7e733358233868c5e66f93e"
+}

@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH ins AS (\n             INSERT INTO file_note (id, \"fileId\", version, body, \"authorId\", \"createdAt\")\n             SELECT $1, $2, coalesce(max(version), 0) + 1, $3, $4, $5\n             FROM file_note WHERE \"fileId\" = $2\n             HAVING $6::int4 IS NULL OR coalesce(max(version), 0) = $6\n             RETURNING id, version, body, \"authorId\", \"createdAt\"\n           )\n           SELECT ins.id AS \"id!\", ins.version AS \"version!\", ins.body AS \"body!\",\n                  ins.\"authorId\" AS author_id, ins.\"createdAt\" AS \"created_at!\", u.name AS \"author_name?\"\n           FROM ins LEFT JOIN \"user\" u ON u.id = ins.\"authorId\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_note",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "file_note",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "body!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_note",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "author_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_note",
+            "name": "authorId"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at!",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file_note",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "author_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "5f218da3cf260756fb00c6e145bf60c92ac11a1149b6c504c0d509f0aa69dcb9"
+}
