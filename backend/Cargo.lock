@@ -108,6 +108,7 @@ dependencies = [
  "anyhow",
  "axum",
  "chrono",
+ "futures",
  "http-body-util",
  "redis",
  "secrecy",
@@ -119,6 +120,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "url",
+ "utoipa",
  "uuid",
  "validator",
 ]
