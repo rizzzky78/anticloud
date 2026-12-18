@@ -141,6 +141,7 @@ dependencies = [
 name = "anticloud-cli"
 version = "0.1.0"
 dependencies = [
+ "anticloud-api",
  "anticloud-core",
  "anyhow",
  "clap",

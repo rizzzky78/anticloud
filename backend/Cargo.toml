@@ -12,6 +12,7 @@ publish = false
 # Every third-party version lives here (RUST_MIGRATION.md §4). Member crates use
 # `name.workspace = true` and add features locally when they need more.
 [workspace.dependencies]
+anticloud-api = { path = "crates/api" }
 anticloud-core = { path = "crates/core" }
 
 # Runtime
