@@ -135,7 +135,7 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 7.1 user shares · 7.2 groups · 7.3 folder shares · 7.4 share links core · 7.5 public share routes (incl. drop upload) · 7.6 email
 
 ## R8 — Admin & operations
-- [ ] 8.1 user lifecycle · 8.2 roles/quotas/search · 8.3 jobs/quarantine/recycle bin · 8.4 metrics/cron
+- [ ] 8.1 user lifecycle · 8.2 roles/quotas/search · 8.3 jobs/quarantine/recycle bin (jobs console + recycle bin done; quarantine with W4-B) · 8.4 metrics/cron (metrics done; cron with W4-B)
 
 ## R9 — Worker core
 - [ ] 9.1 queue library (done) · 9.2 consumer + scheduler (done) · 9.3 maintenance
