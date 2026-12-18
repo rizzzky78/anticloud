@@ -7779,10 +7779,10 @@
       }
     },
     "securitySchemes": {
-      "bearer": {
+      "cron_secret": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Operator secret of machine endpoints such as metrics."
+        "description": "`Authorization: Bearer <CRON_SECRET>` of machine endpoints (metrics, cron)."
       },
       "session_cookie": {
         "type": "apiKey",

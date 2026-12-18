@@ -42,11 +42,13 @@ impl Modify for SecuritySchemes {
             ))),
         );
         components.add_security_scheme(
-            "bearer",
+            "cron_secret",
             SecurityScheme::Http(
                 HttpBuilder::new()
                     .scheme(HttpAuthScheme::Bearer)
-                    .description(Some("Operator secret of machine endpoints such as metrics."))
+                    .description(Some(
+                        "`Authorization: Bearer <CRON_SECRET>` of machine endpoints (metrics, cron).",
+                    ))
                     .build(),
             ),
         );
