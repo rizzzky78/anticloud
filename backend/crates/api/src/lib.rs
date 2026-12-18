@@ -5,6 +5,8 @@
 //! `tower::ServiceExt::oneshot` without a socket.
 
 pub mod error;
+pub mod extract;
+pub mod middleware;
 pub mod routes;
 
 use std::sync::Arc;
@@ -66,15 +68,18 @@ impl FromRef<AppState> for Storage {
 ///
 /// Outermost first: mark `cookie`/`authorization` sensitive, assign `x-request-id` (kept if
 /// the caller sent one), trace (request id, method, path, status, latency; never headers),
-/// echo the request id, turn panics into `INTERNAL`, and enforce the request deadline.
+/// echo the request id, turn panics into `INTERNAL`, the edge layers of
+/// [`middleware::edge`], and the request deadline.
 pub fn app(ctx: Ctx) -> Router {
     let x_request_id = HeaderName::from_static("x-request-id");
-    routes::router()
-        .with_state(AppState(ctx))
+    let state = AppState(ctx);
+    let routes = routes::router()
+        .with_state(state.clone())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             REQUEST_TIMEOUT,
-        ))
+        ));
+    middleware::edge(routes, &state.0)
         .layer(CatchPanicLayer::custom(panic_response))
         .layer(PropagateRequestIdLayer::new(x_request_id.clone()))
         .layer(
