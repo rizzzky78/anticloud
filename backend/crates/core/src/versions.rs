@@ -15,7 +15,6 @@ use crate::access::write::{assert_edit_access, assert_not_read_only, assert_writ
 use crate::audit::{AuditAction, AuditTarget};
 use crate::content::{ThumbnailTarget, after_content_change, prune_versions};
 use crate::ctx::Ctx;
-use crate::drive;
 use crate::error::{AppError, AppResult};
 use crate::files::index::bump_search_epoch;
 use crate::files::list::block_name;
@@ -294,14 +293,6 @@ pub async fn restore_version(
         rescan,
     )
     .await;
-    /* Released content goes to Drive as a new revision (TS afterContentChange; core::content
-    leaves this hook to core::drive). */
-    let released = restored_status != Some(ScanStatus::Infected)
-        && (!ctx.config.clamav_enabled()
-            || matches!(restored_status, Some(ScanStatus::Clean | ScanStatus::Skipped)));
-    if released {
-        drive::queue_sync_files(ctx, &[&file.id]).await;
-    }
     bust_file_meta(&ctx.redis, &file.id).await;
     prune_versions(ctx, &file.id).await?;
 

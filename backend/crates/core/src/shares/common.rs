@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use crate::access::AccessUser;
 use crate::error::{AppError, AppResult};
 use crate::model::{Role, Timestamp};
-use crate::redis::{Namespace, RedisHandle, key};
 use crate::session::AuthUser;
 
 /// A share tier a manager can hand out (`shareRoleSchema`): viewer, editor or manager. System
@@ -102,17 +101,8 @@ pub(crate) fn iso(at: Timestamp) -> String {
     at.and_utc().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-/// `invalidateUserSearchCache`: bump the global search epoch so every cached result set is
-/// orphaned (grants change what a user may find).
-///
-/// ponytail: the one W3-D copy (groups use it too); W3-B adds `files::index::bump_search_epoch`,
-/// switch both call sites to that at merge.
-pub(crate) async fn bump_search_epoch(redis: &RedisHandle) -> AppResult<()> {
-    let _: i64 = ::redis::AsyncCommands::incr(&mut redis.conn(), key(Namespace::Search, &[&"epoch"]), 1)
-        .await
-        .map_err(AppError::internal)?;
-    Ok(())
-}
+/// `invalidateUserSearchCache`; grants change what a user may find.
+pub(crate) use crate::search::invalidate_user_search_cache as bump_search_epoch;
 
 /// Keep one entry per key at its highest role, in first-seen order (the TS `Map` + `RANK`
 /// fold of the shared views). A later entry replaces an earlier one only when strictly higher.

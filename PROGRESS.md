@@ -123,16 +123,16 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 3.1 pure resolver · 3.2 folder model · 3.3 cached access · 3.4 SQL mirror + property test · 3.5 write gates
 
 ## R4 — Object storage & file bytes
-- [x] 4.1 storage/checksum/sniff · 4.2 scan/password/quota gates · 4.3 download routes · 4.4 upload routes (core::content; search-vector, duplicates and Drive-sync hooks wired at W3-B/W3-C/W4-B merge)
+- [x] 4.1 storage/checksum/sniff · 4.2 scan/password/quota gates · 4.3 download routes · 4.4 upload routes (core::content; search index, duplicates and Drive-sync hooks wired at the wave-3 merge)
 
 ## R5 — Files, folders & lifecycle
-- [ ] 5.1 listings · 5.2 detail + mutations · 5.3 folders · 5.4 lifecycle/config · 5.5 versions/integrity/storage
+- [x] 5.1 listings · 5.2 detail + mutations · 5.3 folders · 5.4 lifecycle/config · 5.5 versions/integrity/storage
 
 ## R6 — Collaboration
-- [ ] 6.1 audit write (done) · 6.2 notify + SSE (notify + realtime hub done; SSE route pending) · 6.3 notifications · 6.4 tags/mentions · 6.5 notes · 6.6 search · 6.7 audit read
+- [x] 6.1 audit write · 6.2 notify + SSE · 6.3 notifications · 6.4 tags/mentions · 6.5 notes · 6.6 search · 6.7 audit read
 
 ## R7 — Sharing
-- [ ] 7.1 user shares · 7.2 groups · 7.3 folder shares · 7.4 share links core · 7.5 public share routes · 7.6 email
+- [x] 7.1 user shares · 7.2 groups · 7.3 folder shares · 7.4 share links core · 7.5 public share routes (incl. drop upload) · 7.6 email
 
 ## R8 — Admin & operations
 - [ ] 8.1 user lifecycle · 8.2 roles/quotas/search · 8.3 jobs/quarantine/recycle bin · 8.4 metrics/cron
@@ -141,7 +141,7 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [ ] 9.1 queue library (done) · 9.2 consumer + scheduler (done) · 9.3 maintenance
 
 ## R10 — Worker handlers
-- [ ] 10.1 compression · 10.2 bulk archive · 10.3 preview renderers · 10.4 thumbnail job + backfills
+- [x] 10.1 compression · 10.2 bulk archive · 10.3 preview renderers · 10.4 thumbnail job + backfills
 
 ## R11 — Integrations
 - [ ] 11.1 clamd client · 11.2 scan job + backfill · 11.3 oauth token compat · 11.4 drive jobs + endpoints

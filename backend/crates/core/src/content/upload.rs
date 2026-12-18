@@ -12,8 +12,11 @@ use crate::access::{AccessUser, access_for, assert_can_upload, assert_not_read_o
 use crate::audit::{AuditAction, AuditEntry, AuditTarget, record};
 use crate::cache::del;
 use crate::ctx::Ctx;
+use crate::drive;
+use crate::duplicates::{DuplicateFile, find_duplicates};
 use crate::error::{AppError, AppErrorCode, AppResult};
 use crate::file_password::{hash_file_password, validate_file_password};
+use crate::files::index::bump_search_epoch;
 use crate::ids::{new_cuid, new_uuid};
 use crate::jobs::JobQueue;
 use crate::model::{File, JobType, Role, ScanStatus, Timestamp, Visibility};
@@ -24,6 +27,7 @@ use crate::quota::{assert_within_quota, bust_storage_usage};
 use crate::rate_limit::{REPLACE_RATE_LIMIT, UPLOAD_RATE_LIMIT, check_rate_limit, replace_key, upload_key};
 use crate::redis::{Namespace, key};
 use crate::scan::{ScanPolicy, initial_scan_status};
+use crate::search::index_file;
 use crate::sniff::resolve_upload_mime;
 use crate::storage::{KeyPrefix, build_object_key};
 
@@ -243,8 +247,9 @@ pub async fn ingest_upload<R: AsyncRead + Unpin + Send>(
         .await?;
 
     bust_storage_usage(&ctx.redis, [new.owner_id]).await;
-    // ponytail: the full-text searchVector is filled by core::search (W3-C) once it exists;
-    // wire `search::update_search_vector(id)` + the search epoch bump here at merge.
+    if let Err(err) = index_file(&ctx.db, &ctx.redis, &stored.id).await {
+        tracing::error!(file_id = %stored.id, error = ?err.source_error(), "failed to index upload");
+    }
     if let Err(err) = queue_scan(ctx, &stored.object_key).await {
         tracing::error!(file_id = %stored.id, error = ?err.source_error(), "failed to queue scan");
     }
@@ -269,8 +274,7 @@ pub struct UploadedFile {
     /// Initial scan status (`PENDING` while scanning is on, else `null`).
     pub scan_status: Option<ScanStatus>,
     /// Identical files the uploader can already see.
-    #[schema(value_type = Vec<Object>)]
-    pub duplicates: Vec<serde_json::Value>,
+    pub duplicates: Vec<DuplicateFile>,
 }
 
 /// `POST /api/files/upload`: rate limit, size, metadata, quota, folder permission, then
@@ -330,13 +334,17 @@ pub async fn upload_file<R: AsyncRead + Unpin + Send>(
         .target(AuditTarget::File, &stored.id)
         .metadata(metadata);
     record(&ctx.db, entry).await;
-    // ponytail: duplicates come from core::duplicates (W3-B); wire
-    // `duplicates::find_duplicates(actor, sha256, id, 3)` here at merge, errors → [].
+    let duplicates = find_duplicates(&ctx.db, actor, &stored.sha256, &stored.id, 3)
+        .await
+        .unwrap_or_else(|err| {
+            tracing::error!(file_id = %stored.id, error = ?err.source_error(), "failed to find duplicates");
+            Vec::new()
+        });
     Ok(UploadedFile {
         id: stored.id,
         sha256: stored.sha256,
         scan_status: stored.scan_status,
-        duplicates: Vec::new(),
+        duplicates,
     })
 }
 
@@ -423,7 +431,7 @@ pub async fn replace_file<R: AsyncRead + Unpin + Send>(
     };
 
     bust_storage_usage(&ctx.redis, [file.owner_id.as_deref()]).await;
-    // ponytail: bump the search epoch through core::search (W3-C) here at merge.
+    bump_search_epoch(&ctx.redis).await;
     let metadata = json!({
         "mimeType": mime_type,
         "size": size.to_string(),
@@ -657,8 +665,7 @@ pub async fn after_content_change(
     if let Err(err) = queued {
         tracing::error!(file_id = target.file_id, error = ?err.source_error(), "failed to queue thumbnail");
     }
-    // ponytail: the Drive revision upload (`queueDriveSyncFiles`) arrives with core::drive (W4-B);
-    // wire it here.
+    drive::queue_sync_files(ctx, &[target.file_id]).await;
 }
 
 /// Queue a background scan of one stored binary (`queueScan`); no-op while scanning is off.
