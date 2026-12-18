@@ -11,6 +11,8 @@
 #                            (plan/phase-26), worker-only
 #   - anticloud-api / anticloud-worker-rs / anticloud-cli : Rust backend
 #                            (profile `rust`, off by default; RUST_MIGRATION.md R0.6)
+#   - anticloud-gateway    : Caddy edge for the Rust migration (profile `rust`,
+#                            off by default; RUST_MIGRATION.md R2.4)
 #
 # Topology:
 #                          host:3070 (HTTP)
@@ -253,6 +255,36 @@ services:
       - "host.docker.internal:host-gateway"
     networks:
       - anticloud-net
+
+  # ---------------------------------------------------------------------------
+  # Caddy gateway (RUST_MIGRATION.md R2.4). Profile `rust`: never started by a
+  # plain `up`, so the default topology above is unchanged until R13.
+  # Routes /api/* (except /api/auth/*) to anticloud-api and everything else to
+  # anticloud-production, answers 404 for /api/internal/*, and overwrites
+  # X-Client-IP. Config: docker/caddy/Caddyfile.
+  #
+  # Host port: GATEWAY_PORT (default 3071), because anticloud-production still
+  # publishes APP_PORT (3070) before the cutover. R13.3 moves APP_PORT here and
+  # drops the web service's published port.
+  #
+  #   docker compose --profile rust up -d anticloud-gateway
+  # ---------------------------------------------------------------------------
+  anticloud-gateway:
+    image: caddy:2-alpine
+    container_name: anticloud-gateway
+    restart: unless-stopped
+    profiles: ["rust"]
+    depends_on:
+      anticloud-production:
+        condition: service_started
+      anticloud-api:
+        condition: service_started
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      - anticloud-net
+    ports:
+      - "${GATEWAY_PORT:-3071}:3070"
 
 # =============================================================================
 # Persistent volumes.

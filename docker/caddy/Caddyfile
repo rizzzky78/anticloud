@@ -1,0 +1,62 @@
+# anticloud gateway (RUST_MIGRATION.md R2.4, decision D3).
+#
+# One origin on :3070: /api/* except /api/auth/* goes to the Rust API, everything
+# else (pages, _next, Better-Auth) goes to Next.js. Runs only under the compose
+# profile `rust` until the R13 cutover.
+#
+# Deviations from the plan's sketch (R2 section 3), both deliberate:
+# - The /api/internal 404 is a `handle` block placed first. A bare `respond`
+#   sorts after `handle` in Caddy's directive order, so it would never run and
+#   /api/internal/* would reach the Rust route instead.
+# - `trusted_proxies_strict` reads X-Forwarded-For right to left, so the client
+#   address is the first untrusted hop. Cloudflare appends the real peer to any
+#   client-sent header; the default left-most pick would be spoofable.
+
+{
+	servers {
+		# cloudflared and the docker bridge are the only legitimate forwarders.
+		# ponytail: every private-range peer is trusted, which includes intranet
+		# clients hitting the published port directly: they can choose their own
+		# X-Forwarded-For (same exposure as today's direct-to-Next.js setup).
+		# Narrow this to cloudflared's address to close it.
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+:3070 {
+	# The only client address upstreams trust (lib/client-ip.ts after R12,
+	# the Rust ClientIp extractor). Always overwritten, never passed through.
+	request_header -X-Client-IP
+	request_header X-Client-IP {client_ip}
+
+	# The internal auth bridge is private-network only (Rust API -> Next.js).
+	@internal path /api/internal /api/internal/*
+	handle @internal {
+		respond 404
+	}
+
+	@rust {
+		path /api/*
+		not path /api/auth /api/auth/*
+	}
+	handle @rust {
+		reverse_proxy anticloud-api:8080 {
+			# SSE + streamed downloads/ZIPs.
+			flush_interval -1
+			transport http {
+				# Long uploads / downloads; Rust enforces per-route limits.
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy anticloud-production:3000 {
+			# Streamed RSC.
+			flush_interval -1
+		}
+	}
+}

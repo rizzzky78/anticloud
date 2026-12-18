@@ -13,6 +13,11 @@ export const CLIENT_IP_HEADER = "x-client-ip";
  * client-sent `x-client-ip` is not overwritten and cannot be trusted.
  * ponytail: assumes at most one proxy hop (Cloudflare tunnel or none); a
  * multi-hop setup would need a configurable hop count.
+ *
+ * Rust migration (RUST_MIGRATION.md R2.4/R12): behind the Caddy gateway the
+ * last hop becomes Caddy itself, so R12 switches this to the `X-Client-IP`
+ * header Caddy always overwrites with its trusted `{client_ip}`. Unchanged
+ * until then, because nothing routes through the gateway before R13.
  */
 export function resolveClientIp(headers: Headers): string {
   const hops = (headers.get("x-forwarded-for") ?? "")
