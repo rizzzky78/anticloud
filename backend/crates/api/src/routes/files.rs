@@ -1,0 +1,609 @@
+//! File listings, detail and metadata mutations (R5; replaces `GET /api/files`,
+//! `lib/file-meta.ts` and the server actions of `actions/files.ts`, `actions/file-config.ts`,
+//! `actions/stars.ts`, `actions/versions.ts`, `actions/duplicates.ts`, `actions/compress.ts`,
+//! plus the storage page queries).
+//!
+//! Handlers only extract, call one `core` service and map the result; every access decision
+//! and cache bust happens in the service. Mutations return the TS action's `data` shape.
+
+use anticloud_core::access::AccessUser;
+use anticloud_core::duplicates::{FileIntegrity, file_integrity};
+use anticloud_core::error::AppError;
+use anticloud_core::files::compress::{self, JobIdResult};
+use anticloud_core::files::lifecycle::{
+    self, BulkDeleteResult, FileFlag, PasswordResult, PermanentToken, UnlockResult,
+};
+use anticloud_core::files::list::{self, DeletedFilePage, ListOptions};
+use anticloud_core::files::meta::{FileDetail, file_detail};
+use anticloud_core::files::usage::{StorageSummary, storage_summary};
+use anticloud_core::files::{Actor, FileIdResult, FilePage, FileSort, SortDir, mutate};
+use anticloud_core::model::Visibility;
+use anticloud_core::paths::folder_path_param;
+use anticloud_core::scan::ScanPolicy;
+use anticloud_core::session::AuthUser;
+use anticloud_core::stars::{self, StarResult};
+use anticloud_core::versions::{self, FileVersionEntry, RestoreResult, VersionDeleted};
+use axum::extract::{Path, State};
+use axum::http::header::{COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderValue};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use validator::Validate;
+
+use crate::AppState;
+use crate::error::ApiResult;
+use crate::extract::{ClientIp, CurrentUser, MaybeUser, ValidJson, ValidQuery};
+
+/// File routes.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/files", get(list_files))
+        .route("/api/v1/files/bulk-delete", post(bulk_delete))
+        .route(
+            "/api/v1/files/{id}",
+            get(detail).patch(rename).delete(soft_delete),
+        )
+        .route("/api/v1/files/{id}/move", post(move_file))
+        .route("/api/v1/files/{id}/visibility", put(set_visibility))
+        .route("/api/v1/files/{id}/star", get(is_starred).put(set_starred))
+        .route("/api/v1/files/{id}/ttl", put(set_ttl))
+        .route("/api/v1/files/{id}/recover", post(recover))
+        .route("/api/v1/files/{id}/restore", post(restore))
+        .route(
+            "/api/v1/files/{id}/permanent",
+            axum::routing::delete(delete_permanently),
+        )
+        .route("/api/v1/files/{id}/read-only", put(set_read_only))
+        .route(
+            "/api/v1/files/{id}/mention-restricted",
+            put(set_mention_restricted),
+        )
+        .route("/api/v1/files/{id}/password", put(set_password))
+        .route("/api/v1/files/{id}/unlock", post(unlock))
+        .route(
+            "/api/v1/files/{id}/permanent-token",
+            post(generate_token).delete(revoke_token),
+        )
+        .route("/api/v1/files/{id}/versions", get(list_versions))
+        .route("/api/v1/files/{id}/versions/{vid}/restore", post(restore_version))
+        .route(
+            "/api/v1/files/{id}/versions/{vid}",
+            axum::routing::delete(delete_version),
+        )
+        .route("/api/v1/files/{id}/integrity", get(integrity))
+        .route("/api/v1/files/{id}/compress", post(compress_file))
+        .route("/api/v1/files/{id}/promote-derivative", post(promote_derivative))
+        .route("/api/v1/storage/summary", get(summary))
+}
+
+/// The resolver's view of a signed-in caller.
+pub(super) fn access_user(user: &AuthUser) -> AccessUser<'_> {
+    AccessUser {
+        id: &user.id,
+        role: user.role,
+    }
+}
+
+/// The caller of a mutation.
+pub(super) fn actor<'a>(user: &'a AuthUser, ip: &'a ClientIp) -> Actor<'a> {
+    Actor {
+        id: &user.id,
+        role: user.role,
+        name: &user.name,
+        ip: &ip.0,
+    }
+}
+
+/// Which listing `GET /api/files` returns.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum View {
+    #[default]
+    Folder,
+    Starred,
+    Recent,
+    Trash,
+    Search,
+}
+
+/// `GET /api/files` query (same contract as the TS route).
+#[derive(Debug, Deserialize, Validate)]
+#[serde(rename_all = "camelCase")]
+struct ListQuery {
+    #[serde(default)]
+    view: View,
+    folder_path: Option<String>,
+    #[validate(range(min = 1, max = 200, message = "pageSize must be between 1 and 200"))]
+    page_size: Option<i64>,
+    sort: Option<FileSort>,
+    dir: Option<SortDir>,
+    #[validate(length(max = 2048))]
+    cursor: Option<String>,
+    #[validate(length(max = 2048))]
+    before: Option<String>,
+}
+
+/// Keyset-paginated listings. `folder`/`starred`/`recent` → `{buckets, nextCursor,
+/// prevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder view.
+/// `view=search` is answered by the search port (R6.6) once it is wired in.
+#[utoipa::path(get, path = "/api/files", tag = "files",
+    responses((status = 200, body = FilePage), (status = 200, body = DeletedFilePage)))]
+async fn list_files(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    ValidQuery(q): ValidQuery<ListQuery>,
+) -> ApiResult<Response> {
+    let ctx = &state.0;
+    let policy = ScanPolicy::from(&*ctx.config);
+    let caller = user.as_ref().map(access_user);
+    if q.view == View::Folder {
+        let options = ListOptions {
+            folder_path: q.folder_path.as_deref().map(folder_path_param).transpose()?,
+            page_size: q.page_size,
+            cursor: q.cursor,
+            before: q.before,
+            sort: q.sort.unwrap_or_default(),
+            dir: q.dir,
+        };
+        return Ok(Json(list::list_files_page(&ctx.db, policy, caller, &options).await?).into_response());
+    }
+    let user = caller.ok_or_else(AppError::unauthorized)?;
+    let (cursor, size) = (q.cursor.as_deref(), q.page_size);
+    Ok(match q.view {
+        View::Starred => {
+            Json(list::list_starred_page(&ctx.db, policy, user, cursor, size).await?).into_response()
+        }
+        View::Recent => {
+            Json(list::list_recent_page(&ctx.db, policy, user, cursor, size).await?).into_response()
+        }
+        View::Trash => Json(list::list_deleted_page(&ctx.db, user, cursor, size).await?).into_response(),
+        View::Search | View::Folder => {
+            return Err(AppError::bad_request("Search is served by the search endpoint").into());
+        }
+    })
+}
+
+/// Value of one request cookie.
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|line| line.split(';'))
+        .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
+}
+
+/// Everything the file detail page renders; `404` when missing or unreadable.
+#[utoipa::path(get, path = "/api/v1/files/{id}", tag = "files", responses((status = 200, body = FileDetail)))]
+async fn detail(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ApiResult<Json<FileDetail>> {
+    let unlock = cookie(&headers, &anticloud_core::file_password::unlock_cookie_name(&id));
+    Ok(Json(
+        file_detail(&state.0, access_user(&user), &id, unlock).await?,
+    ))
+}
+
+/// `PATCH /api/v1/files/:id` body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct RenameBody {
+    display_name: String,
+}
+
+/// Rename a file (`renameFile`).
+#[utoipa::path(patch, path = "/api/v1/files/{id}", tag = "files", request_body = RenameBody,
+    responses((status = 200, body = FileIdResult)))]
+async fn rename(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<RenameBody>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        mutate::rename(&state.0, &actor(&user, &ip), &id, &body.display_name).await?,
+    ))
+}
+
+/// Move body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct MoveBody {
+    folder_path: String,
+}
+
+/// Move a file to another folder (`moveFile`).
+#[utoipa::path(post, path = "/api/v1/files/{id}/move", tag = "files", request_body = MoveBody,
+    responses((status = 200, body = FileIdResult)))]
+async fn move_file(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<MoveBody>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        mutate::move_file(&state.0, &actor(&user, &ip), &id, &body.folder_path).await?,
+    ))
+}
+
+/// Visibility body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+struct VisibilityBody {
+    visibility: Visibility,
+}
+
+/// Change a file's visibility (`setVisibility`).
+#[utoipa::path(put, path = "/api/v1/files/{id}/visibility", tag = "files", request_body = VisibilityBody,
+    responses((status = 200, body = FileIdResult)))]
+async fn set_visibility(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<VisibilityBody>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        mutate::set_visibility(&state.0, &actor(&user, &ip), &id, body.visibility).await?,
+    ))
+}
+
+/// Star body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+struct StarBody {
+    starred: bool,
+}
+
+/// Star or unstar a file (`setStarred`).
+#[utoipa::path(put, path = "/api/v1/files/{id}/star", tag = "files", request_body = StarBody,
+    responses((status = 200, body = StarResult)))]
+async fn set_starred(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<StarBody>,
+) -> ApiResult<Json<StarResult>> {
+    let ctx = &state.0;
+    Ok(Json(
+        stars::set_starred(&ctx.db, &ctx.redis, access_user(&user), &id, body.starred).await?,
+    ))
+}
+
+/// Whether the caller starred a file (`isStarred`).
+#[utoipa::path(get, path = "/api/v1/files/{id}/star", tag = "files", responses((status = 200, body = bool)))]
+async fn is_starred(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> ApiResult<Json<bool>> {
+    Ok(Json(stars::is_starred(&state.0.db, &user.id, &id).await?))
+}
+
+/// TTL body: ISO-8601 UTC instant, or `null` to clear.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct TtlBody {
+    expires_at: Option<String>,
+}
+
+/// Set or clear a file's TTL (`setTTL`).
+#[utoipa::path(put, path = "/api/v1/files/{id}/ttl", tag = "files", request_body = TtlBody,
+    responses((status = 200, body = FileIdResult)))]
+async fn set_ttl(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<TtlBody>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        lifecycle::set_ttl(&state.0, &actor(&user, &ip), &id, body.expires_at.as_deref()).await?,
+    ))
+}
+
+/// Move a file to the recycle bin (`softDeleteFile`).
+#[utoipa::path(delete, path = "/api/v1/files/{id}", tag = "files", responses((status = 200, body = FileIdResult)))]
+async fn soft_delete(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        lifecycle::soft_delete(&state.0, &actor(&user, &ip), &id).await?,
+    ))
+}
+
+/// Bulk delete body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct BulkBody {
+    file_ids: Vec<String>,
+}
+
+/// Trash up to 200 files, each on its own (`bulkSoftDeleteFiles`).
+#[utoipa::path(post, path = "/api/v1/files/bulk-delete", tag = "files", request_body = BulkBody,
+    responses((status = 200, body = BulkDeleteResult)))]
+async fn bulk_delete(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    ValidJson(body): ValidJson<BulkBody>,
+) -> ApiResult<Json<BulkDeleteResult>> {
+    Ok(Json(
+        lifecycle::bulk_soft_delete(&state.0, &actor(&user, &ip), &body.file_ids).await?,
+    ))
+}
+
+/// Recover any trashed file; superadmins only (`recoverFile`).
+#[utoipa::path(post, path = "/api/v1/files/{id}/recover", tag = "files", responses((status = 200, body = FileIdResult)))]
+async fn recover(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(lifecycle::recover(&state.0, &actor(&user, &ip), &id).await?))
+}
+
+/// Restore a trashed file the caller manages (`restoreFile`).
+#[utoipa::path(post, path = "/api/v1/files/{id}/restore", tag = "files", responses((status = 200, body = FileIdResult)))]
+async fn restore(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(lifecycle::restore(&state.0, &actor(&user, &ip), &id).await?))
+}
+
+/// Permanently delete a trashed file (`deleteFilePermanently`).
+#[utoipa::path(delete, path = "/api/v1/files/{id}/permanent", tag = "files",
+    responses((status = 200, body = FileIdResult)))]
+async fn delete_permanently(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        lifecycle::delete_permanently(&state.0, &actor(&user, &ip), &id).await?,
+    ))
+}
+
+/// Read-only body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ReadOnlyBody {
+    is_read_only: bool,
+}
+
+/// Set or lift the read-only flag (`setReadOnly`).
+#[utoipa::path(put, path = "/api/v1/files/{id}/read-only", tag = "files", request_body = ReadOnlyBody,
+    responses((status = 200, body = FileIdResult)))]
+async fn set_read_only(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<ReadOnlyBody>,
+) -> ApiResult<Json<FileIdResult>> {
+    let actor = actor(&user, &ip);
+    Ok(Json(
+        lifecycle::set_flag(&state.0, &actor, &id, FileFlag::ReadOnly, body.is_read_only).await?,
+    ))
+}
+
+/// Mention-restriction body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct MentionRestrictedBody {
+    is_mention_restricted: bool,
+}
+
+/// Enable or disable mention-restricted access (`setMentionRestricted`).
+#[utoipa::path(put, path = "/api/v1/files/{id}/mention-restricted", tag = "files",
+    request_body = MentionRestrictedBody, responses((status = 200, body = FileIdResult)))]
+async fn set_mention_restricted(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<MentionRestrictedBody>,
+) -> ApiResult<Json<FileIdResult>> {
+    let (actor, flag) = (actor(&user, &ip), FileFlag::MentionRestricted);
+    Ok(Json(
+        lifecycle::set_flag(&state.0, &actor, &id, flag, body.is_mention_restricted).await?,
+    ))
+}
+
+/// Password body: the new password, or `null` to clear.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+struct PasswordBody {
+    password: Option<String>,
+}
+
+/// Set, change or clear a file's access password (`setFilePassword`).
+#[utoipa::path(put, path = "/api/v1/files/{id}/password", tag = "files", request_body = PasswordBody,
+    responses((status = 200, body = PasswordResult)))]
+async fn set_password(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<PasswordBody>,
+) -> ApiResult<Json<PasswordResult>> {
+    Ok(Json(
+        lifecycle::set_password(&state.0, &actor(&user, &ip), &id, body.password.as_deref()).await?,
+    ))
+}
+
+/// Unlock body.
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+struct UnlockBody {
+    password: String,
+}
+
+/// Unlock a password-protected file for this browser (`unlockFile`); sets `ac_file_<id>`.
+#[utoipa::path(post, path = "/api/v1/files/{id}/unlock", tag = "files", request_body = UnlockBody,
+    responses((status = 200, body = UnlockResult)))]
+async fn unlock(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+    ValidJson(body): ValidJson<UnlockBody>,
+) -> ApiResult<Response> {
+    let ctx = &state.0;
+    let caller = user.as_ref().map(access_user);
+    let (result, cookie) = lifecycle::unlock(ctx, caller, &ip.0, &id, &body.password).await?;
+    let mut response = Json(result).into_response();
+    if let Some(cookie) = cookie {
+        let secure = if ctx.config.app_url.scheme() == "https" {
+            "; Secure"
+        } else {
+            ""
+        };
+        let value = format!(
+            "{}={}; Path=/; Max-Age={}; HttpOnly; SameSite=Lax{secure}",
+            cookie.name, cookie.value, cookie.max_age
+        );
+        let value = HeaderValue::from_str(&value).map_err(AppError::internal)?;
+        response.headers_mut().append(SET_COOKIE, value);
+    }
+    Ok(response)
+}
+
+/// Generate or rotate the permanent URL token (`generatePermanentToken`).
+#[utoipa::path(post, path = "/api/v1/files/{id}/permanent-token", tag = "files",
+    responses((status = 200, body = PermanentToken)))]
+async fn generate_token(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<PermanentToken>> {
+    Ok(Json(
+        lifecycle::generate_permanent_token(&state.0, &actor(&user, &ip), &id).await?,
+    ))
+}
+
+/// Revoke the permanent URL token (`revokePermanentToken`).
+#[utoipa::path(delete, path = "/api/v1/files/{id}/permanent-token", tag = "files",
+    responses((status = 200, body = FileIdResult)))]
+async fn revoke_token(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        lifecycle::revoke_permanent_token(&state.0, &actor(&user, &ip), &id).await?,
+    ))
+}
+
+/// Version history, newest first (`getFileVersions`). VIEWER access.
+#[utoipa::path(get, path = "/api/v1/files/{id}/versions", tag = "files",
+    responses((status = 200, body = Vec<FileVersionEntry>)))]
+async fn list_versions(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<FileVersionEntry>>> {
+    let ctx = &state.0;
+    let viewer = access_user(&user);
+    anticloud_core::access::require(
+        &ctx.db,
+        &ctx.redis,
+        Some(viewer),
+        &id,
+        anticloud_core::model::Role::Viewer,
+    )
+    .await?;
+    let policy = ScanPolicy::from(&*ctx.config);
+    Ok(Json(
+        versions::list_versions(&ctx.db, policy, &id, Some(&user.id)).await?,
+    ))
+}
+
+/// Make a historical version live again (`restoreVersion`).
+#[utoipa::path(post, path = "/api/v1/files/{id}/versions/{vid}/restore", tag = "files",
+    responses((status = 200, body = RestoreResult)))]
+async fn restore_version(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path((id, vid)): Path<(String, String)>,
+) -> ApiResult<Json<RestoreResult>> {
+    Ok(Json(
+        versions::restore_version(&state.0, &actor(&user, &ip), &id, &vid).await?,
+    ))
+}
+
+/// Permanently delete one historical version (`deleteVersion`).
+#[utoipa::path(delete, path = "/api/v1/files/{id}/versions/{vid}", tag = "files",
+    responses((status = 200, body = VersionDeleted)))]
+async fn delete_version(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path((id, vid)): Path<(String, String)>,
+) -> ApiResult<Json<VersionDeleted>> {
+    Ok(Json(
+        versions::delete_version(&state.0, &actor(&user, &ip), &id, &vid).await?,
+    ))
+}
+
+/// Checksum and readable duplicates (`getFileIntegrity`).
+#[utoipa::path(get, path = "/api/v1/files/{id}/integrity", tag = "files",
+    responses((status = 200, body = FileIntegrity)))]
+async fn integrity(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> ApiResult<Json<FileIntegrity>> {
+    let ctx = &state.0;
+    Ok(Json(
+        file_integrity(&ctx.db, &ctx.redis, access_user(&user), &id).await?,
+    ))
+}
+
+/// Queue a gzip derivative (`compress`).
+#[utoipa::path(post, path = "/api/v1/files/{id}/compress", tag = "files", responses((status = 200, body = JobIdResult)))]
+async fn compress_file(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<JobIdResult>> {
+    Ok(Json(compress::compress(&state.0, &actor(&user, &ip), &id).await?))
+}
+
+/// Make a derivative (`:id`) the primary content of its source (`promoteDerivative`).
+#[utoipa::path(post, path = "/api/v1/files/{id}/promote-derivative", tag = "files",
+    responses((status = 200, body = FileIdResult)))]
+async fn promote_derivative(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<FileIdResult>> {
+    Ok(Json(
+        compress::promote_derivative(&state.0, &actor(&user, &ip), &id).await?,
+    ))
+}
+
+/// The storage page: own usage, plus the system view for admins.
+#[utoipa::path(get, path = "/api/v1/storage/summary", tag = "storage", responses((status = 200, body = StorageSummary)))]
+async fn summary(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> ApiResult<Json<StorageSummary>> {
+    Ok(Json(storage_summary(&state.0, &user.id, user.role).await?))
+}
