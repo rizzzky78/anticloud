@@ -338,7 +338,7 @@ pub fn push_isolation_gate(
 }
 
 /// Whether the dedication targets one user or a group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DedicationKind {
     /// A single user.
