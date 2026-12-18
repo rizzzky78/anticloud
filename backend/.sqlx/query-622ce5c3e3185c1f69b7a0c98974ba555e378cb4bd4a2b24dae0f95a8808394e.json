@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET status = 'PENDING' WHERE id = $1 AND status = 'RUNNING'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "622ce5c3e3185c1f69b7a0c98974ba555e378cb4bd4a2b24dae0f95a8808394e"
+}

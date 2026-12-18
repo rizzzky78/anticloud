@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO job (id, type, status, payload, \"maxAttempts\", \"createdAt\", \"updatedAt\")\n            VALUES ($1, 'COMPRESSION', 'PENDING', '{\"fileId\":\"f1\"}', 3, $2, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d9d155965fb117471266219b4045c524d24a232875798e5ee6667a5b157caaf6"
+}

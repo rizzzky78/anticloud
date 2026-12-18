@@ -146,6 +146,9 @@ pub struct Config {
     pub log_format: LogFormat,
     /// `SHUTDOWN_GRACE_SECONDS`: how long in-flight work may drain after SIGTERM.
     pub shutdown_grace_seconds: u64,
+    /// `WORKER_DEFAULT_CONCURRENCY`: consumers of the worker's default lane (R9.2). Default 1,
+    /// the same as `worker.ts`.
+    pub worker_default_concurrency: u32,
 }
 
 /// Every problem found in the environment, rendered like `parseEnv` in `lib/env.ts`.
@@ -291,6 +294,11 @@ impl Config {
         } else {
             Some(30)
         };
+        let worker_default_concurrency = if r.present("WORKER_DEFAULT_CONCURRENCY").is_some() {
+            r.int("WORKER_DEFAULT_CONCURRENCY", None, 1, 32, "")
+        } else {
+            Some(1)
+        };
 
         if !r.issues.is_empty() {
             return Err(ConfigError { issues: r.issues });
@@ -344,6 +352,7 @@ impl Config {
                 rust_log,
                 log_format,
                 shutdown_grace_seconds: shutdown_grace_seconds?,
+                worker_default_concurrency: worker_default_concurrency?,
             })
         })();
         built.ok_or_else(|| ConfigError {
@@ -609,6 +618,7 @@ mod tests {
             "http://anticloud-production:3000/"
         );
         assert_eq!(config.shutdown_grace_seconds, 30);
+        assert_eq!(config.worker_default_concurrency, 1);
         assert_eq!(config.database_max_connections, None);
         assert!(!config.email_enabled() && !config.google_drive_enabled() && !config.clamav_enabled());
         assert_eq!(config.minio.endpoint_url(), "http://localhost:9000");

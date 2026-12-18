@@ -1,20 +1,27 @@
-//! `anticloud-worker` binary: drains the Redis job queue and runs scheduled
-//! maintenance (replaces `worker.ts`).
+//! `anticloud-worker` binary: drains the Redis job queue and runs the scheduled queue chores
+//! (replaces `worker.ts`).
 //!
-//! R0 boots the shared plumbing (config, tracing, handles) and idles until SIGTERM/Ctrl-C;
-//! the consumer and scheduler arrive with R9.2 and will drain within
-//! `SHUTDOWN_GRACE_SECONDS`.
+//! Boot recovers jobs a previous process left behind, then starts the schedulers, one consumer
+//! on the default lane per `WORKER_DEFAULT_CONCURRENCY` and `CLAMAV_SCAN_CONCURRENCY` consumers
+//! on the scan lane. SIGTERM/Ctrl-C stops claiming; in-flight jobs get `SHUTDOWN_GRACE_SECONDS`
+//! to finish. The maintenance pass joins the schedulers with R9.3.
 
 mod dispatch;
 mod handlers;
+mod runtime;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use anticloud_core::config::{Config, WORKER_DEFAULT_MAX_CONNECTIONS};
 use anticloud_core::ctx::Ctx;
+use anticloud_core::jobs::{JobQueue, Lane};
+use anticloud_core::model::Job;
 use anticloud_core::shutdown::shutdown_signal;
 use anticloud_core::telemetry::init_tracing;
 use anyhow::Context;
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -38,12 +45,59 @@ async fn main() -> ExitCode {
     }
 }
 
-/// Build the handles, report ready, wait for the shutdown signal.
+/// Recover, start consumers and schedulers, then drain on the shutdown signal.
 async fn run(config: Config) -> anyhow::Result<()> {
-    let _ctx = Ctx::connect(config, WORKER_DEFAULT_MAX_CONNECTIONS)
+    let ctx = Ctx::connect(config, WORKER_DEFAULT_MAX_CONNECTIONS)
         .context("failed to build infrastructure handles")?;
+    let queue = JobQueue::new(ctx.db.clone(), ctx.redis.clone());
+
+    let recovered = queue
+        .recover_abandoned()
+        .await
+        .context("failed to recover abandoned jobs")?;
+    if recovered > 0 {
+        tracing::info!(recovered, "recovered abandoned jobs");
+    }
+
+    let handler = {
+        let ctx = ctx.clone();
+        move |job: Job| {
+            let ctx = ctx.clone();
+            async move { dispatch::dispatch(&ctx, job).await }
+        }
+    };
+    let shutdown = CancellationToken::new();
+    let mut tasks = JoinSet::new();
+    runtime::spawn_schedulers(&mut tasks, &queue, &shutdown);
+    runtime::spawn_consumers(
+        &mut tasks,
+        &queue,
+        Lane::Default,
+        ctx.config.worker_default_concurrency,
+        &handler,
+        &shutdown,
+    );
+    // Scans stay below clamd's MaxThreads (bounded in-flight requests, as worker.ts does).
+    runtime::spawn_consumers(
+        &mut tasks,
+        &queue,
+        Lane::Scan,
+        ctx.config.clamav_scan_concurrency,
+        &handler,
+        &shutdown,
+    );
     tracing::info!("worker ready");
+
     shutdown_signal().await;
-    tracing::info!("worker stopped");
+    shutdown.cancel();
+    let grace = Duration::from_secs(ctx.config.shutdown_grace_seconds);
+    if runtime::drain(&mut tasks, grace).await {
+        tracing::info!("worker stopped");
+    } else {
+        tracing::warn!(
+            grace_seconds = grace.as_secs(),
+            "grace period ended with jobs still running; they are recovered on the next boot"
+        );
+    }
     Ok(())
 }

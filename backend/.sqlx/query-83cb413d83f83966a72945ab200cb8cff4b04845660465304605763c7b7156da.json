@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET status = 'PENDING', attempts = 0, error = NULL WHERE id = $1\n            RETURNING type AS \"kind: JobType\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind: JobType",
+        "type_info": {
+          "Custom": {
+            "name": "\"JobType\"",
+            "kind": {
+              "Enum": [
+                "TTL_EXPIRY",
+                "BULK_ARCHIVE",
+                "COMPRESSION",
+                "THUMBNAIL",
+                "DRIVE_SYNC",
+                "VIRUS_SCAN"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "83cb413d83f83966a72945ab200cb8cff4b04845660465304605763c7b7156da"
+}

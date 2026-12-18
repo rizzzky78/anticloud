@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET status = 'COMPLETED', \"completedAt\" = $2, result = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebb6b3d639dc9738b06ce54f04495715090d7e1b02dbccfb972bfc859b1ed292"
+}

@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET attempts = attempts + 1, error = $2,\n                status = CASE WHEN attempts + 1 >= \"maxAttempts\"\n                    THEN 'DEAD_LETTER'::\"JobStatus\" ELSE 'FAILED'::\"JobStatus\" END\n            WHERE id = $1\n            RETURNING attempts, status AS \"status: JobStatus\", type AS \"kind: JobType\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status: JobStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"JobStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "RUNNING",
+                "COMPLETED",
+                "FAILED",
+                "DEAD_LETTER"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind: JobType",
+        "type_info": {
+          "Custom": {
+            "name": "\"JobType\"",
+            "kind": {
+              "Enum": [
+                "TTL_EXPIRY",
+                "BULK_ARCHIVE",
+                "COMPRESSION",
+                "THUMBNAIL",
+                "DRIVE_SYNC",
+                "VIRUS_SCAN"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9120ce1e26bda6b2619359a3f2db05da2387d10157f86de43a8be1c5ab089abc"
+}

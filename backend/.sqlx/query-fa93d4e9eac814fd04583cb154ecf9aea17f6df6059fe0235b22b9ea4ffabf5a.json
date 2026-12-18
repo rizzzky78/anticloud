@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET \"updatedAt\" = $2\n            WHERE id IN (\n                SELECT id FROM job\n                WHERE status IN ('PENDING', 'FAILED') AND \"updatedAt\" < $1\n                LIMIT $3 FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, type AS \"kind: JobType\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: JobType",
+        "type_info": {
+          "Custom": {
+            "name": "\"JobType\"",
+            "kind": {
+              "Enum": [
+                "TTL_EXPIRY",
+                "BULK_ARCHIVE",
+                "COMPRESSION",
+                "THUMBNAIL",
+                "DRIVE_SYNC",
+                "VIRUS_SCAN"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamp",
+        "Timestamp",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fa93d4e9eac814fd04583cb154ecf9aea17f6df6059fe0235b22b9ea4ffabf5a"
+}

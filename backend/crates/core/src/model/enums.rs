@@ -6,6 +6,11 @@
 use serde::{Deserialize, Serialize};
 
 /// Declares a Postgres enum with sqlx, serde and OpenAPI support.
+///
+/// The Postgres type names are mixed-case quoted identifiers (`"JobType"`), so the sqlx type name
+/// must carry the quotes: sqlx resolves bound parameters with `to_regtype(name)`, which folds an
+/// unquoted `JobType` to `jobtype` and fails with "type not found". Name comparisons in sqlx
+/// treat `"JobType"` and `JobType` as equal, so decoding is unaffected.
 macro_rules! pg_enum {
     ($(#[$meta:meta])* $name:ident => $pg:literal { $($(#[$vmeta:meta])* $variant:ident),+ $(,)? }) => {
         $(#[$meta])*
@@ -20,7 +25,7 @@ macro_rules! pg_enum {
 
 pg_enum! {
     /// System and file-level access tiers. `Editor` is file-level only.
-    Role => "Role" {
+    Role => r#""Role""# {
         /// Full control, bypasses every check.
         Superadmin,
         /// Moderation and management.
@@ -56,7 +61,7 @@ impl Role {
 
 pg_enum! {
     /// File visibility.
-    Visibility => "Visibility" {
+    Visibility => r#""Visibility""# {
         /// Readable by anyone (anonymous as GUEST).
         Public,
         /// Readable only through ownership or grants.
@@ -66,7 +71,7 @@ pg_enum! {
 
 pg_enum! {
     /// Background job kinds.
-    JobType => "JobType" {
+    JobType => r#""JobType""# {
         /// Scheduled maintenance pass.
         TtlExpiry,
         /// ZIP of several files.
@@ -84,7 +89,7 @@ pg_enum! {
 
 pg_enum! {
     /// Antivirus verdict of stored content.
-    ScanStatus => "ScanStatus" {
+    ScanStatus => r#""ScanStatus""# {
         /// Queued or scanning.
         Pending,
         /// No threat found.
@@ -100,7 +105,7 @@ pg_enum! {
 
 pg_enum! {
     /// Sharing mode of a Drive mirror.
-    DriveSharing => "DriveSharing" {
+    DriveSharing => r#""DriveSharing""# {
         /// Only the owner.
         Private,
         /// Anyone with the link.
@@ -110,7 +115,7 @@ pg_enum! {
 
 pg_enum! {
     /// Drive mirror state.
-    DriveSyncStatus => "DriveSyncStatus" {
+    DriveSyncStatus => r#""DriveSyncStatus""# {
         /// Waiting for the worker.
         Pending,
         /// Up to date.
@@ -122,7 +127,7 @@ pg_enum! {
 
 pg_enum! {
     /// Job lifecycle.
-    JobStatus => "JobStatus" {
+    JobStatus => r#""JobStatus""# {
         /// Queued.
         Pending,
         /// Claimed by a worker.
@@ -138,7 +143,7 @@ pg_enum! {
 
 pg_enum! {
     /// What a share link points at.
-    ShareLinkKind => "ShareLinkKind" {
+    ShareLinkKind => r#""ShareLinkKind""# {
         /// One file.
         File,
         /// A folder subtree.
@@ -150,7 +155,7 @@ pg_enum! {
 
 pg_enum! {
     /// Logged share-link access event.
-    ShareAccessEvent => "ShareAccessEvent" {
+    ShareAccessEvent => r#""ShareAccessEvent""# {
         /// Opened or previewed.
         View,
         /// Downloaded.
@@ -169,6 +174,25 @@ mod tests {
         assert!(Role::Superadmin.at_least(Role::Admin));
         assert!(Role::Editor.at_least(Role::Viewer));
         assert!(!Role::Guest.at_least(Role::Viewer));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn enums_bind_and_decode_against_the_postgres_types(db: sqlx::PgPool) {
+        let text = sqlx::query_scalar!(
+            r#"SELECT $1::"JobType"::text AS "v!""#,
+            JobType::VirusScan as JobType
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(text, "VIRUS_SCAN");
+        let (role, status): (Role, ScanStatus) =
+            sqlx::query_as(r#"SELECT 'EDITOR'::"Role", $1::"ScanStatus""#)
+                .bind(ScanStatus::Infected)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!((role, status), (Role::Editor, ScanStatus::Infected));
     }
 
     #[test]
