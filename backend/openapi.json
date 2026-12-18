@@ -138,6 +138,37 @@
         ]
       }
     },
+    "/api/cron/expire": {
+      "get": {
+        "tags": [
+          "cron"
+        ],
+        "summary": "Run one maintenance pass under its lock and return the report. Needs\n`Authorization: Bearer <CRON_SECRET>`.",
+        "operationId": "expire",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpireResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer"
+          },
+          "500": {
+            "description": "The pass failed: `{ success: false }`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/files": {
       "get": {
         "tags": [
@@ -671,6 +702,52 @@
         ]
       }
     },
+    "/api/metrics": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Prometheus scrape (`GET /api/metrics`), for `Authorization: Bearer <CRON_SECRET>` only.",
+        "operationId": "metrics",
+        "responses": {
+          "200": {
+            "description": "Prometheus text exposition 0.0.4",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A metric source failed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cron_secret": []
+          }
+        ]
+      }
+    },
     "/api/notifications/stream": {
       "get": {
         "tags": [
@@ -1050,6 +1127,723 @@
         }
       }
     },
+    "/api/v1/admin/jobs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The jobs console: newest jobs with filters and paging, queue depth and cache hit rate.\nSUPERADMIN only.",
+        "operationId": "admin_jobs",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only jobs in this state.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobStatus"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Only jobs of this type.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobType"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1-100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a superadmin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/jobs/{id}/retry": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Re-queue a `FAILED` or `DEAD_LETTER` job on its lane (`retryDeadJob`; virus scans go back\nto `job:scan:queue`). SUPERADMIN only; audited.",
+        "operationId": "retry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Re-queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetriedJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Job is neither failed nor dead-lettered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a superadmin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/quarantine": {
+      "get": {
+        "tags": [
+          "scan"
+        ],
+        "summary": "Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page).",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuarantinePage"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {
+            "description": "Not a superadmin"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/quarantine/rescan-failed": {
+      "post": {
+        "tags": [
+          "scan"
+        ],
+        "summary": "Rescan every `FAILED` file and version, e.g. after a clamd outage (`rescanFailed`).",
+        "operationId": "rescan_failed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RescanFailedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Scanning is not configured"
+          },
+          "401": {},
+          "403": {
+            "description": "Not a superadmin"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/quarantine/{id}": {
+      "delete": {
+        "tags": [
+          "scan"
+        ],
+        "summary": "Permanently delete a quarantined file (`deleteQuarantinedFile`).",
+        "operationId": "delete_quarantined",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIdResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is not quarantined"
+          },
+          "401": {},
+          "403": {
+            "description": "Not a superadmin"
+          },
+          "404": {}
+        }
+      }
+    },
+    "/api/v1/admin/quarantine/{id}/release": {
+      "post": {
+        "tags": [
+          "scan"
+        ],
+        "summary": "Release a false positive: `CLEAN`, audited, the uploader notified (`releaseFile`).",
+        "operationId": "release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatusChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is not flagged as infected"
+          },
+          "401": {},
+          "403": {
+            "description": "Not a superadmin"
+          },
+          "404": {},
+          "409": {
+            "description": "The file changed meanwhile"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/recycle-bin": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every user's trashed files inside the 30-day window, with owners. SUPERADMIN only.",
+        "operationId": "recycle_bin",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of trashed files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDeletedPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a superadmin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Every user with usage and quotas (`getUsers`).",
+        "operationId": "list_users",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminUserRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Create an account with an initial password (`createUserAccount`).",
+        "operationId": "create_user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRef"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "delete": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Delete an account, optionally transferring its files and folders (`deleteUserAccount`).",
+        "operationId": "delete_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "transferToUserId",
+            "in": "query",
+            "description": "Hand files and folders to this user; absent leaves them unowned.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeleted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/disabled": {
+      "put": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Disable or re-enable an account (`setUserDisabled`).",
+        "operationId": "set_disabled",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisabledBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disabled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/password": {
+      "post": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Set a new password and sign the user out everywhere (`resetUserPassword`).",
+        "operationId": "reset_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRef"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/quota": {
+      "put": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Set a user's storage quota (`setUserQuota`).",
+        "operationId": "set_quota",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRef"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/role": {
+      "put": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Change a user's system role (`setSystemRole`).",
+        "operationId": "set_role",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/sign-out": {
+      "post": {
+        "tags": [
+          "admin-users"
+        ],
+        "summary": "Sign a user out of every device (`signOutUserEverywhere`).",
+        "operationId": "sign_out",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRef"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/drive/disconnect": {
+      "post": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "Disconnect Google Drive: optionally delete the copies, revoke the grant, unlink the account.",
+        "operationId": "disconnect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disconnected"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {
+            "description": "Drive disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/drive/retry-failed": {
+      "post": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "Re-queue every failed sync of the caller.",
+        "operationId": "retry_failed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google Drive not connected"
+          },
+          "401": {},
+          "404": {
+            "description": "Drive disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/drive/status": {
+      "get": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "The caller's Drive account state.",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveStatus"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {
+            "description": "Drive disabled"
+          }
+        }
+      }
+    },
     "/api/v1/files/bulk-delete": {
       "post": {
         "tags": [
@@ -1202,6 +1996,224 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{id}/drive": {
+      "get": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "Drive state of a file (needs read access).",
+        "operationId": "file_state",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDriveState"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {
+            "description": "File not found or Drive disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/files/{id}/drive/link": {
+      "post": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "Mirror one of the caller's own files to their Google Drive.",
+        "operationId": "link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIdResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not connected, or public sharing of a password-protected file"
+          },
+          "401": {},
+          "403": {
+            "description": "Not the file's owner"
+          },
+          "404": {
+            "description": "File not found or Drive disabled"
+          },
+          "409": {
+            "description": "Already linked"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "Stop mirroring a file; `removeCopy=true` also deletes the Drive copy.",
+        "operationId": "unlink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "removeCopy",
+            "in": "path",
+            "description": "Also delete the Drive copy.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIdResult"
+                }
+              }
+            }
+          },
+          "401": {},
+          "404": {
+            "description": "Not linked by the caller, or Drive disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/files/{id}/drive/retry": {
+      "post": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "Re-run the sync of the caller's link after an error.",
+        "operationId": "retry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIdResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google Drive not connected"
+          },
+          "401": {},
+          "404": {
+            "description": "Not linked by the caller, or Drive disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/files/{id}/drive/sharing": {
+      "put": {
+        "tags": [
+          "drive"
+        ],
+        "summary": "Switch the caller's Drive copy between private and public-link sharing.",
+        "operationId": "set_sharing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileIdResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Public sharing of a password-protected file"
+          },
+          "401": {},
+          "404": {
+            "description": "Not linked by the caller, or Drive disabled"
           }
         }
       }
@@ -2016,6 +3028,48 @@
         }
       }
     },
+    "/api/v1/files/{id}/rescan": {
+      "post": {
+        "tags": [
+          "scan"
+        ],
+        "summary": "Scan a file's current content again: back to `PENDING`, a scan queued (`rescanFile`).",
+        "operationId": "rescan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatusChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Scanning is not configured"
+          },
+          "401": {},
+          "403": {
+            "description": "Not a superadmin"
+          },
+          "404": {},
+          "409": {
+            "description": "The content changed meanwhile"
+          }
+        }
+      }
+    },
     "/api/v1/files/{id}/restore": {
       "post": {
         "tags": [
@@ -2043,6 +3097,40 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/files/{id}/scan-status": {
+      "get": {
+        "tags": [
+          "scan"
+        ],
+        "summary": "Antivirus status of a file's content, polled while a scan is pending (`getScanStatus`).",
+        "operationId": "scan_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatusView"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {}
         }
       }
     },
@@ -2484,7 +3572,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateBody"
+                "$ref": "#/components/schemas/CreateFolderBody"
               }
             }
           },
@@ -3137,6 +4225,68 @@
         }
       }
     },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "A job's status (`getJob`): its requester, ADMIN or above, or (compression jobs) whoever\nmay write the file.",
+        "operationId": "get_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied to this job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notifications": {
       "get": {
         "tags": [
@@ -3452,7 +4602,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateBody"
+                "$ref": "#/components/schemas/CreateShareLinkBody"
               }
             }
           },
@@ -3771,6 +4921,40 @@
         }
       }
     },
+    "/api/v1/users/search": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Up to 10 users matching `q` (`searchUsers`).",
+        "operationId": "search_users",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Name, email or username fragment: at most 200 characters, under 2 (trimmed) finds nothing.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserHit"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -3829,6 +5013,33 @@
   },
   "components": {
     "schemas": {
+      "AccountDeleted": {
+        "type": "object",
+        "description": "Result of [`delete_account`].",
+        "required": [
+          "userId",
+          "filesTransferred",
+          "foldersTransferred"
+        ],
+        "properties": {
+          "filesTransferred": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files handed to the transfer recipient.",
+            "minimum": 0
+          },
+          "foldersTransferred": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders handed to the transfer recipient.",
+            "minimum": 0
+          },
+          "userId": {
+            "type": "string",
+            "description": "The deleted account."
+          }
+        }
+      },
       "AddMentionBody": {
         "type": "object",
         "description": "`POST /api/v1/files/{id}/mentions` body.",
@@ -3852,6 +5063,156 @@
           "value": {
             "type": "string",
             "description": "The tag; lowercased, letters, digits, `_` and `-` only (1–64 characters)."
+          }
+        }
+      },
+      "AdminDeletedFile": {
+        "type": "object",
+        "description": "One entry of the superadmin recycle bin.",
+        "required": [
+          "id",
+          "displayName",
+          "mimeType",
+          "size",
+          "folderPath",
+          "deletedAt"
+        ],
+        "properties": {
+          "deletedAt": {
+            "type": "string",
+            "description": "When it was trashed (ISO)."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "folderPath": {
+            "type": "string",
+            "description": "Folder path."
+          },
+          "id": {
+            "type": "string",
+            "description": "File id."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "Stored MIME type."
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrashOwner",
+                "description": "Owner; `None` for unowned files."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "type": "string",
+            "description": "Size in bytes, as a decimal string."
+          }
+        }
+      },
+      "AdminDeletedPage": {
+        "type": "object",
+        "description": "One page of the superadmin recycle bin.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeletedFile"
+            },
+            "description": "Entries, most recently deleted first."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for older entries."
+          }
+        }
+      },
+      "AdminJob": {
+        "type": "object",
+        "description": "A job row as the superadmin console shows it (everything, raw).",
+        "required": [
+          "id",
+          "type",
+          "status",
+          "payload",
+          "attempts",
+          "maxAttempts",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Attempts so far."
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO completion time."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO creation time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last error, raw."
+          },
+          "id": {
+            "type": "string",
+            "description": "Job id."
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Attempt budget."
+          },
+          "payload": {
+            "type": "object",
+            "description": "Payload as enqueued."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Result."
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO start time."
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus",
+            "description": "Lifecycle state."
+          },
+          "type": {
+            "$ref": "#/components/schemas/JobType",
+            "description": "Job type."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO last update."
           }
         }
       },
@@ -3893,6 +5254,91 @@
             "type": "integer",
             "format": "int64",
             "description": "Accounts."
+          }
+        }
+      },
+      "AdminUserRow": {
+        "type": "object",
+        "description": "One row of the admin user list (`getUsers`).",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "createdAt",
+          "twoFactorEnabled",
+          "storageUsed"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "description": "ISO-8601 creation time."
+          },
+          "disabledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO-8601 time the account was disabled, `null` when active."
+          },
+          "disabledReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was disabled."
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address."
+          },
+          "id": {
+            "type": "string",
+            "description": "User id."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Avatar URL."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "System role."
+          },
+          "storageQuotaEffective": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Effective quota in bytes, `null` = unlimited."
+          },
+          "storageQuotaSetting": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Raw quota in bytes: `null` = deployment default, `\"0\"` = unlimited."
+          },
+          "storageUsed": {
+            "type": "string",
+            "description": "Bytes owned (live, trashed and versions), as a decimal string."
+          },
+          "twoFactorEnabled": {
+            "type": "boolean",
+            "description": "Whether two-factor authentication is on."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Username."
           }
         }
       },
@@ -4316,7 +5762,7 @@
           }
         }
       },
-      "CreateBody": {
+      "CreateFolderBody": {
         "type": "object",
         "description": "Create body.",
         "required": [
@@ -4339,6 +5785,160 @@
           },
           "parentPath": {
             "type": "string"
+          }
+        }
+      },
+      "CreateShareLinkBody": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ControlsBody",
+                "description": "Controls."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "fileId"
+                ],
+                "properties": {
+                  "fileId": {
+                    "type": "string",
+                    "description": "File id."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "A file.",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "FILE"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A file."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ControlsBody",
+                "description": "Controls."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "folderPath"
+                ],
+                "properties": {
+                  "folderPath": {
+                    "type": "string",
+                    "description": "Folder path."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "A folder subtree.",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "FOLDER"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A folder subtree."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ControlsBody",
+                "description": "Controls."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "folderPath"
+                ],
+                "properties": {
+                  "folderPath": {
+                    "type": "string",
+                    "description": "Folder path."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "An upload drop box into a folder.",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "REQUEST"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "An upload drop box into a folder."
+          }
+        ],
+        "description": "`createShareLink` input (`createSchema`)."
+      },
+      "CreateUserBody": {
+        "type": "object",
+        "description": "Body of `POST /api/v1/admin/users` (`createSchema`; validated by `core::admin`).",
+        "required": [
+          "name",
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Email address, stored lower-cased."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name, 1-100 characters after trimming."
+          },
+          "password": {
+            "type": "string",
+            "description": "Initial password, 12-128 characters."
+          },
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SystemRole",
+                "description": "System role, `VIEWER` when absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional username: 3-30 of `a-z 0-9 _ .`, lower-cased."
           }
         }
       },
@@ -4478,6 +6078,84 @@
           }
         }
       },
+      "Disabled": {
+        "type": "object",
+        "description": "`{ userId, disabled }`.",
+        "required": [
+          "userId",
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "description": "The new state."
+          },
+          "userId": {
+            "type": "string",
+            "description": "The affected account."
+          }
+        }
+      },
+      "DisabledBody": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/admin/users/{id}/disabled`.",
+        "required": [
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "description": "Disable (`true`) or re-enable."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional reason, at most 280 characters after trimming."
+          }
+        }
+      },
+      "DisconnectBody": {
+        "type": "object",
+        "description": "`POST /api/v1/drive/disconnect` body.",
+        "required": [
+          "removeCopies"
+        ],
+        "properties": {
+          "removeCopies": {
+            "type": "boolean",
+            "description": "Also delete the Drive copies."
+          }
+        }
+      },
+      "Disconnected": {
+        "type": "object",
+        "description": "Result of a disconnect.",
+        "required": [
+          "unlinked",
+          "removed",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "description": "Drive copies that could not be deleted (they stay in the user's Drive).",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Drive copies deleted.",
+            "minimum": 0
+          },
+          "unlinked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Links dropped.",
+            "minimum": 0
+          }
+        }
+      },
       "DriveSharing": {
         "type": "string",
         "description": "Sharing mode of a Drive mirror.",
@@ -4508,6 +6186,41 @@
               "null"
             ],
             "description": "Link to the Drive copy."
+          }
+        }
+      },
+      "DriveStatus": {
+        "type": "object",
+        "description": "The caller's Drive account state (`DriveStatus`).",
+        "required": [
+          "enabled",
+          "connected",
+          "scopeMissing",
+          "linkedFiles",
+          "failedFiles"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "A Google account is linked."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The integration is configured (always `true`: a disabled server answers `404`)."
+          },
+          "failedFiles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mirrored files whose last sync failed."
+          },
+          "linkedFiles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files the caller mirrors."
+          },
+          "scopeMissing": {
+            "type": "boolean",
+            "description": "Linked, but the Drive checkbox was unticked on Google's consent screen."
           }
         }
       },
@@ -4580,6 +6293,27 @@
             "description": "Bytes reclaimable by keeping one copy, as a decimal string."
           }
         }
+      },
+      "ExpireResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MaintenanceReport",
+            "description": "What the pass did; `ran = false` when another caller held the lock."
+          },
+          {
+            "type": "object",
+            "required": [
+              "success"
+            ],
+            "properties": {
+              "success": {
+                "type": "boolean",
+                "description": "Always `true` here; a failed pass answers `500 { success: false }`."
+              }
+            }
+          }
+        ],
+        "description": "`{ success: true, ...report }`, as the TS route answers."
       },
       "FileBucket": {
         "type": "object",
@@ -4709,6 +6443,89 @@
               "type": "string"
             },
             "description": "Tag values."
+          }
+        }
+      },
+      "FileDriveLink": {
+        "type": "object",
+        "description": "The Drive link of a file as the detail page shows it.",
+        "required": [
+          "mine",
+          "status",
+          "sharing"
+        ],
+        "properties": {
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last failure; only for the holder."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The viewer holds the Drive copy and may manage it."
+          },
+          "sharing": {
+            "$ref": "#/components/schemas/DriveSharing",
+            "description": "Who may open the Drive copy."
+          },
+          "status": {
+            "$ref": "#/components/schemas/DriveSyncStatus",
+            "description": "Mirror state."
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last successful sync (ISO-8601)."
+          },
+          "webViewLink": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Drive link; only for the holder or when shared publicly."
+          }
+        }
+      },
+      "FileDriveState": {
+        "type": "object",
+        "description": "Drive state of a file (`FileDriveState`).",
+        "required": [
+          "enabled",
+          "canLink",
+          "connected",
+          "hasPassword"
+        ],
+        "properties": {
+          "canLink": {
+            "type": "boolean",
+            "description": "The viewer may link this file (owns it)."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "The viewer's Google account is linked with the Drive scope."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The integration is configured (always `true`: a disabled server answers `404`)."
+          },
+          "hasPassword": {
+            "type": "boolean",
+            "description": "The file has an access password (public Drive sharing is refused then)."
+          },
+          "link": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileDriveLink",
+                "description": "The file's Drive link, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -5757,6 +7574,133 @@
           }
         }
       },
+      "JobStatus": {
+        "type": "string",
+        "description": "Job lifecycle.",
+        "enum": [
+          "PENDING",
+          "RUNNING",
+          "COMPLETED",
+          "FAILED",
+          "DEAD_LETTER"
+        ]
+      },
+      "JobType": {
+        "type": "string",
+        "description": "Background job kinds.",
+        "enum": [
+          "TTL_EXPIRY",
+          "BULK_ARCHIVE",
+          "COMPRESSION",
+          "THUMBNAIL",
+          "DRIVE_SYNC",
+          "VIRUS_SCAN"
+        ]
+      },
+      "JobView": {
+        "type": "object",
+        "description": "A job as its requester sees it (`getJob`): no payload, storage keys stripped from the\nresult, worker errors generic for non-admins.",
+        "required": [
+          "id",
+          "type",
+          "status",
+          "attempts",
+          "maxAttempts",
+          "createdAt"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Attempts so far."
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO completion time."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO creation time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last error (generic text unless the caller is ADMIN or above)."
+          },
+          "id": {
+            "type": "string",
+            "description": "Job id."
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Attempt budget."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Result without storage internals."
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO start time."
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus",
+            "description": "Lifecycle state."
+          },
+          "type": {
+            "$ref": "#/components/schemas/JobType",
+            "description": "Job type."
+          }
+        }
+      },
+      "JobsPage": {
+        "type": "object",
+        "description": "One page of the jobs console plus the telemetry tiles of the page.",
+        "required": [
+          "jobs",
+          "queueDepth",
+          "cacheHitRate"
+        ],
+        "properties": {
+          "cacheHitRate": {
+            "type": "number",
+            "format": "double",
+            "description": "Cache hit rate in percent (0 without lookups)."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminJob"
+            },
+            "description": "Jobs, newest first."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for older jobs."
+          },
+          "queueDepth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ids waiting in the ready queues of every lane (0 when Redis is unreachable).",
+            "minimum": 0
+          }
+        }
+      },
       "LargeFile": {
         "type": "object",
         "description": "One of the caller's largest files.",
@@ -5863,6 +7807,54 @@
         "properties": {
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "MaintenanceReport": {
+        "type": "object",
+        "description": "What one pass did (`MaintenanceReport`). `ran = false` means another caller held the lock.",
+        "required": [
+          "ran",
+          "expired",
+          "purged",
+          "archivesRemoved",
+          "sharesRemoved",
+          "orphansRemoved"
+        ],
+        "properties": {
+          "archivesRemoved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bulk-download archives removed.",
+            "minimum": 0
+          },
+          "expired": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files moved to the recycle bin because their TTL passed.",
+            "minimum": 0
+          },
+          "orphansRemoved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unreferenced objects and stale multipart uploads removed.",
+            "minimum": 0
+          },
+          "purged": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Recycle-bin files permanently deleted.",
+            "minimum": 0
+          },
+          "ran": {
+            "type": "boolean",
+            "description": "This caller ran the pass."
+          },
+          "sharesRemoved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Expired grants and dead share links removed.",
+            "minimum": 0
           }
         }
       },
@@ -6323,6 +8315,155 @@
           }
         }
       },
+      "QuarantinePage": {
+        "type": "object",
+        "description": "The quarantine page data.",
+        "required": [
+          "files",
+          "scannerEnabled"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuarantinedFile"
+            },
+            "description": "Files flagged `INFECTED` or `FAILED`, newest verdict first (at most 500)."
+          },
+          "scannerEnabled": {
+            "type": "boolean",
+            "description": "Scanning is configured, so rescans are possible."
+          }
+        }
+      },
+      "QuarantineUser": {
+        "type": "object",
+        "description": "Name and email of an owner or uploader on the quarantine page.",
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Email address (the page is SUPERADMIN-only)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          }
+        }
+      },
+      "QuarantinedFile": {
+        "type": "object",
+        "description": "One flagged file (`QuarantinedFile` of the TS page).",
+        "required": [
+          "id",
+          "displayName",
+          "mimeType",
+          "size",
+          "scanStatus",
+          "inRecycleBin"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "id": {
+            "type": "string",
+            "description": "File id."
+          },
+          "inRecycleBin": {
+            "type": "boolean",
+            "description": "The file is also in the recycle bin."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "MIME type."
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuarantineUser",
+                "description": "The owner, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scanEngine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "clamd engine and database version."
+          },
+          "scanSignature": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signature that matched, if any."
+          },
+          "scanStatus": {
+            "type": "string",
+            "description": "`INFECTED` or `FAILED`.",
+            "example": "INFECTED"
+          },
+          "scannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the verdict was recorded (ISO-8601)."
+          },
+          "size": {
+            "type": "string",
+            "description": "Size in bytes, as a decimal string (a JSON number loses precision past 2^53)."
+          },
+          "uploader": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuarantineUser",
+                "description": "Who uploaded the current content (falls back to the owner)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Queued": {
+        "type": "object",
+        "description": "`{ queued }`, the result of a bulk retry.",
+        "required": [
+          "queued"
+        ],
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "description": "Syncs queued.",
+            "minimum": 0
+          }
+        }
+      },
+      "QuotaBody": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/admin/users/{id}/quota`.",
+        "properties": {
+          "quotaMb": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Whole MiB in `0..=100000000`; `0` = unlimited, `null` = deployment default."
+          }
+        }
+      },
       "ReadOnlyBody": {
         "type": "object",
         "description": "Read-only body.",
@@ -6436,6 +8577,41 @@
           }
         }
       },
+      "RescanFailedResult": {
+        "type": "object",
+        "description": "Rows queued again by [`rescan_failed`].",
+        "required": [
+          "files",
+          "versions"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files moved from `FAILED` to `PENDING`.",
+            "minimum": 0
+          },
+          "versions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "File versions moved from `FAILED` to `PENDING`.",
+            "minimum": 0
+          }
+        }
+      },
+      "ResetPasswordBody": {
+        "type": "object",
+        "description": "Body of `POST /api/v1/admin/users/{id}/password`.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "New password, 12-128 characters."
+          }
+        }
+      },
       "RestoreResult": {
         "type": "object",
         "description": "`{ fileId, restoredVersion }`.",
@@ -6455,6 +8631,19 @@
           }
         }
       },
+      "RetriedJob": {
+        "type": "object",
+        "description": "Response of a retry.",
+        "required": [
+          "jobId"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "The re-queued job."
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "System and file-level access tiers. `Editor` is file-level only.",
@@ -6465,6 +8654,19 @@
           "VIEWER",
           "GUEST"
         ]
+      },
+      "RoleBody": {
+        "type": "object",
+        "description": "Body of `PUT /api/v1/admin/users/{id}/role`.",
+        "required": [
+          "newRole"
+        ],
+        "properties": {
+          "newRole": {
+            "$ref": "#/components/schemas/SystemRole",
+            "description": "The new system role."
+          }
+        }
       },
       "SaveNoteBody": {
         "type": "object",
@@ -6506,6 +8708,50 @@
           "SKIPPED",
           "FAILED"
         ]
+      },
+      "ScanStatusChange": {
+        "type": "object",
+        "description": "A quarantine action's result: the file and its new status.",
+        "required": [
+          "fileId",
+          "scanStatus"
+        ],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "description": "The file."
+          },
+          "scanStatus": {
+            "type": "string",
+            "description": "Its status now (`PENDING` after a rescan, `CLEAN` after a release).",
+            "example": "PENDING"
+          }
+        }
+      },
+      "ScanStatusView": {
+        "type": "object",
+        "description": "Current antivirus status of a file's content (`getScanStatus`).",
+        "properties": {
+          "phase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanPhase",
+                "description": "Where a `PENDING` scan stands; `null` for any other status."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scanStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Verdict; `null` = never scanned.",
+            "example": "PENDING"
+          }
+        }
       },
       "SearchOwner": {
         "type": "object",
@@ -6766,7 +9012,7 @@
             "description": "Recipient addresses (1–20)."
           },
           "link": {
-            "$ref": "#/components/schemas/CreateBody",
+            "$ref": "#/components/schemas/CreateShareLinkBody",
             "description": "The link to create for each recipient."
           },
           "message": {
@@ -7345,6 +9591,27 @@
           }
         }
       },
+      "SharingBody": {
+        "type": "object",
+        "description": "Body of the link and sharing routes.",
+        "required": [
+          "sharing"
+        ],
+        "properties": {
+          "sharing": {
+            "$ref": "#/components/schemas/SharingChoice",
+            "description": "Who may open the Drive copy."
+          }
+        }
+      },
+      "SharingChoice": {
+        "type": "string",
+        "description": "Sharing mode requested for a Drive copy.",
+        "enum": [
+          "PRIVATE",
+          "PUBLIC"
+        ]
+      },
       "StarBody": {
         "type": "object",
         "description": "Star body.",
@@ -7465,6 +9732,16 @@
           }
         }
       },
+      "SystemRole": {
+        "type": "string",
+        "description": "A system role an admin can assign. `EDITOR` is a file-level share tier, never a system role.",
+        "enum": [
+          "SUPERADMIN",
+          "ADMIN",
+          "VIEWER",
+          "GUEST"
+        ]
+      },
       "TopUser": {
         "type": "object",
         "description": "One of the heaviest users (admin view).",
@@ -7485,6 +9762,24 @@
           "name": {
             "type": "string",
             "description": "Name, `Unknown` when the account is gone."
+          }
+        }
+      },
+      "TrashOwner": {
+        "type": "object",
+        "description": "The owner shown next to a trashed file.",
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Email (superadmin view)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
           }
         }
       },
@@ -7717,6 +10012,51 @@
           "versions": {
             "type": "string",
             "description": "Version history."
+          }
+        }
+      },
+      "UserHit": {
+        "type": "object",
+        "description": "One user search hit. Phase 11.4 data minimisation: no email, no role.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "User id."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Avatar URL."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Username."
+          }
+        }
+      },
+      "UserRef": {
+        "type": "object",
+        "description": "`{ userId }`.",
+        "required": [
+          "userId"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "The affected account."
           }
         }
       },

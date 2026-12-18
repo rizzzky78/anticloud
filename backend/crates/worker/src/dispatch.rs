@@ -19,11 +19,6 @@ use anyhow::Context;
 use crate::handlers::render::Renderer;
 use crate::handlers::{archive, compression, drive, scan, thumbnail};
 
-/// The handler of this job type has not been ported yet.
-#[derive(Debug, thiserror::Error)]
-#[error("{0:?} jobs are not implemented yet")]
-pub struct NotImplemented(pub JobType);
-
 /// Run one claimed job and return its result JSON.
 pub async fn dispatch(ctx: &Ctx, renderer: &Renderer, job: Job) -> anyhow::Result<serde_json::Value> {
     match job.kind {

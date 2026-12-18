@@ -135,19 +135,19 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 7.1 user shares · 7.2 groups · 7.3 folder shares · 7.4 share links core · 7.5 public share routes (incl. drop upload) · 7.6 email
 
 ## R8 — Admin & operations
-- [ ] 8.1 user lifecycle · 8.2 roles/quotas/search · 8.3 jobs/quarantine/recycle bin (jobs console + recycle bin done; quarantine with W4-B) · 8.4 metrics/cron (metrics done; cron with W4-B)
+- [x] 8.1 user lifecycle · 8.2 roles/quotas/search · 8.3 jobs/quarantine/recycle bin · 8.4 metrics/cron (live Better-Auth checks listed in w4a-admin-users.md for the user)
 
 ## R9 — Worker core
-- [ ] 9.1 queue library (done) · 9.2 consumer + scheduler (done) · 9.3 maintenance
+- [x] 9.1 queue library · 9.2 consumer + scheduler · 9.3 maintenance
 
 ## R10 — Worker handlers
 - [x] 10.1 compression · 10.2 bulk archive · 10.3 preview renderers · 10.4 thumbnail job + backfills
 
 ## R11 — Integrations
-- [ ] 11.1 clamd client · 11.2 scan job + backfill · 11.3 oauth token compat · 11.4 drive jobs + endpoints
+- [x] 11.1 clamd client · 11.2 scan job + backfill · 11.3 oauth token compat · 11.4 drive jobs + endpoints (live EICAR and Google project checks are user steps)
 
 ## R12 — Next.js rewiring
-- [ ] 12.1 deploy guard + client · 12.2 actions → wrappers · 12.3 pages → API · 12.4 proxy slimming · 12.5 delete TS backend
+- [ ] 12.1 deploy guard + client (done) · 12.2 actions → wrappers · 12.3 pages → API · 12.4 proxy slimming · 12.5 delete TS backend
 
 ## R13 — Parity & cutover
 - [ ] 13.1 parity harness · 13.2 gates G1–G7 · 13.3 final compose · 13.4 rollback rehearsal · 13.5 production cutover

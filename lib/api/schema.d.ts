@@ -45,6 +45,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cron/expire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run one maintenance pass under its lock and return the report. Needs
+         *     `Authorization: Bearer <CRON_SECRET>`.
+         */
+        get: operations["expire"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files": {
         parameters: {
             query?: never;
@@ -193,6 +213,23 @@ export interface paths {
          *     a SUPERADMIN.
          */
         get: operations["job_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prometheus scrape (`GET /api/metrics`), for `Authorization: Bearer <CRON_SECRET>` only. */
+        get: operations["metrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -352,6 +389,302 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The jobs console: newest jobs with filters and paging, queue depth and cache hit rate.
+         *     SUPERADMIN only.
+         */
+        get: operations["admin_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-queue a `FAILED` or `DEAD_LETTER` job on its lane (`retryDeadJob`; virus scans go back
+         *     to `job:scan:queue`). SUPERADMIN only; audited.
+         */
+        post: operations["retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page). */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quarantine/rescan-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rescan every `FAILED` file and version, e.g. after a clamd outage (`rescanFailed`). */
+        post: operations["rescan_failed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quarantine/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Permanently delete a quarantined file (`deleteQuarantinedFile`). */
+        delete: operations["delete_quarantined"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/quarantine/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release a false positive: `CLEAN`, audited, the uploader notified (`releaseFile`). */
+        post: operations["release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/recycle-bin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every user's trashed files inside the 30-day window, with owners. SUPERADMIN only. */
+        get: operations["recycle_bin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every user with usage and quotas (`getUsers`). */
+        get: operations["list_users"];
+        put?: never;
+        /** Create an account with an initial password (`createUserAccount`). */
+        post: operations["create_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an account, optionally transferring its files and folders (`deleteUserAccount`). */
+        delete: operations["delete_user"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/disabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Disable or re-enable an account (`setUserDisabled`). */
+        put: operations["set_disabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a new password and sign the user out everywhere (`resetUserPassword`). */
+        post: operations["reset_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a user's storage quota (`setUserQuota`). */
+        put: operations["set_quota"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a user's system role (`setSystemRole`). */
+        put: operations["set_role"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign a user out of every device (`signOutUserEverywhere`). */
+        post: operations["sign_out"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drive/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnect Google Drive: optionally delete the copies, revoke the grant, unlink the account. */
+        post: operations["disconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drive/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-queue every failed sync of the caller. */
+        post: operations["retry_failed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drive/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's Drive account state. */
+        get: operations["status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/bulk-delete": {
         parameters: {
             query?: never;
@@ -399,6 +732,75 @@ export interface paths {
         put?: never;
         /** Queue a gzip derivative (`compress`). */
         post: operations["compress_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/drive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Drive state of a file (needs read access). */
+        get: operations["file_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/drive/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mirror one of the caller's own files to their Google Drive. */
+        post: operations["link"];
+        /** Stop mirroring a file; `removeCopy=true` also deletes the Drive copy. */
+        delete: operations["unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/drive/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-run the sync of the caller's link after an error. */
+        post: operations["retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/drive/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch the caller's Drive copy between private and public-link sharing. */
+        put: operations["set_sharing"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -721,6 +1123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{id}/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan a file's current content again: back to `PENDING`, a scan queued (`rescanFile`). */
+        post: operations["rescan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{id}/restore": {
         parameters: {
             query?: never;
@@ -732,6 +1151,23 @@ export interface paths {
         put?: never;
         /** Restore a trashed file the caller manages (`restoreFile`). */
         post: operations["restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/scan-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Antivirus status of a file's content, polled while a scan is pending (`getScanStatus`). */
+        get: operations["scan_status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1203,6 +1639,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A job's status (`getJob`): its requester, ADMIN or above, or (compression jobs) whoever
+         *     may write the file.
+         */
+        get: operations["get_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -1494,6 +1950,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Up to 10 users matching `q` (`searchUsers`). */
+        get: operations["search_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -1532,6 +2005,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Result of [`delete_account`]. */
+        AccountDeleted: {
+            /**
+             * Format: int64
+             * @description Files handed to the transfer recipient.
+             */
+            filesTransferred: number;
+            /**
+             * Format: int64
+             * @description Folders handed to the transfer recipient.
+             */
+            foldersTransferred: number;
+            /** @description The deleted account. */
+            userId: string;
+        };
         /** @description `POST /api/v1/files/{id}/mentions` body. */
         AddMentionBody: {
             /** @description The user to mention. */
@@ -1541,6 +2029,62 @@ export interface components {
         AddTagBody: {
             /** @description The tag; lowercased, letters, digits, `_` and `-` only (1–64 characters). */
             value: string;
+        };
+        /** @description One entry of the superadmin recycle bin. */
+        AdminDeletedFile: {
+            /** @description When it was trashed (ISO). */
+            deletedAt: string;
+            /** @description Display name. */
+            displayName: string;
+            /** @description Folder path. */
+            folderPath: string;
+            /** @description File id. */
+            id: string;
+            /** @description Stored MIME type. */
+            mimeType: string;
+            owner?: components["schemas"]["TrashOwner"] | null;
+            /** @description Size in bytes, as a decimal string. */
+            size: string;
+        };
+        /** @description One page of the superadmin recycle bin. */
+        AdminDeletedPage: {
+            /** @description Entries, most recently deleted first. */
+            files: components["schemas"]["AdminDeletedFile"][];
+            /** @description Pass as `cursor` for older entries. */
+            nextCursor?: string | null;
+        };
+        /** @description A job row as the superadmin console shows it (everything, raw). */
+        AdminJob: {
+            /**
+             * Format: int32
+             * @description Attempts so far.
+             */
+            attempts: number;
+            /** @description ISO completion time. */
+            completedAt?: string | null;
+            /** @description ISO creation time. */
+            createdAt: string;
+            /** @description Last error, raw. */
+            error?: string | null;
+            /** @description Job id. */
+            id: string;
+            /**
+             * Format: int32
+             * @description Attempt budget.
+             */
+            maxAttempts: number;
+            /** @description Payload as enqueued. */
+            payload: Record<string, never>;
+            /** @description Result. */
+            result?: Record<string, never> | null;
+            /** @description ISO start time. */
+            startedAt?: string | null;
+            /** @description Lifecycle state. */
+            status: components["schemas"]["JobStatus"];
+            /** @description Job type. */
+            type: components["schemas"]["JobType"];
+            /** @description ISO last update. */
+            updatedAt: string;
         };
         /** @description System-wide numbers for admins. */
         AdminUsage: {
@@ -1560,6 +2104,35 @@ export interface components {
              * @description Accounts.
              */
             users: number;
+        };
+        /** @description One row of the admin user list (`getUsers`). */
+        AdminUserRow: {
+            /** @description ISO-8601 creation time. */
+            createdAt: string;
+            /** @description ISO-8601 time the account was disabled, `null` when active. */
+            disabledAt?: string | null;
+            /** @description Why it was disabled. */
+            disabledReason?: string | null;
+            /** @description Email address. */
+            email: string;
+            /** @description User id. */
+            id: string;
+            /** @description Avatar URL. */
+            image?: string | null;
+            /** @description Display name. */
+            name: string;
+            /** @description System role. */
+            role: components["schemas"]["Role"];
+            /** @description Effective quota in bytes, `null` = unlimited. */
+            storageQuotaEffective?: string | null;
+            /** @description Raw quota in bytes: `null` = deployment default, `"0"` = unlimited. */
+            storageQuotaSetting?: string | null;
+            /** @description Bytes owned (live, trashed and versions), as a decimal string. */
+            storageUsed: string;
+            /** @description Whether two-factor authentication is on. */
+            twoFactorEnabled: boolean;
+            /** @description Username. */
+            username?: string | null;
         };
         /** @description The only shape that is ever serialised to a client. */
         ApiErrorBody: {
@@ -1723,10 +2296,42 @@ export interface components {
             password?: string | null;
         };
         /** @description Create body. */
-        CreateBody: {
+        CreateFolderBody: {
             dedication?: components["schemas"]["DedicationInput"] | null;
             name: string;
             parentPath: string;
+        };
+        /** @description `createShareLink` input (`createSchema`). */
+        CreateShareLinkBody: (components["schemas"]["ControlsBody"] & {
+            /** @description File id. */
+            fileId: string;
+        } & {
+            /** @enum {string} */
+            kind: "FILE";
+        }) | (components["schemas"]["ControlsBody"] & {
+            /** @description Folder path. */
+            folderPath: string;
+        } & {
+            /** @enum {string} */
+            kind: "FOLDER";
+        }) | (components["schemas"]["ControlsBody"] & {
+            /** @description Folder path. */
+            folderPath: string;
+        } & {
+            /** @enum {string} */
+            kind: "REQUEST";
+        });
+        /** @description Body of `POST /api/v1/admin/users` (`createSchema`; validated by `core::admin`). */
+        CreateUserBody: {
+            /** @description Email address, stored lower-cased. */
+            email: string;
+            /** @description Display name, 1-100 characters after trimming. */
+            name: string;
+            /** @description Initial password, 12-128 characters. */
+            password: string;
+            role?: components["schemas"]["SystemRole"] | null;
+            /** @description Optional username: 3-30 of `a-z 0-9 _ .`, lower-cased. */
+            username?: string | null;
         };
         /** @description Uploads of one day. */
         DayActivity: {
@@ -1782,6 +2387,37 @@ export interface components {
             /** @description Pass as `cursor` for older entries. */
             nextCursor?: string | null;
         };
+        /** @description `{ userId, disabled }`. */
+        Disabled: {
+            /** @description The new state. */
+            disabled: boolean;
+            /** @description The affected account. */
+            userId: string;
+        };
+        /** @description Body of `PUT /api/v1/admin/users/{id}/disabled`. */
+        DisabledBody: {
+            /** @description Disable (`true`) or re-enable. */
+            disabled: boolean;
+            /** @description Optional reason, at most 280 characters after trimming. */
+            reason?: string | null;
+        };
+        /** @description `POST /api/v1/drive/disconnect` body. */
+        DisconnectBody: {
+            /** @description Also delete the Drive copies. */
+            removeCopies: boolean;
+        };
+        /** @description Result of a disconnect. */
+        Disconnected: {
+            /** @description Drive copies that could not be deleted (they stay in the user's Drive). */
+            failed: number;
+            /** @description Drive copies deleted. */
+            removed: number;
+            /**
+             * Format: int64
+             * @description Links dropped.
+             */
+            unlinked: number;
+        };
         /**
          * @description Sharing mode of a Drive mirror.
          * @enum {string}
@@ -1795,6 +2431,25 @@ export interface components {
             status: components["schemas"]["DriveSyncStatus"];
             /** @description Link to the Drive copy. */
             webViewLink?: string | null;
+        };
+        /** @description The caller's Drive account state (`DriveStatus`). */
+        DriveStatus: {
+            /** @description A Google account is linked. */
+            connected: boolean;
+            /** @description The integration is configured (always `true`: a disabled server answers `404`). */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Mirrored files whose last sync failed.
+             */
+            failedFiles: number;
+            /**
+             * Format: int64
+             * @description Files the caller mirrors.
+             */
+            linkedFiles: number;
+            /** @description Linked, but the Drive checkbox was unticked on Google's consent screen. */
+            scopeMissing: boolean;
         };
         /**
          * @description Drive mirror state.
@@ -1822,6 +2477,11 @@ export interface components {
             size: string;
             /** @description Bytes reclaimable by keeping one copy, as a decimal string. */
             wasted: string;
+        };
+        /** @description `{ success: true, ...report }`, as the TS route answers. */
+        ExpireResponse: components["schemas"]["MaintenanceReport"] & {
+            /** @description Always `true` here; a failed pass answers `500 { success: false }`. */
+            success: boolean;
         };
         /** @description A labelled group of entries. */
         FileBucket: {
@@ -1857,6 +2517,33 @@ export interface components {
             starred: boolean;
             /** @description Tag values. */
             tags: string[];
+        };
+        /** @description The Drive link of a file as the detail page shows it. */
+        FileDriveLink: {
+            /** @description Last failure; only for the holder. */
+            lastError?: string | null;
+            /** @description The viewer holds the Drive copy and may manage it. */
+            mine: boolean;
+            /** @description Who may open the Drive copy. */
+            sharing: components["schemas"]["DriveSharing"];
+            /** @description Mirror state. */
+            status: components["schemas"]["DriveSyncStatus"];
+            /** @description Last successful sync (ISO-8601). */
+            syncedAt?: string | null;
+            /** @description Drive link; only for the holder or when shared publicly. */
+            webViewLink?: string | null;
+        };
+        /** @description Drive state of a file (`FileDriveState`). */
+        FileDriveState: {
+            /** @description The viewer may link this file (owns it). */
+            canLink: boolean;
+            /** @description The viewer's Google account is linked with the Drive scope. */
+            connected: boolean;
+            /** @description The integration is configured (always `true`: a disabled server answers `404`). */
+            enabled: boolean;
+            /** @description The file has an access password (public Drive sharing is refused then). */
+            hasPassword: boolean;
+            link?: components["schemas"]["FileDriveLink"] | null;
         };
         /** @description A live group share of a file (`FileGroupGrant`). */
         FileGroupGrant: {
@@ -2229,6 +2916,65 @@ export interface components {
             /** @description The queued job. */
             jobId: string;
         };
+        /**
+         * @description Job lifecycle.
+         * @enum {string}
+         */
+        JobStatus: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "DEAD_LETTER";
+        /**
+         * @description Background job kinds.
+         * @enum {string}
+         */
+        JobType: "TTL_EXPIRY" | "BULK_ARCHIVE" | "COMPRESSION" | "THUMBNAIL" | "DRIVE_SYNC" | "VIRUS_SCAN";
+        /**
+         * @description A job as its requester sees it (`getJob`): no payload, storage keys stripped from the
+         *     result, worker errors generic for non-admins.
+         */
+        JobView: {
+            /**
+             * Format: int32
+             * @description Attempts so far.
+             */
+            attempts: number;
+            /** @description ISO completion time. */
+            completedAt?: string | null;
+            /** @description ISO creation time. */
+            createdAt: string;
+            /** @description Last error (generic text unless the caller is ADMIN or above). */
+            error?: string | null;
+            /** @description Job id. */
+            id: string;
+            /**
+             * Format: int32
+             * @description Attempt budget.
+             */
+            maxAttempts: number;
+            /** @description Result without storage internals. */
+            result?: Record<string, never> | null;
+            /** @description ISO start time. */
+            startedAt?: string | null;
+            /** @description Lifecycle state. */
+            status: components["schemas"]["JobStatus"];
+            /** @description Job type. */
+            type: components["schemas"]["JobType"];
+        };
+        /** @description One page of the jobs console plus the telemetry tiles of the page. */
+        JobsPage: {
+            /**
+             * Format: double
+             * @description Cache hit rate in percent (0 without lookups).
+             */
+            cacheHitRate: number;
+            /** @description Jobs, newest first. */
+            jobs: components["schemas"]["AdminJob"][];
+            /** @description Pass as `cursor` for older jobs. */
+            nextCursor?: string | null;
+            /**
+             * Format: int64
+             * @description Ids waiting in the ready queues of every lane (0 when Redis is unreachable).
+             */
+            queueDepth: number;
+        };
         /** @description One of the caller's largest files. */
         LargeFile: {
             /** @description Display name. */
@@ -2270,6 +3016,36 @@ export interface components {
         /** @description Liveness body. */
         Liveness: {
             status: string;
+        };
+        /** @description What one pass did (`MaintenanceReport`). `ran = false` means another caller held the lock. */
+        MaintenanceReport: {
+            /**
+             * Format: int64
+             * @description Bulk-download archives removed.
+             */
+            archivesRemoved: number;
+            /**
+             * Format: int64
+             * @description Files moved to the recycle bin because their TTL passed.
+             */
+            expired: number;
+            /**
+             * Format: int64
+             * @description Unreferenced objects and stale multipart uploads removed.
+             */
+            orphansRemoved: number;
+            /**
+             * Format: int64
+             * @description Recycle-bin files permanently deleted.
+             */
+            purged: number;
+            /** @description This caller ran the pass. */
+            ran: boolean;
+            /**
+             * Format: int64
+             * @description Expired grants and dead share links removed.
+             */
+            sharesRemoved: number;
         };
         /** @description Body of `PUT /api/v1/groups/{id}/members/{userId}/manager`. */
         ManagerBody: {
@@ -2434,6 +3210,59 @@ export interface components {
             gate?: components["schemas"]["ShareGateInfo"] | null;
             unavailable?: components["schemas"]["ShareLinkFailure"] | null;
         };
+        /** @description The quarantine page data. */
+        QuarantinePage: {
+            /** @description Files flagged `INFECTED` or `FAILED`, newest verdict first (at most 500). */
+            files: components["schemas"]["QuarantinedFile"][];
+            /** @description Scanning is configured, so rescans are possible. */
+            scannerEnabled: boolean;
+        };
+        /** @description Name and email of an owner or uploader on the quarantine page. */
+        QuarantineUser: {
+            /** @description Email address (the page is SUPERADMIN-only). */
+            email: string;
+            /** @description Display name. */
+            name: string;
+        };
+        /** @description One flagged file (`QuarantinedFile` of the TS page). */
+        QuarantinedFile: {
+            /** @description Display name. */
+            displayName: string;
+            /** @description File id. */
+            id: string;
+            /** @description The file is also in the recycle bin. */
+            inRecycleBin: boolean;
+            /** @description MIME type. */
+            mimeType: string;
+            owner?: components["schemas"]["QuarantineUser"] | null;
+            /** @description clamd engine and database version. */
+            scanEngine?: string | null;
+            /** @description Signature that matched, if any. */
+            scanSignature?: string | null;
+            /**
+             * @description `INFECTED` or `FAILED`.
+             * @example INFECTED
+             */
+            scanStatus: string;
+            /** @description When the verdict was recorded (ISO-8601). */
+            scannedAt?: string | null;
+            /** @description Size in bytes, as a decimal string (a JSON number loses precision past 2^53). */
+            size: string;
+            uploader?: components["schemas"]["QuarantineUser"] | null;
+        };
+        /** @description `{ queued }`, the result of a bulk retry. */
+        Queued: {
+            /** @description Syncs queued. */
+            queued: number;
+        };
+        /** @description Body of `PUT /api/v1/admin/users/{id}/quota`. */
+        QuotaBody: {
+            /**
+             * Format: double
+             * @description Whole MiB in `0..=100000000`; `0` = unlimited, `null` = deployment default.
+             */
+            quotaMb?: number | null;
+        };
         /** @description Read-only body. */
         ReadOnlyBody: {
             isReadOnly: boolean;
@@ -2475,6 +3304,24 @@ export interface components {
             ok: boolean;
             scanStatus?: components["schemas"]["ScanStatus"] | null;
         };
+        /** @description Rows queued again by [`rescan_failed`]. */
+        RescanFailedResult: {
+            /**
+             * Format: int64
+             * @description Files moved from `FAILED` to `PENDING`.
+             */
+            files: number;
+            /**
+             * Format: int64
+             * @description File versions moved from `FAILED` to `PENDING`.
+             */
+            versions: number;
+        };
+        /** @description Body of `POST /api/v1/admin/users/{id}/password`. */
+        ResetPasswordBody: {
+            /** @description New password, 12-128 characters. */
+            password: string;
+        };
         /** @description `{ fileId, restoredVersion }`. */
         RestoreResult: {
             /** @description The file. */
@@ -2485,11 +3332,21 @@ export interface components {
              */
             restoredVersion: number;
         };
+        /** @description Response of a retry. */
+        RetriedJob: {
+            /** @description The re-queued job. */
+            jobId: string;
+        };
         /**
          * @description System and file-level access tiers. `Editor` is file-level only.
          * @enum {string}
          */
         Role: "SUPERADMIN" | "ADMIN" | "EDITOR" | "VIEWER" | "GUEST";
+        /** @description Body of `PUT /api/v1/admin/users/{id}/role`. */
+        RoleBody: {
+            /** @description The new system role. */
+            newRole: components["schemas"]["SystemRole"];
+        };
         /** @description `PUT /api/v1/files/{id}/note` body. */
         SaveNoteBody: {
             /**
@@ -2512,6 +3369,25 @@ export interface components {
          * @enum {string}
          */
         ScanStatus: "PENDING" | "CLEAN" | "INFECTED" | "SKIPPED" | "FAILED";
+        /** @description A quarantine action's result: the file and its new status. */
+        ScanStatusChange: {
+            /** @description The file. */
+            fileId: string;
+            /**
+             * @description Its status now (`PENDING` after a rescan, `CLEAN` after a release).
+             * @example PENDING
+             */
+            scanStatus: string;
+        };
+        /** @description Current antivirus status of a file's content (`getScanStatus`). */
+        ScanStatusView: {
+            phase?: components["schemas"]["ScanPhase"] | null;
+            /**
+             * @description Verdict; `null` = never scanned.
+             * @example PENDING
+             */
+            scanStatus?: string | null;
+        };
         /** @description The owner shown on a result. */
         SearchOwner: {
             /** @description User id. */
@@ -2604,7 +3480,7 @@ export interface components {
             /** @description Recipient addresses (1–20). */
             emails: string[];
             /** @description The link to create for each recipient. */
-            link: components["schemas"]["CreateBody"];
+            link: components["schemas"]["CreateShareLinkBody"];
             /** @description Optional personal message. */
             message?: string | null;
             /** @description Require an emailed code to open. */
@@ -2835,6 +3711,16 @@ export interface components {
             /** @description Group name when the access comes from a group share. */
             viaGroup?: string | null;
         };
+        /** @description Body of the link and sharing routes. */
+        SharingBody: {
+            /** @description Who may open the Drive copy. */
+            sharing: components["schemas"]["SharingChoice"];
+        };
+        /**
+         * @description Sharing mode requested for a Drive copy.
+         * @enum {string}
+         */
+        SharingChoice: "PRIVATE" | "PUBLIC";
         /** @description Star body. */
         StarBody: {
             starred: boolean;
@@ -2872,6 +3758,11 @@ export interface components {
             /** @description Matching tags, most used first. */
             suggestions: string[];
         };
+        /**
+         * @description A system role an admin can assign. `EDITOR` is a file-level share tier, never a system role.
+         * @enum {string}
+         */
+        SystemRole: "SUPERADMIN" | "ADMIN" | "VIEWER" | "GUEST";
         /** @description One of the heaviest users (admin view). */
         TopUser: {
             /** @description Live + trash + versions bytes. */
@@ -2879,6 +3770,13 @@ export interface components {
             /** @description User id. */
             id: string;
             /** @description Name, `Unknown` when the account is gone. */
+            name: string;
+        };
+        /** @description The owner shown next to a trashed file. */
+        TrashOwner: {
+            /** @description Email (superadmin view). */
+            email: string;
+            /** @description Display name. */
             name: string;
         };
         /** @description TTL body: ISO-8601 UTC instant, or `null` to clear. */
@@ -2963,6 +3861,22 @@ export interface components {
             trash: string;
             /** @description Version history. */
             versions: string;
+        };
+        /** @description One user search hit. Phase 11.4 data minimisation: no email, no role. */
+        UserHit: {
+            /** @description User id. */
+            id: string;
+            /** @description Avatar URL. */
+            image?: string | null;
+            /** @description Display name. */
+            name: string;
+            /** @description Username. */
+            username?: string | null;
+        };
+        /** @description `{ userId }`. */
+        UserRef: {
+            /** @description The affected account. */
+            userId: string;
         };
         /** @description `{ fileId, version }`. */
         VersionDeleted: {
@@ -3108,6 +4022,39 @@ export interface operations {
             };
             /** @description No avatar */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    expire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpireResponse"];
+                };
+            };
+            /** @description Missing or wrong bearer */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The pass failed: `{ success: false }` */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3475,6 +4422,44 @@ export interface operations {
             };
         };
     };
+    metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prometheus text exposition 0.0.4 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Missing or wrong bearer */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A metric source failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
     stream_notifications: {
         parameters: {
             query?: never;
@@ -3810,6 +4795,636 @@ export interface operations {
             };
         };
     };
+    admin_jobs: {
+        parameters: {
+            query?: {
+                /** @description Only jobs in this state. */
+                status?: components["schemas"]["JobStatus"];
+                /** @description Only jobs of this type. */
+                type?: components["schemas"]["JobType"];
+                /** @description `nextCursor` of the previous page. */
+                cursor?: string;
+                /** @description Page size, 1-100 (default 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of jobs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobsPage"];
+                };
+            };
+            /** @description Invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Job id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Re-queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetriedJob"];
+                };
+            };
+            /** @description Job is neither failed nor dead-lettered */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantinePage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rescan_failed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RescanFailedResult"];
+                };
+            };
+            /** @description Scanning is not configured */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_quarantined: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileIdResult"];
+                };
+            };
+            /** @description The file is not quarantined */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStatusChange"];
+                };
+            };
+            /** @description The file is not flagged as infected */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The file changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recycle_bin: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of trashed files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDeletedPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    list_users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRow"][];
+                };
+            };
+        };
+    };
+    create_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRef"];
+                };
+            };
+        };
+    };
+    delete_user: {
+        parameters: {
+            query?: {
+                /** @description Hand files and folders to this user; absent leaves them unowned. */
+                transferToUserId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeleted"];
+                };
+            };
+        };
+    };
+    set_disabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisabledBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Disabled"];
+                };
+            };
+        };
+    };
+    reset_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRef"];
+                };
+            };
+        };
+    };
+    set_quota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotaBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRef"];
+                };
+            };
+        };
+    };
+    set_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success"];
+                };
+            };
+        };
+    };
+    sign_out: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRef"];
+                };
+            };
+        };
+    };
+    disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisconnectBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Disconnected"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    retry_failed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Queued"];
+                };
+            };
+            /** @description Google Drive not connected */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     bulk_delete: {
         parameters: {
             query?: never;
@@ -3918,6 +5533,232 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JobIdResult"];
                 };
+            };
+        };
+    };
+    file_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDriveState"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description File not found or Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharingBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileIdResult"];
+                };
+            };
+            /** @description Not connected, or public sharing of a password-protected file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the file's owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description File not found or Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unlink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+                /** @description Also delete the Drive copy. */
+                removeCopy: boolean;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileIdResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not linked by the caller, or Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileIdResult"];
+                };
+            };
+            /** @description Google Drive not connected */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not linked by the caller, or Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_sharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharingBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileIdResult"];
+                };
+            };
+            /** @description Public sharing of a password-protected file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not linked by the caller, or Drive disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4508,6 +6349,61 @@ export interface operations {
             };
         };
     };
+    rescan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStatusChange"];
+                };
+            };
+            /** @description Scanning is not configured */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a superadmin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The content changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     restore: {
         parameters: {
             query?: never;
@@ -4526,6 +6422,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FileIdResult"];
                 };
+            };
+        };
+    };
+    scan_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStatusView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4842,7 +6778,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateBody"];
+                "application/json": components["schemas"]["CreateFolderBody"];
             };
         };
         responses: {
@@ -5323,6 +7259,56 @@ export interface operations {
             };
         };
     };
+    get_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Job id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Access denied to this job */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     list: {
         parameters: {
             query?: {
@@ -5528,7 +7514,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateBody"];
+                "application/json": components["schemas"]["CreateShareLinkBody"];
             };
         };
         responses: {
@@ -5765,6 +7751,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageSummary"];
+                };
+            };
+        };
+    };
+    search_users: {
+        parameters: {
+            query?: {
+                /** @description Name, email or username fragment: at most 200 characters, under 2 (trimmed) finds nothing. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserHit"][];
                 };
             };
         };

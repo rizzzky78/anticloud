@@ -148,20 +148,20 @@ async fn conflicts(
 /// Create body.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct CreateBody {
+struct CreateFolderBody {
     parent_path: String,
     name: String,
     dedication: Option<DedicationInput>,
 }
 
 /// Create a folder (`createFolder`).
-#[utoipa::path(post, path = "/api/v1/folders", tag = "folders", request_body = CreateBody,
+#[utoipa::path(post, path = "/api/v1/folders", tag = "folders", request_body = CreateFolderBody,
     responses((status = 200, body = PathResult)))]
 async fn create(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     ip: ClientIp,
-    ValidJson(body): ValidJson<CreateBody>,
+    ValidJson(body): ValidJson<CreateFolderBody>,
 ) -> ApiResult<Json<PathResult>> {
     let actor = actor(&user, &ip);
     let dedication = body.dedication.as_ref();

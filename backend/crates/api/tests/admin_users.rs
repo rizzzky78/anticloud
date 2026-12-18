@@ -196,7 +196,7 @@ async fn admins_run_the_account_lifecycle_through_the_bridge(db: PgPool) {
         (status, &body),
         (StatusCode::OK, &json!({ "userId": created, "disabled": true }))
     );
-    assert_eq!(bridge.calls("revoke-sessions"), [created.clone()]);
+    assert_eq!(bridge.calls("revoke-sessions"), std::slice::from_ref(&created));
     let (status, _) = call(
         &app,
         "PUT",
@@ -207,7 +207,7 @@ async fn admins_run_the_account_lifecycle_through_the_bridge(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(user_row(&ctx.db, &created).await.unwrap().2.is_none());
-    assert_eq!(bridge.calls("refresh-sessions"), [created.clone()]);
+    assert_eq!(bridge.calls("refresh-sessions"), std::slice::from_ref(&created));
 
     let own = format!("{users}/{admin}/disabled");
     let (status, body) = call(
@@ -371,7 +371,7 @@ async fn roles_quotas_and_search_follow_the_superadmin_rules(db: PgPool) {
     .await;
     assert_eq!((status, &body), (StatusCode::OK, &json!({ "success": true })));
     assert_eq!(user_row(&ctx.db, &viewer).await.unwrap().1, "ADMIN");
-    assert_eq!(bridge.calls("refresh-sessions"), [viewer.clone()]);
+    assert_eq!(bridge.calls("refresh-sessions"), std::slice::from_ref(&viewer));
 
     let quota = |id: &str| format!("{users}/{id}/quota");
     let (status, body) = call(
@@ -530,7 +530,7 @@ async fn delete_transfers_ownership_then_revokes(db: PgPool) {
     bridge.down.store(false, Ordering::SeqCst);
     let (status, _) = call(&app, "POST", &format!("{target}/sign-out"), &admin_cookie, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(bridge.calls("revoke-sessions"), [leaver.clone()]);
+    assert_eq!(bridge.calls("revoke-sessions"), std::slice::from_ref(&leaver));
 
     let owner: Option<String> = sqlx::query_scalar(r#"SELECT "ownerId" FROM file WHERE id = $1"#)
         .bind(&file)
@@ -550,11 +550,10 @@ async fn delete_transfers_ownership_then_revokes(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(grants, 0, "the heir's grant on a file it now owns is redundant");
-    let metadata: Value =
-        sqlx::query_scalar(r#"SELECT metadata FROM audit_log WHERE action = 'user.delete'"#)
-            .fetch_one(&ctx.db)
-            .await
-            .unwrap();
+    let metadata: Value = sqlx::query_scalar(r"SELECT metadata FROM audit_log WHERE action = 'user.delete'")
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
     assert_eq!(metadata["filesTransferred"], 1);
     assert_eq!(metadata["foldersTransferred"], 1);
     drop_bucket(&ctx).await;

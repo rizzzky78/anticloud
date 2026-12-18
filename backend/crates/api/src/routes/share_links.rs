@@ -134,7 +134,7 @@ impl Validate for ControlsBody {
 /// `createShareLink` input (`createSchema`).
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum CreateBody {
+pub enum CreateShareLinkBody {
     /// A file.
     File {
         /// File id.
@@ -164,15 +164,15 @@ pub enum CreateBody {
     },
 }
 
-impl From<CreateBody> for CreateLinkInput {
-    fn from(body: CreateBody) -> Self {
+impl From<CreateShareLinkBody> for CreateLinkInput {
+    fn from(body: CreateShareLinkBody) -> Self {
         let (target, controls) = match body {
-            CreateBody::File { file_id, controls } => (CreateTarget::File(file_id), controls),
-            CreateBody::Folder {
+            CreateShareLinkBody::File { file_id, controls } => (CreateTarget::File(file_id), controls),
+            CreateShareLinkBody::Folder {
                 folder_path,
                 controls,
             } => (CreateTarget::Folder(folder_path), controls),
-            CreateBody::Request {
+            CreateShareLinkBody::Request {
                 folder_path,
                 controls,
             } => (CreateTarget::Request(folder_path), controls),
@@ -184,7 +184,7 @@ impl From<CreateBody> for CreateLinkInput {
     }
 }
 
-impl Validate for CreateBody {
+impl Validate for CreateShareLinkBody {
     fn validate(&self) -> Result<(), ValidationErrors> {
         Ok(())
     }
@@ -195,7 +195,7 @@ impl Validate for CreateBody {
 #[serde(rename_all = "camelCase")]
 pub struct ShareByEmailBody {
     /// The link to create for each recipient.
-    pub link: CreateBody,
+    pub link: CreateShareLinkBody,
     /// Recipient addresses (1–20).
     pub emails: Vec<String>,
     /// Optional personal message.
@@ -286,13 +286,13 @@ async fn activity(
 
 /// Create a link (`createShareLink`).
 #[utoipa::path(post, path = "/api/v1/share-links", tag = "share-links",
-    request_body = CreateBody, responses((status = 200, body = ShareLinkItem)))]
+    request_body = CreateShareLinkBody, responses((status = 200, body = ShareLinkItem)))]
 async fn create(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    ValidJson(body): ValidJson<CreateBody>,
+    ValidJson(body): ValidJson<CreateShareLinkBody>,
 ) -> ApiResult<Json<ShareLinkItem>> {
     let origin = request_origin(&state, &headers);
     let item = share_links::create_share_link(&state.0, &user, &ip, &origin, body.into()).await?;

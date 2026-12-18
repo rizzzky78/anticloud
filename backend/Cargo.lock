@@ -214,7 +214,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tempfile",
- "thiserror",
  "tokio",
  "tokio-util",
  "tracing",

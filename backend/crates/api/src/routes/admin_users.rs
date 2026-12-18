@@ -45,7 +45,7 @@ pub fn router() -> Router<AppState> {
     components(schemas(
         CreateUserBody,
         DisabledBody,
-        PasswordBody,
+        ResetPasswordBody,
         RoleBody,
         QuotaBody,
         UserRef,
@@ -84,7 +84,7 @@ pub struct DisabledBody {
 
 /// Body of `POST /api/v1/admin/users/{id}/password`.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-pub struct PasswordBody {
+pub struct ResetPasswordBody {
     /// New password, 12-128 characters.
     pub password: String,
 }
@@ -207,7 +207,7 @@ async fn sign_out(
 }
 
 /// Set a new password and sign the user out everywhere (`resetUserPassword`).
-#[utoipa::path(post, path = "/api/v1/admin/users/{id}/password", tag = "admin-users", request_body = PasswordBody,
+#[utoipa::path(post, path = "/api/v1/admin/users/{id}/password", tag = "admin-users", request_body = ResetPasswordBody,
     params(("id" = String, Path, description = "User id")),
     responses((status = 200, body = UserRef)))]
 async fn reset_password(
@@ -215,7 +215,7 @@ async fn reset_password(
     actor: RequireRole<Admin>,
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
-    ValidJson(body): ValidJson<PasswordBody>,
+    ValidJson(body): ValidJson<ResetPasswordBody>,
 ) -> ApiResult<Json<UserRef>> {
     let password = SecretString::from(body.password);
     admin::reset_password(&state.0, &actor.0, &ip, &id, &password).await?;
