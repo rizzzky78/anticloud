@@ -8,12 +8,16 @@
 use anticloud_core::checksum::sha256_of_stream;
 use anticloud_core::ctx::Ctx;
 use anticloud_core::jobs::JobQueue;
-use anticloud_core::previews::{ThumbnailCandidate, queue_thumbnail};
+use anticloud_core::model::JobType;
+use anticloud_core::preview_kind::supports_thumbnail;
 use anticloud_core::storage::Storage;
 use clap::Subcommand;
+use serde_json::json;
 
 /// Files read per thumbnail query (`take: 500`).
 const THUMBNAIL_BATCH: i64 = 500;
+/// `maxAttempts` of thumbnail jobs (`queueThumbnail`).
+const THUMBNAIL_MAX_ATTEMPTS: i32 = 2;
 
 /// `backfill` subcommands.
 #[derive(Debug, Subcommand)]
@@ -77,15 +81,20 @@ async fn thumbnails(ctx: &Ctx, queue: &JobQueue, retry_failed: bool) -> anyhow::
         let Some(last) = batch.last() else { break };
         cursor.clone_from(&last.id);
         for file in &batch {
-            let candidate = ThumbnailCandidate {
-                id: &file.id,
-                mime_type: &file.mime_type,
-                size: file.size,
-                display_name: &file.display_name,
-            };
-            if queue_thumbnail(queue, office_enabled, candidate).await? {
-                queued += 1;
+            let size = u64::try_from(file.size).unwrap_or(0);
+            if !supports_thumbnail(&file.mime_type, size, &file.display_name, office_enabled) {
+                continue;
             }
+            // ponytail: same job as W3-A's `core::content::queue_thumbnail`, enqueued on the given
+            // queue so tests can use their own keys; switch once that producer takes a queue.
+            queue
+                .enqueue_raw(
+                    JobType::Thumbnail,
+                    json!({ "fileId": file.id }),
+                    THUMBNAIL_MAX_ATTEMPTS,
+                )
+                .await?;
+            queued += 1;
         }
     }
     Ok(queued)

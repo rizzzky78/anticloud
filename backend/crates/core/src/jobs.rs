@@ -22,15 +22,11 @@ use crate::error::{AppError, AppResult};
 use crate::ids::new_cuid;
 use crate::model::{Job, JobStatus, JobType, Timestamp};
 use crate::redis::{Namespace, RedisHandle};
-use crate::scan::ScanPolicy;
 use crate::telemetry::incr_metric;
 
 /// `maxAttempts` of jobs enqueued without an explicit value (`enqueueJob` default; the column
 /// default of 5 is never used by the application).
 pub const DEFAULT_MAX_ATTEMPTS: i32 = 3;
-/// `maxAttempts` of virus scans: eight attempts on the default backoff cover roughly 30
-/// minutes, enough for a clamd container that is still downloading its signatures.
-pub const SCAN_MAX_ATTEMPTS: i32 = 8;
 /// How long one `BLMOVE` waits for work before the consumer loops (and notices shutdown).
 pub const CLAIM_BLOCK_SECONDS: f64 = 5.0;
 /// First retry delay; doubles per attempt.
@@ -269,24 +265,6 @@ impl JobQueue {
             tracing::warn!(job_id = %job.id, error = %err, "failed to queue job; it will be re-queued");
         }
         Ok(job)
-    }
-
-    /// Queue an antivirus scan of one stored binary (`queueScan` of `lib/scan.ts`). A no-op
-    /// while scanning is off, so callers never check the policy themselves.
-    pub async fn queue_scan(&self, policy: ScanPolicy, object_key: &str) -> AppResult<()> {
-        if !policy.enabled {
-            return Ok(());
-        }
-        let payload = VirusScanPayload {
-            object_key: object_key.to_owned(),
-        };
-        self.enqueue_raw(
-            JobType::VirusScan,
-            serde_json::to_value(&payload)?,
-            SCAN_MAX_ATTEMPTS,
-        )
-        .await?;
-        Ok(())
     }
 
     /// Wait up to [`CLAIM_BLOCK_SECONDS`] for the next id of `lane`, moving it atomically into
@@ -650,28 +628,6 @@ mod tests {
         assert_eq!(done.status, JobStatus::Completed);
         assert_eq!(done.result, Some(json!({"derivedFileId": "d1"})));
         assert_eq!(list(&queue, &queue.keys(Lane::Default).processing).await, NONE);
-        cleanup(&queue).await;
-    }
-
-    #[sqlx::test(migrations = "../../migrations")]
-    async fn queue_scan_is_a_no_op_while_scanning_is_off(db: PgPool) {
-        let queue = test_queue(db.clone());
-        let off = ScanPolicy {
-            enabled: false,
-            strict: true,
-        };
-        queue.queue_scan(off, "files/k").await.unwrap();
-        assert_eq!(queue.queue_depth().await.unwrap(), 0);
-
-        let on = ScanPolicy { enabled: true, ..off };
-        queue.queue_scan(on, "files/k").await.unwrap();
-        let ids = list(&queue, &queue.keys(Lane::Scan).queue).await;
-        let job = Job::find(&db, &ids[0]).await.unwrap().unwrap();
-        assert_eq!(
-            (job.kind, job.max_attempts),
-            (JobType::VirusScan, SCAN_MAX_ATTEMPTS)
-        );
-        assert_eq!(job.payload, json!({"objectKey": "files/k"}));
         cleanup(&queue).await;
     }
 

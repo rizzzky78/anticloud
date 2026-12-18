@@ -138,6 +138,7 @@ dependencies = [
  "clap",
  "redis",
  "secrecy",
+ "serde_json",
  "sqlx",
  "tokio",
 ]
