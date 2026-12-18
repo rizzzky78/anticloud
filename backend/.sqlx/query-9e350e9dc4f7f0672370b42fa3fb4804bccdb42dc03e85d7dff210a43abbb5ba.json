@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"scanStatus\" = $2, \"scanSignature\" = $3, \"scanEngine\" = $4, \"scannedAt\" = $5,\n            \"updatedAt\" = $5\n        WHERE \"objectKey\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9e350e9dc4f7f0672370b42fa3fb4804bccdb42dc03e85d7dff210a43abbb5ba"
+}

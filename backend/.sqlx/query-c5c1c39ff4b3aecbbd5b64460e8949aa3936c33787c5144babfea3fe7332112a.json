@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"deletedAt\" = $1, \"updatedAt\" = $1\n        WHERE \"expiresAt\" <= $1 AND \"deletedAt\" IS NULL RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c5c1c39ff4b3aecbbd5b64460e8949aa3936c33787c5144babfea3fe7332112a"
+}

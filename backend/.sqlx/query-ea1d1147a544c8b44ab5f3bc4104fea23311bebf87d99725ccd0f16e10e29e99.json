@@ -1,0 +1,132 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"objectKey\" AS object_key, \"displayName\" AS display_name, \"mimeType\" AS mime_type, size,\n            \"scanStatus\" AS \"scan_status: ScanStatus\", \"scanSignature\" AS scan_signature,\n            \"scanEngine\" AS scan_engine, \"thumbnailKey\" AS thumbnail_key,\n            COALESCE(\"contentUploadedById\", \"ownerId\") AS uploader_id\n        FROM file WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "objectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mime_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "mimeType"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "scan_status: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanStatus"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "scan_signature",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanSignature"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "scan_engine",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanEngine"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "thumbnail_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "thumbnailKey"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "uploader_id",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "ea1d1147a544c8b44ab5f3bc4104fea23311bebf87d99725ccd0f16e10e29e99"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"scanStatus\" = 'INFECTED' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de26456619c1f3383fad5a7dd2c39d145849a3ffb049c453d1c1785ac6ab9e99"
+}

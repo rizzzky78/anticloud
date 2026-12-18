@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"scanStatus\" = 'CLEAN', \"updatedAt\" = $3\n        WHERE id = $1 AND \"objectKey\" = $2 AND \"scanStatus\" = 'INFECTED'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0b2cbe96c1c3c63979ef0c39a9ac105a69c03d871052bee59c15d28f5dbc9fc"
+}

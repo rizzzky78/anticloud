@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"scanStatus\" = 'FAILED', \"scannedAt\" = $2, \"updatedAt\" = $2\n        WHERE \"objectKey\" = $1 AND (\"scanStatus\" = 'PENDING' OR \"scanStatus\" IS NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b79977938862448f16cf9173477de929def7f456d99fd32bbe461a0cf3786c3"
+}

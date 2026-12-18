@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM share_link WHERE \"revokedAt\" < $1 OR \"expiresAt\" < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c119f737926da410ca47a88106a3121148db1cd4431639daf259ee6f9608888c"
+}
