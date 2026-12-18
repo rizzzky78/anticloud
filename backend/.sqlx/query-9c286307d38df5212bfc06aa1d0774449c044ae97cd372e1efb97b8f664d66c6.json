@@ -1,0 +1,178 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id AS link_id, l.\"userId\" AS user_id, l.\"driveFileId\" AS drive_file_id,\n            l.sharing AS \"sharing: DriveSharing\", l.\"syncedObjectKey\" AS synced_object_key,\n            f.\"displayName\" AS display_name, f.\"folderPath\" AS folder_path, f.\"mimeType\" AS mime_type,\n            f.\"objectKey\" AS object_key, f.\"deletedAt\" AS deleted_at,\n            f.\"scanStatus\" AS \"scan_status: ScanStatus\",\n            COALESCE(f.\"contentUploadedById\", f.\"ownerId\") AS uploader_id\n        FROM drive_link l JOIN file f ON f.id = l.\"fileId\" WHERE l.\"fileId\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "userId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "drive_file_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "driveFileId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sharing: DriveSharing",
+        "type_info": {
+          "Custom": {
+            "name": "\"DriveSharing\"",
+            "kind": {
+              "Enum": [
+                "PRIVATE",
+                "PUBLIC"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "sharing"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "synced_object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "syncedObjectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "folder_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "folderPath"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "mime_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "mimeType"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "objectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "deleted_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "deletedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "scan_status: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanStatus"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "uploader_id",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "9c286307d38df5212bfc06aa1d0774449c044ae97cd372e1efb97b8f664d66c6"
+}

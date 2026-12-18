@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE drive_link SET \"driveFileId\" = $2, \"webViewLink\" = $3, \"syncedObjectKey\" = $4,\n                    status = 'SYNCED', \"lastError\" = NULL, \"syncedAt\" = $5, \"updatedAt\" = $5\n                WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a96d32f31fbed0eff93a51f5e3a185e9e62636b7fba01255d4460091be1d0464"
+}

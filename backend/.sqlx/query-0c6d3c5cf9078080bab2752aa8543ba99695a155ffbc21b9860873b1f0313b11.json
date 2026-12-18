@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM account WHERE \"userId\" = $1 AND \"providerId\" = 'google'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0c6d3c5cf9078080bab2752aa8543ba99695a155ffbc21b9860873b1f0313b11"
+}

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status::text AS \"status!\", \"driveFileId\" AS drive_file_id,\n                \"syncedObjectKey\" AS synced_object_key, \"lastError\" AS last_error\n            FROM drive_link WHERE \"fileId\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "drive_file_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "driveFileId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "synced_object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "syncedObjectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "lastError"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "8f9718da1ef0679d1b6d29344cec9229e5a8e2b7d3b3bbda0ea92b7905aac21f"
+}

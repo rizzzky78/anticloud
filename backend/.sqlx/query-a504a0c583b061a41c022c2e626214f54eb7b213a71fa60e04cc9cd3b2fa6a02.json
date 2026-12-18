@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO drive_link (id, \"fileId\", \"userId\", sharing, \"updatedAt\")\n        VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "\"DriveSharing\"",
+            "kind": {
+              "Enum": [
+                "PRIVATE",
+                "PUBLIC"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a504a0c583b061a41c022c2e626214f54eb7b213a71fa60e04cc9cd3b2fa6a02"
+}

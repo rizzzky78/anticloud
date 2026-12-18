@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO drive_link (id, \"fileId\", \"userId\", sharing, \"updatedAt\")\n            VALUES ($1, $2, $3, 'PUBLIC', now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b873b281b34856d3241f374aaa4b84967cbf751b04360aa3c4badccff7e1a06"
+}

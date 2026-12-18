@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE drive_link SET sharing = $2, status = 'PENDING', \"updatedAt\" = now() AT TIME ZONE 'UTC'\n            WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "\"DriveSharing\"",
+            "kind": {
+              "Enum": [
+                "PRIVATE",
+                "PUBLIC"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5187e06166bfe361dedac580b32a82279baeec9ab2fa82a6ffbf5b3e6b90ca05"
+}

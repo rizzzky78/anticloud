@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, sharing AS \"sharing: DriveSharing\", \"driveFileId\" AS drive_file_id\n        FROM drive_link WHERE \"fileId\" = $1 AND \"userId\" = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sharing: DriveSharing",
+        "type_info": {
+          "Custom": {
+            "name": "\"DriveSharing\"",
+            "kind": {
+              "Enum": [
+                "PRIVATE",
+                "PUBLIC"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "sharing"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "drive_file_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "driveFileId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "775393cae2c922334e1ca21bd41409420ae365296262f0447063568cef4ffdfe"
+}
