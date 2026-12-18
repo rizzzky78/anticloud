@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, \"displayName\" AS display_name, \"mimeType\" AS mime_type, size,\n            \"updatedAt\" AS updated_at\n        FROM file\n        WHERE \"folderPath\" = $1 AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false\n            AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n        ORDER BY \"displayName\" ASC\n        LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mime_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "mimeType"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "updatedAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "252b62790d738c89b50a6e63c1f45ea5f416f373633d2c82590d410b4329ee7d"
+}

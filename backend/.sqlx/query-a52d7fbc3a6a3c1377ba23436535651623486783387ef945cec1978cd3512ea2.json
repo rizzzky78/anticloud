@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT role AS \"role: Role\" FROM file_permission WHERE \"fileId\" = $1 AND \"userId\" = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file_permission",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a52d7fbc3a6a3c1377ba23436535651623486783387ef945cec1978cd3512ea2"
+}

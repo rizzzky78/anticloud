@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.name, m.\"isManager\" AS \"is_manager?\"\n        FROM \"group\" g\n        LEFT JOIN group_member m ON m.\"groupId\" = g.id AND m.\"userId\" = $2\n        WHERE g.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"group\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_manager?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "group_member",
+            "name": "isManager"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "ff3fdde53b2d7dbea6b1a3afd148960a856f144c73e3d7e91feb13cc9acf0bc9"
+}

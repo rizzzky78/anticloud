@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM file\n        WHERE id = $2 AND (\"folderPath\" = $1 OR starts_with(\"folderPath\", $1 || '/'))\n            AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9f76a21f0971088e56b26480b124c7859af6749ee2573188cfff927d983e79ca"
+}

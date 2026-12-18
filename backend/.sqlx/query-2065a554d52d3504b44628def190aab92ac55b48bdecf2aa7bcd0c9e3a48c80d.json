@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO file_permission (id, \"fileId\", \"userId\", role, \"expiresAt\", \"grantedById\")\n        VALUES ($1, $2, $3, $4, $5, $6)\n        ON CONFLICT (\"fileId\", \"userId\")\n        DO UPDATE SET role = EXCLUDED.role, \"expiresAt\" = EXCLUDED.\"expiresAt\",\n            \"grantedById\" = EXCLUDED.\"grantedById\"",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "Timestamp",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2065a554d52d3504b44628def190aab92ac55b48bdecf2aa7bcd0c9e3a48c80d"
+}

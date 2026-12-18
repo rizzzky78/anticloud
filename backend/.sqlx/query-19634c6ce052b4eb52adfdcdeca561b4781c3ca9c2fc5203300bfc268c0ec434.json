@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE share_link SET token = $2, \"tokenNonce\" = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19634c6ce052b4eb52adfdcdeca561b4781c3ca9c2fc5203300bfc268c0ec434"
+}

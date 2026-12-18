@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT fo.path, fo.name, p.role AS \"role: Role\", gr.name AS \"via_group?\",\n            g.name AS \"shared_by?\", o.name AS \"owner?\", p.\"expiresAt\" AS expires_at\n        FROM folder_permission p\n        JOIN folder fo ON fo.id = p.\"folderId\"\n        LEFT JOIN \"group\" gr ON gr.id = p.\"groupId\"\n        LEFT JOIN \"user\" g ON g.id = p.\"grantedById\"\n        LEFT JOIN \"user\" o ON o.id = fo.\"ownerId\"\n        WHERE (p.\"expiresAt\" IS NULL OR p.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n            AND (p.\"userId\" = $1 OR EXISTS (\n                SELECT 1 FROM group_member m WHERE m.\"groupId\" = p.\"groupId\" AND m.\"userId\" = $1))\n            AND (fo.\"ownerId\" IS NULL OR fo.\"ownerId\" <> $1)\n        ORDER BY p.\"updatedAt\" DESC\n        LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "folder_permission",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "via_group?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"group\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "shared_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "folder_permission",
+            "name": "expiresAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "32ad241dbe0e902a3aad31ccc031020a883eab7b43cb7374d899ec60197c6aa3"
+}

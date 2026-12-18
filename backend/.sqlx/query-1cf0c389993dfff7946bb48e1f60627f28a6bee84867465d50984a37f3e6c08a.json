@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE share_link SET \"lastAccessAt\" = $2,\n                \"viewCount\" = \"viewCount\" + CASE WHEN $3 THEN 1 ELSE 0 END\n            WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1cf0c389993dfff7946bb48e1f60627f28a6bee84867465d50984a37f3e6c08a"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE group_member SET \"isManager\" = $3 WHERE \"groupId\" = $1 AND \"userId\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9fd8aa6a410217061629ac633fb6dfd607bef7f7adbf4c30c7f69190a9073e1f"
+}

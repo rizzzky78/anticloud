@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO share_link (id, kind, \"fileId\", \"folderId\", token, \"tokenNonce\", label,\n            \"createdById\", \"expiresAt\", \"passwordHash\", \"recipientEmail\", \"requireOtp\",\n            \"maxUploads\", \"maxUploadBytes\", \"allowedExtensions\",\n            \"maxDownloads\", \"maxViews\", \"allowDownload\")\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "\"ShareLinkKind\"",
+            "kind": {
+              "Enum": [
+                "FILE",
+                "FOLDER",
+                "REQUEST"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp",
+        "Text",
+        "Text",
+        "Bool",
+        "Int4",
+        "Int8",
+        "TextArray",
+        "Int4",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e6b21f39cd0a75118193f4cdb972bfa4c0ce047a2ab604a752da6076abe2c760"
+}

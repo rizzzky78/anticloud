@@ -1,0 +1,85 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"displayName\" AS display_name, \"objectKey\" AS object_key,\n            \"folderPath\" AS folder_path, \"scanStatus\" AS \"scan_status: ScanStatus\",\n            COALESCE(\"contentUploadedById\", \"ownerId\") AS uploader_id\n        FROM file\n        WHERE (\"folderPath\" = $1 OR starts_with(\"folderPath\", $1 || '/'))\n            AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n        ORDER BY \"folderPath\" ASC, \"displayName\" ASC\n        LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "objectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "folder_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "folderPath"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "scan_status: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanStatus"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "uploader_id",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "76cb67411cfe37c8555b787caebf6a109e8925f20c0226a63caad355760d5630"
+}

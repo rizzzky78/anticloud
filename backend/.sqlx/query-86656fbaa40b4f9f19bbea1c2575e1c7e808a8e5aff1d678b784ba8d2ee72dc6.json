@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM share_link\n        WHERE (($1::text IS NOT NULL AND \"fileId\" = $1)\n            OR ($2::text IS NOT NULL AND \"folderId\" = $2 AND kind = $3))\n            AND \"revokedAt\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > $4)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "\"ShareLinkKind\"",
+            "kind": {
+              "Enum": [
+                "FILE",
+                "FOLDER",
+                "REQUEST"
+              ]
+            }
+          }
+        },
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "86656fbaa40b4f9f19bbea1c2575e1c7e808a8e5aff1d678b784ba8d2ee72dc6"
+}

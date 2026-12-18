@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO folder_permission (id, \"folderId\", \"groupId\", role, \"expiresAt\", \"grantedById\")\n                VALUES ($1, $2, $3, $4, $5, $6)\n                ON CONFLICT (\"folderId\", \"groupId\")\n                DO UPDATE SET role = EXCLUDED.role, \"expiresAt\" = EXCLUDED.\"expiresAt\",\n                    \"grantedById\" = EXCLUDED.\"grantedById\"",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "Timestamp",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3cb85c686c5ff803ab506effcd98f50d5f28e7f72a605158e86451731ae8eba8"
+}

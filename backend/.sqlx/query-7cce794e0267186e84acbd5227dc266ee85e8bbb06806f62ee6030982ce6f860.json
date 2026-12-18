@@ -1,0 +1,99 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT file_id AS \"file_id!\", display_name AS \"display_name!\", mime_type AS \"mime_type!\",\n            size AS \"size!\", role AS \"role!: Role\", expires_at, shared_at AS \"shared_at!\",\n            shared_by, owner, via_group\n        FROM (\n            (SELECT 0 AS source, f.id AS file_id, f.\"displayName\" AS display_name,\n                f.\"mimeType\" AS mime_type, f.size, p.role, p.\"expiresAt\" AS expires_at,\n                p.\"updatedAt\" AS shared_at, g.name AS shared_by, o.name AS owner,\n                NULL::text AS via_group\n            FROM file_permission p\n            JOIN file f ON f.id = p.\"fileId\"\n            LEFT JOIN \"user\" g ON g.id = p.\"grantedById\"\n            LEFT JOIN \"user\" o ON o.id = f.\"ownerId\"\n            WHERE p.\"userId\" = $1\n                AND (p.\"expiresAt\" IS NULL OR p.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n                AND f.\"deletedAt\" IS NULL\n                AND (f.\"expiresAt\" IS NULL OR f.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n            ORDER BY p.\"updatedAt\" DESC\n            LIMIT 500)\n            UNION ALL\n            (SELECT 1 AS source, f.id, f.\"displayName\", f.\"mimeType\", f.size, p.role,\n                p.\"expiresAt\", p.\"updatedAt\", g.name, o.name, gr.name\n            FROM file_group_permission p\n            JOIN \"group\" gr ON gr.id = p.\"groupId\"\n            JOIN file f ON f.id = p.\"fileId\"\n            LEFT JOIN \"user\" g ON g.id = p.\"grantedById\"\n            LEFT JOIN \"user\" o ON o.id = f.\"ownerId\"\n            WHERE EXISTS (\n                    SELECT 1 FROM group_member m WHERE m.\"groupId\" = p.\"groupId\" AND m.\"userId\" = $1)\n                AND (p.\"expiresAt\" IS NULL OR p.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n                AND f.\"deletedAt\" IS NULL\n                AND (f.\"expiresAt\" IS NULL OR f.\"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n                AND (f.\"ownerId\" IS NULL OR f.\"ownerId\" <> $1)\n            ORDER BY p.\"updatedAt\" DESC\n            LIMIT 500)\n        ) grants\n        ORDER BY source, shared_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "mime_type!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "role!: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_at",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "shared_at!",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "shared_by",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "owner",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "via_group",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "7cce794e0267186e84acbd5227dc266ee85e8bbb06806f62ee6030982ce6f860"
+}
