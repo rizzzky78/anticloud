@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"accessToken\" AS \"token!\", \"accessTokenExpiresAt\" AS \"expires!\" FROM account WHERE \"userId\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "accessToken"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "expires!",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "accessTokenExpiresAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "5813854f74eefc1f355af517c22bfed3bda7ab322ce45351bb1a6fe2cb5056f1"
+}

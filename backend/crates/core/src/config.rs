@@ -110,6 +110,12 @@ pub struct Config {
     pub google_client_id: Option<String>,
     /// `GOOGLE_CLIENT_SECRET`.
     pub google_client_secret: Option<SecretString>,
+    /// `GOOGLE_OAUTH_URL`: Google's OAuth 2.0 endpoint base (token refresh, revoke). Default
+    /// `https://oauth2.googleapis.com`; tests point it at a mock server.
+    pub google_oauth_url: Url,
+    /// `GOOGLE_API_URL`: base of the Drive v3 REST and upload endpoints. Default
+    /// `https://www.googleapis.com`; tests point it at a mock server.
+    pub google_api_url: Url,
     /// `EMAIL_FROM`.
     pub email_from: Option<String>,
     /// `RESEND_API_KEY`.
@@ -294,6 +300,14 @@ impl Config {
         } else {
             Some(30)
         };
+        let google_oauth_url = match r.present("GOOGLE_OAUTH_URL") {
+            None => Some("https://oauth2.googleapis.com".to_owned()),
+            Some(_) => r.url("GOOGLE_OAUTH_URL", "must be a valid URL"),
+        };
+        let google_api_url = match r.present("GOOGLE_API_URL") {
+            None => Some("https://www.googleapis.com".to_owned()),
+            Some(_) => r.url("GOOGLE_API_URL", "must be a valid URL"),
+        };
         let worker_default_concurrency = if r.present("WORKER_DEFAULT_CONCURRENCY").is_some() {
             r.int("WORKER_DEFAULT_CONCURRENCY", None, 1, 32, "")
         } else {
@@ -334,6 +348,8 @@ impl Config {
                 allow_signup: allow_signup?,
                 google_client_id,
                 google_client_secret: google_client_secret.map(Into::into),
+                google_oauth_url: Url::parse(&google_oauth_url?).ok()?,
+                google_api_url: Url::parse(&google_api_url?).ok()?,
                 email_from,
                 resend_api_key: resend_api_key.map(Into::into),
                 smtp_url: smtp_url.map(Into::into),
@@ -656,6 +672,17 @@ mod tests {
             err.issues,
             vec!["GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together"]
         );
+    }
+
+    #[test]
+    fn google_endpoints_default_to_google_and_accept_overrides() {
+        let config = Config::from_map(&with(&[("GOOGLE_OAUTH_URL", ""), ("GOOGLE_API_URL", "")])).unwrap();
+        assert_eq!(config.google_oauth_url.as_str(), "https://oauth2.googleapis.com/");
+        assert_eq!(config.google_api_url.as_str(), "https://www.googleapis.com/");
+        let config = Config::from_map(&with(&[("GOOGLE_API_URL", "http://127.0.0.1:9000")])).unwrap();
+        assert_eq!(config.google_api_url.as_str(), "http://127.0.0.1:9000/");
+        let err = Config::from_map(&with(&[("GOOGLE_OAUTH_URL", "nope")])).unwrap_err();
+        assert_eq!(err.issues, vec!["GOOGLE_OAUTH_URL: must be a valid URL"]);
     }
 
     #[test]

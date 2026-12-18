@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.\"ownerId\" AS owner_id, f.\"accessPasswordHash\" IS NOT NULL AS \"has_password!\",\n            EXISTS (SELECT 1 FROM drive_link l WHERE l.\"fileId\" = f.id) AS \"linked!\"\n        FROM file f WHERE f.id = $1 AND f.\"deletedAt\" IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "ownerId"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "has_password!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "linked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "d6b7290440935a0574b658cd01bb7850cbe190267bf6eb1433d076b1fbf4f1d6"
+}

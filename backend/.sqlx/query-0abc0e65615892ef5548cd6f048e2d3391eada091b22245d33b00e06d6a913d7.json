@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"fileId\" FROM drive_link WHERE \"userId\" = $1 AND status = 'ERROR'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fileId",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "fileId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0abc0e65615892ef5548cd6f048e2d3391eada091b22245d33b00e06d6a913d7"
+}

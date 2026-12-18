@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE drive_link SET status = 'PENDING', \"updatedAt\" = now() AT TIME ZONE 'UTC' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dd239b64977600807a4b7a3d55dccf0989b3f2bfda5cf31970693d7b4e72cbc9"
+}

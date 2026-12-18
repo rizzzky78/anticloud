@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"driveFileId\" AS \"id!\" FROM drive_link WHERE \"userId\" = $1 AND \"driveFileId\" IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "driveFileId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4fb88444e05c4a4fac07dc891f72a0953acccb93229851ee54e7dcdcc853b22c"
+}

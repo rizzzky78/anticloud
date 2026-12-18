@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO account (id, \"accountId\", \"providerId\", \"userId\", \"accessToken\", \"refreshToken\",\n                \"accessTokenExpiresAt\", scope, \"updatedAt\")\n            VALUES ($1, 'google-1', 'google', $2, $3, $4, $5, $6, $7)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "519e019737592a3c875ab6834feefce56e94479bef416c356a85223580f29611"
+}

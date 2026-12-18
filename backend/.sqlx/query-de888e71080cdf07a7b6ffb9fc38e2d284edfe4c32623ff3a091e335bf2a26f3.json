@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"objectKey\" = $2, \"scanStatus\" = 'CLEAN' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de888e71080cdf07a7b6ffb9fc38e2d284edfe4c32623ff3a091e335bf2a26f3"
+}

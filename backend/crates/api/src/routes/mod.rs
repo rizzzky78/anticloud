@@ -4,6 +4,7 @@
 mod admin_users;
 mod audit;
 mod downloads;
+mod drive;
 mod files;
 mod folders;
 mod groups;
@@ -29,6 +30,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .merge(admin_users::router())
         .merge(audit::router())
+        .merge(drive::router())
         .merge(files::router())
         .merge(folders::router())
         .merge(groups::router())
