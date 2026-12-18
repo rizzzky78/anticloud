@@ -9,6 +9,8 @@
 mod dispatch;
 mod handlers;
 mod runtime;
+#[cfg(test)]
+mod test_support;
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -20,6 +22,7 @@ use anticloud_core::model::Job;
 use anticloud_core::shutdown::shutdown_signal;
 use anticloud_core::telemetry::init_tracing;
 use anyhow::Context;
+use handlers::render::Renderer;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -59,11 +62,14 @@ async fn run(config: Config) -> anyhow::Result<()> {
         tracing::info!(recovered, "recovered abandoned jobs");
     }
 
+    let renderer =
+        Renderer::new(&ctx.config, ctx.storage.clone()).context("failed to set up the preview renderers")?;
     let handler = {
         let ctx = ctx.clone();
         move |job: Job| {
             let ctx = ctx.clone();
-            async move { dispatch::dispatch(&ctx, job).await }
+            let renderer = renderer.clone();
+            async move { dispatch::dispatch(&ctx, &renderer, job).await }
         }
     };
     let shutdown = CancellationToken::new();

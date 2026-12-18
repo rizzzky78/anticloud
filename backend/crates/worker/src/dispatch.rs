@@ -2,18 +2,20 @@
 //! the `switch` in `worker.ts#main`).
 //!
 //! Every arm parses its typed payload first, so a malformed payload fails the attempt with a
-//! clear message. The handlers themselves arrive with R10 (compression, bulk archives,
-//! thumbnails), R9.3 (maintenance) and R11 (Drive sync, virus scans); until then their arm
-//! returns [`NotImplemented`]. `JobType` mirrors the Postgres enum, so there is no unknown type
-//! to handle here.
+//! clear message. Compression, bulk archives and thumbnails are R10's handlers; maintenance
+//! (R9.3) and Drive sync / virus scans (R11) still return [`NotImplemented`]. `JobType` mirrors
+//! the Postgres enum, so there is no unknown type to handle here.
 
 use anticloud_core::ctx::Ctx;
 use anticloud_core::jobs::{
     BulkArchivePayload, CompressionPayload, DriveSyncPayload, JobPayload, ThumbnailPayload, TtlExpiryPayload,
-    VirusScanPayload,
+    VirusScanPayload, is_last_attempt,
 };
 use anticloud_core::model::{Job, JobType};
 use anyhow::Context;
+
+use crate::handlers::render::Renderer;
+use crate::handlers::{archive, compression, thumbnail};
 
 /// The handler of this job type has not been ported yet.
 #[derive(Debug, thiserror::Error)]
@@ -21,23 +23,19 @@ use anyhow::Context;
 pub struct NotImplemented(pub JobType);
 
 /// Run one claimed job and return its result JSON.
-#[expect(
-    clippy::unused_async,
-    reason = "the R10/R11 handlers await; remove once one lands"
-)]
-pub async fn dispatch(_ctx: &Ctx, job: Job) -> anyhow::Result<serde_json::Value> {
+pub async fn dispatch(ctx: &Ctx, renderer: &Renderer, job: Job) -> anyhow::Result<serde_json::Value> {
     match job.kind {
         JobType::Compression => {
-            let _payload: CompressionPayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: CompressionPayload = payload(&job)?;
+            compression::compress_file(ctx, &payload.file_id).await
         }
         JobType::BulkArchive => {
-            let _payload: BulkArchivePayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: BulkArchivePayload = payload(&job)?;
+            archive::build_bulk_archive(ctx, &job.id, &payload.file_ids, &payload.user_id).await
         }
         JobType::Thumbnail => {
-            let _payload: ThumbnailPayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: ThumbnailPayload = payload(&job)?;
+            thumbnail::generate_thumbnail(ctx, renderer, &payload.file_id, is_last_attempt(&job)).await
         }
         JobType::DriveSync => {
             let _payload: DriveSyncPayload = payload(&job)?;
