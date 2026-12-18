@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification SET \"readAt\" = $2 WHERE \"userId\" = $1 AND \"readAt\" IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a64bd8ac8d21541f984ad0ff66170e9e7609ce966c3466ad32c00acfb39cbdca"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"isReadOnly\" FROM \"file\" WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "isReadOnly",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "isReadOnly"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b831531ef917a8149a14a6954d4b8133295059d1fa9e6001297d92fb9920da3c"
+}

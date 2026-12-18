@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO file_mention (id, \"fileId\", \"mentionedUserId\", \"addedById\", \"createdAt\")\n           VALUES ($1, $2, $3, $4, $5)\n           ON CONFLICT (\"fileId\", \"mentionedUserId\") DO UPDATE SET \"addedById\" = EXCLUDED.\"addedById\"",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63c066ec0143a480dde61a52f4e3eaee19f725f1919a9b67041b79791544df65"
+}

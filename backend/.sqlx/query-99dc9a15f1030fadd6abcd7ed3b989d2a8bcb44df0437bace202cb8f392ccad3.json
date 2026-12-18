@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_tag WHERE \"fileId\" = $1 AND \"tagId\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99dc9a15f1030fadd6abcd7ed3b989d2a8bcb44df0437bace202cb8f392ccad3"
+}
