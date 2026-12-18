@@ -27,6 +27,10 @@ tracing.workspace = true
 secrecy.workspace = true
 url.workspace = true
 validator.workspace = true
+futures.workspace = true
+percent-encoding.workspace = true
+tokio-util.workspace = true
+utoipa.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
@@ -34,6 +38,9 @@ redis.workspace = true
 chrono.workspace = true
 tower.workspace = true
 uuid.workspace = true
+image.workspace = true
+sha2.workspace = true
+hex.workspace = true
 
 [lints]
 workspace = true
