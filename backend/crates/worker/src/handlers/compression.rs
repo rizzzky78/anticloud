@@ -5,10 +5,10 @@
 //! upload part, so file size does not bound memory.
 
 use anticloud_core::compression::is_already_compressed;
+use anticloud_core::content::queue_scan;
 use anticloud_core::ctx::Ctx;
 use anticloud_core::error::{AppError, AppResult};
-use anticloud_core::jobs::JobQueue;
-use anticloud_core::model::{File, JobType, ScanStatus, Visibility};
+use anticloud_core::model::{File, ScanStatus, Visibility};
 use anticloud_core::quota::bust_storage_usage;
 use anticloud_core::scan::{ScanPolicy, ScannedContent, initial_scan_status, scan_block};
 use anticloud_core::storage::{KeyPrefix, build_object_key};
@@ -16,9 +16,6 @@ use anyhow::{Context, bail};
 use async_compression::tokio::bufread::GzipEncoder;
 use chrono::Utc;
 use serde_json::json;
-
-/// `maxAttempts` of virus scans (`queueScan`).
-const SCAN_MAX_ATTEMPTS: i32 = 8;
 
 /// MIME type of every derivative.
 const GZIP_MIME: &str = "application/gzip";
@@ -51,28 +48,10 @@ pub async fn compress_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<serde_jso
 
     bust_storage_usage(&ctx.redis, [original.owner_id.as_deref()]).await;
     // The derivative is new content: scan it, without failing the finished job.
-    if let Err(err) = queue_scan(ctx, policy, &target.key).await {
+    if let Err(err) = queue_scan(ctx, &target.key).await {
         tracing::error!(file_id = %target.id, error = %err, "failed to queue scan of compressed copy");
     }
     Ok(json!({ "derivedFileId": target.id }))
-}
-
-/// `queueScan` for the derivative: a `VIRUS_SCAN` job `{ objectKey }` with 8 attempts, skipped
-/// while scanning is off.
-// ponytail: the shared producer is W3-A's `core::content::queue_scan` (not on this branch yet);
-// replace this with it when both are merged.
-async fn queue_scan(ctx: &Ctx, policy: ScanPolicy, object_key: &str) -> AppResult<()> {
-    if !policy.enabled {
-        return Ok(());
-    }
-    JobQueue::new(ctx.db.clone(), ctx.redis.clone())
-        .enqueue_raw(
-            JobType::VirusScan,
-            json!({ "objectKey": object_key }),
-            SCAN_MAX_ATTEMPTS,
-        )
-        .await?;
-    Ok(())
 }
 
 /// Insert the derivative row: same owner, folder, visibility and lock as the original,

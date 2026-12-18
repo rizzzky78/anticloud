@@ -56,3 +56,53 @@ pub async fn dispatch(ctx: &Ctx, renderer: &Renderer, job: Job) -> anyhow::Resul
 fn payload<P: JobPayload>(job: &Job) -> anyhow::Result<P> {
     serde_json::from_value(job.payload.clone()).with_context(|| format!("invalid {:?} job payload", P::KIND))
 }
+
+#[cfg(test)]
+mod tests {
+    use ::redis::AsyncCommands;
+    use anticloud_core::content::{queue_scan, queue_thumbnail};
+    use anticloud_core::jobs::{JobQueue, Lane};
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::test_support::{drop_bucket, test_ctx};
+
+    /// The producers in `core::content` (uploads, replaces, restores) enqueue exactly what the
+    /// handlers parse.
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn handlers_parse_what_core_content_enqueues(db: PgPool) {
+        let ctx = test_ctx(db, &[("CLAMAV_HOST", "clamav")]).await;
+        queue_thumbnail(&ctx, "file-1", "image/png", 10, "a.png")
+            .await
+            .unwrap();
+        queue_scan(&ctx, "files/2026/12/18/k").await.unwrap();
+
+        let jobs = sqlx::query_scalar!(r#"SELECT id FROM job ORDER BY "createdAt""#)
+            .fetch_all(&ctx.db)
+            .await
+            .unwrap();
+        // The producers push onto the real lanes of the shared dev Redis: take our ids back off.
+        let queue = JobQueue::new(ctx.db.clone(), ctx.redis.clone());
+        for id in &jobs {
+            for lane in Lane::ALL {
+                let _: usize = ctx
+                    .redis
+                    .conn()
+                    .lrem(&queue.keys(lane).queue, 0, id)
+                    .await
+                    .unwrap();
+            }
+        }
+
+        assert_eq!(jobs.len(), 2);
+        let thumbnail = Job::find(&ctx.db, &jobs[0]).await.unwrap().unwrap();
+        assert_eq!(thumbnail.kind, JobType::Thumbnail);
+        let parsed: ThumbnailPayload = payload(&thumbnail).unwrap();
+        assert_eq!(parsed.file_id, "file-1");
+        let scan = Job::find(&ctx.db, &jobs[1]).await.unwrap().unwrap();
+        assert_eq!(scan.kind, JobType::VirusScan);
+        let parsed: VirusScanPayload = payload(&scan).unwrap();
+        assert_eq!(parsed.object_key, "files/2026/12/18/k");
+        drop_bucket(&ctx.storage).await;
+    }
+}
