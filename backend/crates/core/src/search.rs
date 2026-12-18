@@ -356,6 +356,29 @@ fn cache_hash(query: &str, filters: &SearchFilters, role: Role, cursor: Option<&
     Ok(hex::encode(Sha256::digest(serde_json::to_vec(&input)?)))
 }
 
+/// Append the owner, MIME type, date-range and every-tag filters (alias `f`).
+fn push_filters(qb: &mut QueryBuilder<Postgres>, filters: &SearchFilters) {
+    if let Some(uploader) = &filters.uploader_id {
+        qb.push(r#" AND f."ownerId" = "#).push_bind(uploader.clone());
+    }
+    if let Some(mime) = &filters.mime_type {
+        qb.push(r#" AND f."mimeType" = "#).push_bind(mime.clone());
+    }
+    if let Some(start) = &filters.start {
+        qb.push(r#" AND f."createdAt" >= "#).push_bind(start.at);
+    }
+    if let Some(end) = &filters.end {
+        qb.push(r#" AND f."createdAt" <= "#).push_bind(end.at);
+    }
+    for tag in &filters.tags {
+        qb.push(
+            r#" AND EXISTS (SELECT 1 FROM file_tag ft JOIN tag t ON ft."tagId" = t.id WHERE ft."fileId" = f.id AND t.value = "#,
+        )
+        .push_bind(tag.clone())
+        .push(")");
+    }
+}
+
 /// Search the files `user` can read (`searchFiles`): full-text match on `searchVector` or a
 /// display-name substring, the filters, keyset pages of 50 on `(rank, createdAt, id)` (no
 /// query: `(createdAt, id)`), cached per user under the global epoch for 5 minutes.
@@ -408,25 +431,7 @@ pub async fn search_files(
             }
         }
     }
-    if let Some(uploader) = &filters.uploader_id {
-        qb.push(r#" AND f."ownerId" = "#).push_bind(uploader.clone());
-    }
-    if let Some(mime) = &filters.mime_type {
-        qb.push(r#" AND f."mimeType" = "#).push_bind(mime.clone());
-    }
-    if let Some(start) = &filters.start {
-        qb.push(r#" AND f."createdAt" >= "#).push_bind(start.at);
-    }
-    if let Some(end) = &filters.end {
-        qb.push(r#" AND f."createdAt" <= "#).push_bind(end.at);
-    }
-    for tag in &filters.tags {
-        qb.push(
-            r#" AND EXISTS (SELECT 1 FROM file_tag ft JOIN tag t ON ft."tagId" = t.id WHERE ft."fileId" = f.id AND t.value = "#,
-        )
-        .push_bind(tag.clone())
-        .push(")");
-    }
+    push_filters(&mut qb, filters);
     if let Some(at) = decode_cursor(cursor, ranked) {
         qb.push(" AND (");
         if ranked {
