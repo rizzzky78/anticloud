@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO file_version (id, \"fileId\", version, \"objectKey\", \"mimeType\", size, \"uploadedAt\")\n            VALUES ('v1', $1, 1, 'files/a-v1', 'text/plain', 1, now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3726ba771a7f75928c3f808986d74b043187a872cc1f487f589d3d5498c5471"
+}

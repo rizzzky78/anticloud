@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT metadata->>'signature' FROM audit_log WHERE action = 'file.scan.infected' AND \"targetId\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "?column?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7da9186d02fdffdc09ece598e4c8aeebd7cd3daa6b9c947189b6963203206c75"
+}

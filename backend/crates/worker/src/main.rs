@@ -4,7 +4,7 @@
 //! Boot recovers jobs a previous process left behind, then starts the schedulers, one consumer
 //! on the default lane per `WORKER_DEFAULT_CONCURRENCY` and `CLAMAV_SCAN_CONCURRENCY` consumers
 //! on the scan lane. SIGTERM/Ctrl-C stops claiming; in-flight jobs get `SHUTDOWN_GRACE_SECONDS`
-//! to finish. The maintenance pass joins the schedulers with R9.3.
+//! to finish. Every worker schedules the maintenance pass; its lock runs one at a time.
 
 mod dispatch;
 mod handlers;
@@ -75,6 +75,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
     let shutdown = CancellationToken::new();
     let mut tasks = JoinSet::new();
     runtime::spawn_schedulers(&mut tasks, &queue, &shutdown);
+    runtime::spawn_maintenance(&mut tasks, &ctx, &shutdown);
     runtime::spawn_consumers(
         &mut tasks,
         &queue,

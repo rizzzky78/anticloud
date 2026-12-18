@@ -3,6 +3,7 @@
 
 mod admin_users;
 mod audit;
+pub(crate) mod cron;
 mod downloads;
 mod drive;
 mod files;
@@ -14,6 +15,7 @@ mod notes;
 mod notifications;
 mod ops;
 mod public_share;
+pub(crate) mod scan;
 mod search;
 mod share_links;
 mod shares;
@@ -40,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .merge(notifications::router())
         .merge(ops::router())
         .merge(public_share::router())
+        .merge(scan::router())
         .merge(search::router())
         .merge(share_links::router())
         .merge(shares::router())
@@ -47,10 +50,12 @@ pub fn router() -> Router<AppState> {
         .merge(users::router())
 }
 
-/// Routes whose bodies stream for as long as the transfer takes: mounted outside the request
-/// deadline (`RUST_MIGRATION.md` R4 §2). Each guards against stalled clients itself.
+/// Routes whose bodies stream for as long as the transfer takes, or that run longer than the
+/// deadline (the cron maintenance pass): mounted outside the request deadline
+/// (`RUST_MIGRATION.md` R4 §2). Each guards against stalled clients itself.
 pub fn streaming_router() -> Router<AppState> {
     Router::new()
+        .merge(cron::router())
         .merge(downloads::router())
         .merge(public_share::streaming_router())
         .merge(uploads::router())

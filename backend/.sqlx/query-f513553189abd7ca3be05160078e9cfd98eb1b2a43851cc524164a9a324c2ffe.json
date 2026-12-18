@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"scanStatus\" = 'PENDING' WHERE id IN (\n                SELECT id FROM file\n                WHERE (\"scanStatus\" IS NULL OR ($1 AND \"scanStatus\" IN ('CLEAN', 'SKIPPED'))\n                    OR ($2 AND \"scanStatus\" = 'FAILED')) AND id > $3\n                ORDER BY id LIMIT $4)\n            RETURNING id, \"objectKey\" AS object_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "objectKey"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Bool",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f513553189abd7ca3be05160078e9cfd98eb1b2a43851cc524164a9a324c2ffe"
+}

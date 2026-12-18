@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_group_permission WHERE \"expiresAt\" <= $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "11e5f0a9ac7cccabc0971efaa5fd4101cbe583538fa4ecd1eba1480c836951e0"
+}

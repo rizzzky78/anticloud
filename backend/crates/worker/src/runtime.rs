@@ -11,8 +11,10 @@ use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
 
+use anticloud_core::ctx::Ctx;
 use anticloud_core::error::AppResult;
 use anticloud_core::jobs::{JobQueue, Lane};
+use anticloud_core::maintenance;
 use anticloud_core::model::Job;
 use futures::FutureExt;
 use tokio::task::JoinSet;
@@ -25,6 +27,10 @@ const LOOP_ERROR_PAUSE: Duration = Duration::from_secs(5);
 const PROMOTE_INTERVAL: Duration = Duration::from_secs(5);
 /// How often jobs that lost their queue entry are re-queued.
 const REQUEUE_INTERVAL: Duration = Duration::from_mins(5);
+/// The first maintenance pass waits this long after boot, letting the worker settle.
+const MAINTENANCE_FIRST_RUN: Duration = Duration::from_secs(30);
+/// How often the maintenance pass runs after that.
+const MAINTENANCE_INTERVAL: Duration = Duration::from_mins(15);
 
 /// Error text recorded for a job whose handler panicked.
 pub const PANIC_MESSAGE: &str = "Job handler panicked";
@@ -65,25 +71,70 @@ pub fn spawn_consumers<H: Handler>(
 /// stranded re-queue every 5 min, each first firing one period after boot (like `setInterval`).
 pub fn spawn_schedulers(tasks: &mut JoinSet<()>, queue: &JobQueue, shutdown: &CancellationToken) {
     let promote = queue.clone();
-    tasks.spawn(every(PROMOTE_INTERVAL, shutdown.clone(), move || {
-        let queue = promote.clone();
-        async move {
-            if let Err(err) = queue.promote_due().await {
-                tracing::error!(error = %err, "promoting delayed jobs failed");
+    tasks.spawn(every(
+        PROMOTE_INTERVAL,
+        PROMOTE_INTERVAL,
+        shutdown.clone(),
+        move || {
+            let queue = promote.clone();
+            async move {
+                if let Err(err) = queue.promote_due().await {
+                    tracing::error!(error = %err, "promoting delayed jobs failed");
+                }
             }
-        }
-    }));
+        },
+    ));
     let requeue = queue.clone();
-    tasks.spawn(every(REQUEUE_INTERVAL, shutdown.clone(), move || {
-        let queue = requeue.clone();
-        async move {
-            match queue.requeue_stranded().await {
-                Ok(0) => {}
-                Ok(count) => tracing::info!(count, "re-queued stranded jobs"),
-                Err(err) => tracing::error!(error = %err, "re-queueing stranded jobs failed"),
+    tasks.spawn(every(
+        REQUEUE_INTERVAL,
+        REQUEUE_INTERVAL,
+        shutdown.clone(),
+        move || {
+            let queue = requeue.clone();
+            async move {
+                match queue.requeue_stranded().await {
+                    Ok(0) => {}
+                    Ok(count) => tracing::info!(count, "re-queued stranded jobs"),
+                    Err(err) => tracing::error!(error = %err, "re-queueing stranded jobs failed"),
+                }
             }
-        }
-    }));
+        },
+    ));
+}
+
+/// Start the maintenance pass (R9.3): 30 s after boot, then every 15 min. Every worker schedules
+/// it; the pass's Redis lock lets one of them run at a time.
+pub fn spawn_maintenance(tasks: &mut JoinSet<()>, ctx: &Ctx, shutdown: &CancellationToken) {
+    let ctx = ctx.clone();
+    tasks.spawn(every(
+        MAINTENANCE_FIRST_RUN,
+        MAINTENANCE_INTERVAL,
+        shutdown.clone(),
+        move || {
+            let ctx = ctx.clone();
+            async move {
+                match maintenance::run(&ctx).await {
+                    Ok(r)
+                        if r.ran
+                            && (r.expired > 0
+                                || r.purged > 0
+                                || r.archives_removed > 0
+                                || r.orphans_removed > 0) =>
+                    {
+                        tracing::info!(
+                            expired = r.expired,
+                            purged = r.purged,
+                            archives = r.archives_removed,
+                            orphans = r.orphans_removed,
+                            "maintenance pass done"
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(err) => tracing::error!(error = %err, "maintenance pass failed"),
+                }
+            }
+        },
+    ));
 }
 
 /// Wait for every task to finish, at most `grace`. Returns `false` when the grace period ran out;
@@ -103,13 +154,13 @@ pub async fn drain(tasks: &mut JoinSet<()>, grace: Duration) -> bool {
     joined.is_ok()
 }
 
-/// Run `tick` every `period` until shutdown.
-async fn every<F, Fut>(period: Duration, shutdown: CancellationToken, mut tick: F)
+/// Run `tick` after `first`, then every `period`, until shutdown.
+async fn every<F, Fut>(first: Duration, period: Duration, shutdown: CancellationToken, mut tick: F)
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = ()>,
 {
-    let mut interval = tokio::time::interval_at(Instant::now() + period, period);
+    let mut interval = tokio::time::interval_at(Instant::now() + first, period);
     interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tokio::select! {

@@ -1,9 +1,10 @@
-//! `anticloud-cli backfill`: one-off passes over rows stored before a feature existed (R10.4;
-//! ports of `scripts/backfill-thumbnails.ts` and `scripts/backfill-checksums.ts`).
+//! `anticloud-cli backfill`: one-off passes over rows stored before a feature existed (R10.4,
+//! R11.2; ports of `scripts/backfill-thumbnails.ts`, `scripts/backfill-checksums.ts` and
+//! `scripts/backfill-scans.ts`).
 //!
-//! Both are safe to stop and re-run: thumbnails select only files still without a preview, and
-//! checksums select only rows whose `sha256` is still NULL (unreadable objects get `''`, so a
-//! broken object is not retried forever).
+//! All are safe to stop and re-run: thumbnails select only files still without a preview,
+//! checksums only rows whose `sha256` is still NULL (unreadable objects get `''`, so a broken
+//! object is not retried forever), and scans only rows not yet `PENDING`.
 
 use anticloud_core::checksum::sha256_of_stream;
 use anticloud_core::ctx::Ctx;
@@ -18,6 +19,10 @@ use serde_json::json;
 const THUMBNAIL_BATCH: i64 = 500;
 /// `maxAttempts` of thumbnail jobs (`queueThumbnail`).
 const THUMBNAIL_MAX_ATTEMPTS: i32 = 2;
+/// Rows read per scan query (`BATCH_SIZE`).
+const SCAN_BATCH: i64 = 500;
+/// `maxAttempts` of scan jobs (`queueScan`).
+const SCAN_MAX_ATTEMPTS: i32 = 8;
 
 /// `backfill` subcommands.
 #[derive(Debug, Subcommand)]
@@ -28,6 +33,16 @@ pub enum BackfillCommand {
         /// ffmpeg or poppler, or enabling Gotenberg).
         #[arg(long, alias = "all")]
         retry_failed: bool,
+    },
+    /// Queue virus scans for files and versions that were never scanned. Run it off-hours:
+    /// scans share the scan lane with new uploads.
+    Scans {
+        /// Also rescan CLEAN and SKIPPED content (to apply new signatures).
+        #[arg(long)]
+        all: bool,
+        /// Also rescan FAILED content (after a clamd outage).
+        #[arg(long)]
+        failed: bool,
     },
     /// Compute SHA-256 for files and versions stored before checksums existed.
     Checksums {
@@ -49,6 +64,15 @@ pub async fn run(command: BackfillCommand, ctx: &Ctx) -> anyhow::Result<()> {
                 ""
             };
             println!("Queued thumbnail generation for {queued} file(s){suffix}.");
+        }
+        BackfillCommand::Scans { all, failed } => {
+            anyhow::ensure!(
+                ctx.config.clamav_enabled(),
+                "Antivirus scanning is off: set CLAMAV_HOST (and start the clamav service) before running backfill scans."
+            );
+            let queue = JobQueue::new(ctx.db.clone(), ctx.redis.clone());
+            let (files, versions) = scans(ctx, &queue, all, failed).await?;
+            println!("Queued virus scans for {files} file(s) and {versions} version(s).");
         }
         BackfillCommand::Checksums { batch } => {
             let report = checksums(ctx, batch).await?;
@@ -98,6 +122,82 @@ async fn thumbnails(ctx: &Ctx, queue: &JobQueue, retry_failed: bool) -> anyhow::
         }
     }
     Ok(queued)
+}
+
+/// Move unscanned rows (plus CLEAN/SKIPPED with `all`, FAILED with `failed`) to `PENDING` and
+/// queue a scan of each; returns `(files, versions)` queued. Both tables are walked by id, so a
+/// write racing the run never stalls the walk.
+async fn scans(ctx: &Ctx, queue: &JobQueue, all: bool, failed: bool) -> anyhow::Result<(u64, u64)> {
+    let mut files = 0;
+    let mut cursor = String::new();
+    loop {
+        let batch = sqlx::query!(
+            r#"UPDATE file SET "scanStatus" = 'PENDING' WHERE id IN (
+                SELECT id FROM file
+                WHERE ("scanStatus" IS NULL OR ($1 AND "scanStatus" IN ('CLEAN', 'SKIPPED'))
+                    OR ($2 AND "scanStatus" = 'FAILED')) AND id > $3
+                ORDER BY id LIMIT $4)
+            RETURNING id, "objectKey" AS object_key"#,
+            all,
+            failed,
+            cursor,
+            SCAN_BATCH,
+        )
+        .fetch_all(&ctx.db)
+        .await?;
+        let Some(last) = batch.iter().map(|row| &row.id).max() else {
+            break;
+        };
+        cursor.clone_from(last);
+        for row in &batch {
+            enqueue_scan(queue, &row.object_key).await?;
+        }
+        files += batch.len() as u64;
+        println!("  files: {files} queued");
+    }
+
+    let mut versions = 0;
+    cursor.clear();
+    loop {
+        let batch = sqlx::query!(
+            r#"UPDATE file_version SET "scanStatus" = 'PENDING' WHERE id IN (
+                SELECT id FROM file_version
+                WHERE ("scanStatus" IS NULL OR ($1 AND "scanStatus" IN ('CLEAN', 'SKIPPED'))
+                    OR ($2 AND "scanStatus" = 'FAILED')) AND id > $3
+                ORDER BY id LIMIT $4)
+            RETURNING id, "objectKey" AS object_key"#,
+            all,
+            failed,
+            cursor,
+            SCAN_BATCH,
+        )
+        .fetch_all(&ctx.db)
+        .await?;
+        let Some(last) = batch.iter().map(|row| &row.id).max() else {
+            break;
+        };
+        cursor.clone_from(last);
+        for row in &batch {
+            enqueue_scan(queue, &row.object_key).await?;
+        }
+        versions += batch.len() as u64;
+        println!("  versions: {versions} queued");
+    }
+    Ok((files, versions))
+}
+
+/// The job `core::content::queue_scan` enqueues.
+// ponytail: enqueued on the given queue so tests can use their own keys; switch to
+// `content::queue_scan` once it takes a queue.
+async fn enqueue_scan(queue: &JobQueue, object_key: &str) -> anyhow::Result<()> {
+    queue
+        .enqueue_raw(
+            JobType::VirusScan,
+            json!({ "objectKey": object_key }),
+            SCAN_MAX_ATTEMPTS,
+        )
+        .await?;
+    Ok(())
 }
 
 /// Counts reported by [`checksums`].
@@ -330,6 +430,50 @@ mod tests {
         assert_eq!(thumbnails(&ctx, &queue, false).await.unwrap(), 0);
 
         let keys = queue.keys(anticloud_core::jobs::Lane::Default);
+        let _: usize = ::redis::AsyncCommands::del(&mut ctx.redis.conn(), &keys.queue)
+            .await
+            .unwrap();
+        drop_bucket(&ctx.storage).await;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn scan_backfill_queues_unscanned_content_once(db: PgPool) {
+        let ctx = test_ctx(db.clone()).await;
+        let queue =
+            JobQueue::with_key_prefix(db.clone(), ctx.redis.clone(), &format!("test:{}:job", new_cuid()));
+        let never = file(&db, "a.txt", "text/plain", "files/a", 1).await;
+        let clean = file(&db, "b.txt", "text/plain", "files/b", 1).await;
+        let failed = file(&db, "c.txt", "text/plain", "files/c", 1).await;
+        for (id, status) in [(&clean, "CLEAN"), (&failed, "FAILED")] {
+            sqlx::query(r#"UPDATE file SET "scanStatus" = $2::"ScanStatus" WHERE id = $1"#)
+                .bind(id)
+                .bind(status)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        sqlx::query!(
+            r#"INSERT INTO file_version (id, "fileId", version, "objectKey", "mimeType", size, "uploadedAt")
+            VALUES ('v1', $1, 1, 'files/a-v1', 'text/plain', 1, now())"#,
+            never
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        assert_eq!(scans(&ctx, &queue, false, false).await.unwrap(), (1, 1));
+        // Queued rows are PENDING now, so a re-run only picks up what the flags add.
+        assert_eq!(scans(&ctx, &queue, false, false).await.unwrap(), (0, 0));
+        assert_eq!(scans(&ctx, &queue, true, true).await.unwrap(), (2, 0));
+        let payloads = sqlx::query_scalar!(
+            r#"SELECT payload->>'objectKey' AS "key!" FROM job WHERE type = 'VIRUS_SCAN' ORDER BY payload->>'objectKey'"#
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(payloads, ["files/a", "files/a-v1", "files/b", "files/c"]);
+
+        let keys = queue.keys(anticloud_core::jobs::Lane::Scan);
         let _: usize = ::redis::AsyncCommands::del(&mut ctx.redis.conn(), &keys.queue)
             .await
             .unwrap();

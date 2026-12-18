@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM folder_permission WHERE \"expiresAt\" <= $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "40432a6aa2840feafab09235de870818fc570be0419c795a8ba6a8d5d1d54c5d"
+}

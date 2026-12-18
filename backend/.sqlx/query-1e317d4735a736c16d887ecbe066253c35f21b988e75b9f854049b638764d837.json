@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k AS \"key!\" FROM UNNEST($1::text[]) AS k\n        WHERE EXISTS (SELECT 1 FROM file WHERE \"objectKey\" = k OR \"thumbnailKey\" = k)\n           OR EXISTS (SELECT 1 FROM file_version WHERE \"objectKey\" = k)\n           OR EXISTS (SELECT 1 FROM \"user\" WHERE \"avatarKey\" = k)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1e317d4735a736c16d887ecbe066253c35f21b988e75b9f854049b638764d837"
+}
