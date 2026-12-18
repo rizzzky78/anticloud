@@ -577,7 +577,7 @@ async fn passwords_unlock_and_bulk_delete(db: PgPool) {
     let bulk = lifecycle::bulk_soft_delete(&ctx, &me, &[file.clone(), theirs.clone(), file.clone()])
         .await
         .unwrap();
-    assert_eq!(bulk.deleted, [file.clone()]);
+    assert_eq!(bulk.deleted, std::slice::from_ref(&file));
     assert_eq!(bulk.failed.len(), 1);
     assert_eq!(bulk.failed[0].reason, "You do not have access to this resource");
 
