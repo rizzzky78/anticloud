@@ -1,17 +1,21 @@
-//! Pure folder-tree rules (pure parts of R3.2; port of `lib/folders.ts` helpers and the
-//! path checks in `actions/folders.ts`).
+//! Folder access (R3.2; port of `lib/folders.ts` and the path checks in
+//! `actions/folders.ts`).
 //!
 //! Files live at a virtual `folderPath`. A `folder` row on a path (or any ancestor) adds an
 //! owner, dedication, isolation and shares that cascade over its whole subtree; paths with
-//! no row anywhere in their chain stay an open namespace. This module holds the path
-//! arithmetic and the decision fold over the folder rows of a chain; loading those rows is
-//! the caller's job (W2-B). `rankOf` is [`Role::rank`].
+//! no row anywhere in their chain stay an open namespace. The pure half is the path
+//! arithmetic and [`folder_grant`], the decision fold over the folder rows of a chain; the
+//! database half loads those rows ([`folder_grant_for_path`]), answers what a user may do
+//! with a folder ([`folder_access`], [`assert_can_upload`]) and emits the isolation gate SQL
+//! ([`push_isolation_gate`]). `rankOf` is [`Role::rank`].
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
+use serde::Serialize;
+use sqlx::{PgPool, Postgres, QueryBuilder};
 
-use crate::access::resolve::max_level;
-use crate::error::AppError;
-use crate::model::Role;
+use crate::access::resolve::{AccessUser, max_level};
+use crate::error::{AppError, AppResult};
+use crate::model::{Role, Timestamp};
 
 /// The chain of a path: `/a/b/c` → `["/a", "/a/b", "/a/b/c"]`. Root has no ancestors.
 #[must_use]
@@ -95,7 +99,7 @@ pub struct FolderShare {
     /// Granted level.
     pub role: Role,
     /// Expiry, or `None` for a permanent share.
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<Timestamp>,
 }
 
 /// What the caller is on one folder row of a chain, as loaded by the access layer.
@@ -120,7 +124,7 @@ pub struct FolderGrant {
     /// Highest level granted through the chain.
     pub level: Option<Role>,
     /// Earliest expiry among the shares that apply (caps the permission cache TTL).
-    pub earliest_expiry: Option<DateTime<Utc>>,
+    pub earliest_expiry: Option<Timestamp>,
     /// At least one folder row exists along the path.
     pub governed: bool,
     /// An isolated folder along the path excludes this user: no access at all.
@@ -150,7 +154,7 @@ const fn clamp_grant(role: Role) -> Role {
 #[must_use]
 pub fn folder_grant(user_role: Role, chain: &[FolderFacts]) -> FolderGrant {
     let mut level = None;
-    let mut earliest_expiry: Option<DateTime<Utc>> = None;
+    let mut earliest_expiry: Option<Timestamp> = None;
     let mut blocked = false;
     for folder in chain {
         if folder.is_owner {
@@ -192,12 +196,353 @@ pub fn folder_grant(user_role: Role, chain: &[FolderFacts]) -> FolderGrant {
     }
 }
 
+/// SQL for "now" in the UTC wall-clock form every timestamp column holds.
+pub(crate) const NOW_UTC: &str = "(now() AT TIME ZONE 'UTC')";
+
+/// The current UTC wall-clock time, comparable with timestamp columns.
+pub(crate) fn now_utc() -> Timestamp {
+    Utc::now().naive_utc()
+}
+
+/// One joined row of [`load_chain`]: a folder and at most one of the caller's shares on it.
+struct ChainRow {
+    id: String,
+    is_owner: bool,
+    isolated: bool,
+    is_dedicated: bool,
+    dedicated_role: Role,
+    share_role: Option<Role>,
+    share_expires_at: Option<Timestamp>,
+}
+
+/// Load what `user_id` is on every folder row of `chain`, shares unexpired at `now`.
+async fn load_chain(
+    db: &PgPool,
+    user_id: &str,
+    chain: &[String],
+    now: Timestamp,
+) -> AppResult<Vec<FolderFacts>> {
+    let rows = sqlx::query_as!(
+        ChainRow,
+        r#"SELECT fo.id, COALESCE(fo."ownerId" = $1, false) AS "is_owner!", fo.isolated,
+            (COALESCE(fo."dedicatedUserId" = $1, false) OR EXISTS (
+                SELECT 1 FROM group_member gm WHERE gm."groupId" = fo."dedicatedGroupId" AND gm."userId" = $1
+            )) AS "is_dedicated!",
+            fo."dedicatedRole" AS "dedicated_role: Role",
+            fp.role AS "share_role?: Role", fp."expiresAt" AS "share_expires_at?"
+        FROM folder fo
+        LEFT JOIN folder_permission fp ON fp."folderId" = fo.id
+            AND (fp."expiresAt" IS NULL OR fp."expiresAt" > $3)
+            AND (fp."userId" = $1
+                OR fp."groupId" IN (SELECT gm2."groupId" FROM group_member gm2 WHERE gm2."userId" = $1))
+        WHERE fo.path = ANY($2)
+        ORDER BY fo.id"#,
+        user_id,
+        chain,
+        now
+    )
+    .fetch_all(db)
+    .await?;
+
+    let mut out: Vec<(String, FolderFacts)> = Vec::new();
+    for row in rows {
+        if out.last().is_none_or(|(id, _)| *id != row.id) {
+            out.push((
+                row.id.clone(),
+                FolderFacts {
+                    is_owner: row.is_owner,
+                    isolated: row.isolated,
+                    is_dedicated: row.is_dedicated,
+                    dedicated_role: row.dedicated_role,
+                    shares: Vec::new(),
+                },
+            ));
+        }
+        if let (Some(role), Some((_, facts))) = (row.share_role, out.last_mut()) {
+            facts.shares.push(FolderShare {
+                role,
+                expires_at: row.share_expires_at,
+            });
+        }
+    }
+    Ok(out.into_iter().map(|(_, facts)| facts).collect())
+}
+
+/// Level `user` holds on `folder_path` through folder ownership, dedication and shares
+/// (`folderGrantForPath`), with shares checked against `now`.
+pub async fn folder_grant_for_path(
+    db: &PgPool,
+    user: AccessUser<'_>,
+    folder_path: &str,
+    now: Timestamp,
+) -> AppResult<FolderGrant> {
+    let chain = ancestor_paths(folder_path);
+    if chain.is_empty() {
+        return Ok(folder_grant(user.role, &[]));
+    }
+    let facts = load_chain(db, user.id, &chain, now).await?;
+    Ok(folder_grant(user.role, &facts))
+}
+
+/// Whether `folder_path` lies inside an isolated folder (the anonymous access gate,
+/// `isIsolatedPath`).
+pub async fn is_isolated_path(db: &PgPool, folder_path: &str) -> AppResult<bool> {
+    let chain = ancestor_paths(folder_path);
+    if chain.is_empty() {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM folder WHERE path = ANY($1) AND isolated) AS "isolated!""#,
+        &chain
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// Append the isolation gate (`isolationGateSql`): `path_expr` (a column such as
+/// `f."folderPath"`, never user input) is not inside an isolated folder the caller is not a
+/// member of. Mirrors [`FolderGrant::blocked`]: anonymous callers are excluded from every
+/// isolated subtree, superadmins never are.
+pub fn push_isolation_gate(
+    qb: &mut QueryBuilder<Postgres>,
+    user: Option<AccessUser<'_>>,
+    path_expr: &'static str,
+) {
+    let covers = format!("({path_expr} = iso.path OR starts_with({path_expr}, iso.path || '/'))");
+    let Some(user) = user else {
+        qb.push(format!(
+            "NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND {covers})"
+        ));
+        return;
+    };
+    if user.role == Role::Superadmin {
+        qb.push("TRUE");
+        return;
+    }
+    qb.push(format!(
+        "NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND {covers}"
+    ));
+    qb.push(r#" AND iso."ownerId" IS DISTINCT FROM "#)
+        .push_bind(user.id.to_owned());
+    qb.push(r#" AND iso."dedicatedUserId" IS DISTINCT FROM "#)
+        .push_bind(user.id.to_owned());
+    qb.push(r#" AND NOT EXISTS (SELECT 1 FROM group_member igm WHERE igm."groupId" = iso."dedicatedGroupId" AND igm."userId" = "#)
+        .push_bind(user.id.to_owned());
+    qb.push(format!(
+        r#") AND NOT EXISTS (SELECT 1 FROM folder_permission ifp WHERE ifp."folderId" = iso.id AND (ifp."expiresAt" IS NULL OR ifp."expiresAt" > {NOW_UTC}) AND (ifp."userId" = "#
+    ))
+    .push_bind(user.id.to_owned());
+    qb.push(r#" OR ifp."groupId" IN (SELECT igm2."groupId" FROM group_member igm2 WHERE igm2."userId" = "#)
+        .push_bind(user.id.to_owned());
+    qb.push("))))");
+}
+
+/// Whether the dedication targets one user or a group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DedicationKind {
+    /// A single user.
+    User,
+    /// Every member of a group.
+    Group,
+}
+
+/// Dedicated user or group of exactly one folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct FolderDedication {
+    /// User or group.
+    pub kind: DedicationKind,
+    /// User or group id.
+    pub id: String,
+    /// User or group name.
+    pub name: String,
+    /// Level granted inside.
+    pub role: Role,
+}
+
+/// What a user may do with a folder path (`FolderAccess` in TS, same JSON shape).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderAccess {
+    /// The path asked about.
+    pub path: String,
+    /// A folder row exists for exactly this path.
+    pub exists: bool,
+    /// Owner of the folder row.
+    pub owner_id: Option<String>,
+    /// Owner's display name.
+    pub owner_name: Option<String>,
+    /// Level held on the path.
+    pub level: Option<Role>,
+    /// May upload files and create subfolders here.
+    pub can_upload: bool,
+    /// May rename, move, delete and share this folder.
+    pub can_manage: bool,
+    /// May change dedication and isolation: the folder owner or a superadmin.
+    pub can_configure: bool,
+    /// Dedicated user or group of exactly this folder.
+    pub dedication: Option<FolderDedication>,
+    /// This folder (exactly) is isolated.
+    pub isolated: bool,
+    /// Some ancestor (or this folder) is isolated.
+    pub inside_isolated: bool,
+}
+
+/// The folder row of one path with the names `getFolderAccess` shows.
+struct FolderRow {
+    owner_id: Option<String>,
+    owner_name: Option<String>,
+    isolated: bool,
+    dedicated_role: Role,
+    dedicated_user_id: Option<String>,
+    dedicated_user_name: Option<String>,
+    dedicated_group_id: Option<String>,
+    dedicated_group_name: Option<String>,
+}
+
+/// Resolve what `user` may do with the folder at `path` (`getFolderAccess`). Non-members of
+/// an isolated subtree learn nothing about it.
+pub async fn folder_access(db: &PgPool, user: AccessUser<'_>, path: &str) -> AppResult<FolderAccess> {
+    let folder = if path == "/" {
+        None
+    } else {
+        sqlx::query_as!(
+            FolderRow,
+            r#"SELECT fo."ownerId" AS owner_id, o.name AS "owner_name?", fo.isolated,
+                fo."dedicatedRole" AS "dedicated_role: Role",
+                du.id AS "dedicated_user_id?", du.name AS "dedicated_user_name?",
+                g.id AS "dedicated_group_id?", g.name AS "dedicated_group_name?"
+            FROM folder fo
+            LEFT JOIN "user" o ON o.id = fo."ownerId"
+            LEFT JOIN "user" du ON du.id = fo."dedicatedUserId"
+            LEFT JOIN "group" g ON g.id = fo."dedicatedGroupId"
+            WHERE fo.path = $1"#,
+            path
+        )
+        .fetch_optional(db)
+        .await?
+    };
+
+    let dedication = folder.as_ref().and_then(|f| {
+        let role = f.dedicated_role;
+        match (
+            &f.dedicated_user_id,
+            &f.dedicated_user_name,
+            &f.dedicated_group_id,
+            &f.dedicated_group_name,
+        ) {
+            (Some(id), Some(name), _, _) => Some(FolderDedication {
+                kind: DedicationKind::User,
+                id: id.clone(),
+                name: name.clone(),
+                role,
+            }),
+            (_, _, Some(id), Some(name)) => Some(FolderDedication {
+                kind: DedicationKind::Group,
+                id: id.clone(),
+                name: name.clone(),
+                role,
+            }),
+            _ => None,
+        }
+    });
+    let not_root = path != "/";
+    let inside_isolated = not_root && is_isolated_path(db, path).await?;
+
+    if user.role == Role::Superadmin {
+        return Ok(FolderAccess {
+            path: path.to_owned(),
+            exists: folder.is_some(),
+            owner_id: folder.as_ref().and_then(|f| f.owner_id.clone()),
+            owner_name: folder.as_ref().and_then(|f| f.owner_name.clone()),
+            level: Some(Role::Superadmin),
+            can_upload: true,
+            can_manage: not_root,
+            can_configure: not_root,
+            dedication,
+            isolated: folder.as_ref().is_some_and(|f| f.isolated),
+            inside_isolated,
+        });
+    }
+
+    let grant = folder_grant_for_path(db, user, path, now_utc()).await?;
+    if grant.blocked {
+        return Ok(FolderAccess {
+            path: path.to_owned(),
+            exists: false,
+            owner_id: None,
+            owner_name: None,
+            level: None,
+            can_upload: false,
+            can_manage: false,
+            can_configure: false,
+            dedication: None,
+            isolated: false,
+            inside_isolated: false,
+        });
+    }
+
+    /* A legacy folder (no rows) is manageable only by someone owning every live file inside. */
+    let can_manage = not_root
+        && (grant.level.is_some_and(|level| level.at_least(Role::Admin))
+            || (!grant.governed && owns_whole_subtree(db, user.id, path).await?));
+    /* The owner of a legacy folder (no row yet) may configure it once it gets a row. */
+    let can_configure = not_root
+        && match &folder {
+            Some(f) => f.owner_id.as_deref() == Some(user.id),
+            None => can_manage,
+        };
+
+    Ok(FolderAccess {
+        path: path.to_owned(),
+        exists: folder.is_some(),
+        owner_id: folder.as_ref().and_then(|f| f.owner_id.clone()),
+        owner_name: folder.as_ref().and_then(|f| f.owner_name.clone()),
+        level: grant.level,
+        can_upload: grant.can_upload(),
+        can_manage,
+        can_configure,
+        dedication,
+        isolated: folder.as_ref().is_some_and(|f| f.isolated),
+        inside_isolated,
+    })
+}
+
+/// True when the subtree has live files and every one is owned by `user_id`.
+async fn owns_whole_subtree(db: &PgPool, user_id: &str, path: &str) -> AppResult<bool> {
+    let row = sqlx::query!(
+        r#"SELECT COUNT(*) AS "total!", COUNT(*) FILTER (WHERE f."ownerId" = $1) AS "mine!"
+        FROM file f
+        WHERE f."deletedAt" IS NULL AND (f."folderPath" = $2 OR starts_with(f."folderPath", $3))"#,
+        user_id,
+        path,
+        format!("{path}/")
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(row.total > 0 && row.total == row.mine)
+}
+
+/// Fail with `403` unless `user` may place files into `path` (`assertCanUpload`).
+pub async fn assert_can_upload(db: &PgPool, user: AccessUser<'_>, path: &str) -> AppResult<FolderAccess> {
+    let access = folder_access(db, user, path).await?;
+    if !access.can_upload {
+        return Err(AppError::forbidden(
+            "You do not have permission to add files to this folder",
+        ));
+    }
+    Ok(access)
+}
+
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
+    use chrono::NaiveDate;
 
     use super::*;
+    use crate::access::cache::resolve_uncached;
+    use crate::access::testing::Seed;
     use crate::error::AppErrorCode;
+    use crate::model::Visibility;
 
     fn facts() -> FolderFacts {
         FolderFacts {
@@ -209,7 +554,7 @@ mod tests {
         }
     }
 
-    fn share(role: Role, expires_at: Option<DateTime<Utc>>) -> FolderShare {
+    fn share(role: Role, expires_at: Option<Timestamp>) -> FolderShare {
         FolderShare { role, expires_at }
     }
 
@@ -348,8 +693,14 @@ mod tests {
 
     #[test]
     fn earliest_expiry_across_the_chain() {
-        let early = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-        let late = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+        let early = NaiveDate::from_ymd_opt(2026, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap();
+        let late = NaiveDate::from_ymd_opt(2027, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap();
         let chain = [
             FolderFacts {
                 shares: vec![share(Role::Viewer, Some(late)), share(Role::Viewer, None)],
@@ -418,5 +769,203 @@ mod tests {
         }];
         assert_eq!(folder_grant(Role::Guest, &chain).level, Some(Role::Viewer));
         assert!(!folder_grant(Role::Guest, &chain).can_upload());
+    }
+
+    /// Dedicated and isolated workspace: `/team` owned by `owner`, dedicated to `group` as
+    /// EDITOR and isolated; `/team/sub` holds a file owned by `author`.
+    struct Workspace {
+        owner: String,
+        member: String,
+        outsider: String,
+        admin: String,
+        author: String,
+        file: String,
+    }
+
+    async fn workspace(db: &PgPool) -> Workspace {
+        let seed = Seed::new(db);
+        let owner = seed.user(Role::Viewer).await;
+        let member = seed.user(Role::Viewer).await;
+        let outsider = seed.user(Role::Editor).await;
+        let admin = seed.user(Role::Admin).await;
+        let author = seed.user(Role::Viewer).await;
+        let group = seed.group(&[&member, &author]).await;
+        let team = seed.folder("/team", Some(&owner), true).await;
+        seed.dedicate(&team, &group, true, Role::Editor).await;
+        let file = seed.file(Some(&author), "/team/sub", Visibility::Public).await;
+        Workspace {
+            owner,
+            member,
+            outsider,
+            admin,
+            author,
+            file,
+        }
+    }
+
+    fn as_user(id: &str, role: Role) -> AccessUser<'_> {
+        AccessUser { id, role }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn member_sees_the_dedicated_subtree(db: PgPool) {
+        let w = workspace(&db).await;
+        let grant = folder_grant_for_path(&db, as_user(&w.member, Role::Viewer), "/team/sub", now_utc())
+            .await
+            .unwrap();
+        assert_eq!(
+            grant,
+            FolderGrant {
+                level: Some(Role::Editor),
+                earliest_expiry: None,
+                governed: true,
+                blocked: false
+            }
+        );
+        let (level, _) = resolve_uncached(&db, Some(as_user(&w.member, Role::Viewer)), &w.file, now_utc())
+            .await
+            .unwrap();
+        assert_eq!(level, Some(Role::Editor));
+        let access = folder_access(&db, as_user(&w.member, Role::Viewer), "/team")
+            .await
+            .unwrap();
+        assert!(access.exists && access.can_upload && !access.can_manage && !access.can_configure);
+        assert!(access.isolated && access.inside_isolated);
+        let dedication = access.dedication.unwrap();
+        assert_eq!(
+            (dedication.kind, dedication.role),
+            (DedicationKind::Group, Role::Editor)
+        );
+        assert!(
+            assert_can_upload(&db, as_user(&w.member, Role::Viewer), "/team/sub")
+                .await
+                .is_ok()
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn non_members_see_nothing(db: PgPool) {
+        let w = workspace(&db).await;
+        for (id, role) in [(&w.outsider, Role::Editor), (&w.admin, Role::Admin)] {
+            let user = as_user(id, role);
+            assert!(
+                folder_grant_for_path(&db, user, "/team/sub", now_utc())
+                    .await
+                    .unwrap()
+                    .blocked
+            );
+            /* The file is PUBLIC, yet isolation hides it. */
+            assert_eq!(
+                resolve_uncached(&db, Some(user), &w.file, now_utc())
+                    .await
+                    .unwrap()
+                    .0,
+                None
+            );
+            let access = folder_access(&db, user, "/team").await.unwrap();
+            assert!(!access.exists && access.dedication.is_none() && !access.inside_isolated);
+            let err = assert_can_upload(&db, user, "/team").await.unwrap_err();
+            assert_eq!(
+                err.message(),
+                "You do not have permission to add files to this folder"
+            );
+        }
+        assert_eq!(
+            resolve_uncached(&db, None, &w.file, now_utc()).await.unwrap().0,
+            None
+        );
+        assert!(is_isolated_path(&db, "/team/sub").await.unwrap());
+        assert!(!is_isolated_path(&db, "/teamwork").await.unwrap());
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn parent_owner_manages_descendants(db: PgPool) {
+        let w = workspace(&db).await;
+        let owner = as_user(&w.owner, Role::Viewer);
+        let (level, _) = resolve_uncached(&db, Some(owner), &w.file, now_utc())
+            .await
+            .unwrap();
+        assert_eq!(level, Some(Role::Admin));
+        let access = folder_access(&db, owner, "/team").await.unwrap();
+        assert!(access.can_manage && access.can_configure && access.can_upload);
+        assert_eq!(access.owner_id.as_deref(), Some(w.owner.as_str()));
+
+        let author = as_user(&w.author, Role::Viewer);
+        assert_eq!(
+            resolve_uncached(&db, Some(author), &w.file, now_utc())
+                .await
+                .unwrap()
+                .0,
+            Some(Role::Admin)
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn folder_shares_cascade_and_expire(db: PgPool) {
+        let seed = Seed::new(&db);
+        let owner = seed.user(Role::Viewer).await;
+        let viewer = seed.user(Role::Viewer).await;
+        let lapsed = seed.user(Role::Viewer).await;
+        let finance = seed.folder("/Finance", Some(&owner), false).await;
+        let now = now_utc();
+        seed.folder_share(
+            &finance,
+            &viewer,
+            false,
+            Role::Viewer,
+            Some(now + chrono::Duration::seconds(90)),
+        )
+        .await;
+        seed.folder_share(
+            &finance,
+            &lapsed,
+            false,
+            Role::Editor,
+            Some(now - chrono::Duration::hours(1)),
+        )
+        .await;
+        let file = seed
+            .file(Some(&owner), "/Finance/2026/q1", Visibility::Private)
+            .await;
+
+        let (level, ttl) = resolve_uncached(&db, Some(as_user(&viewer, Role::Viewer)), &file, now)
+            .await
+            .unwrap();
+        assert_eq!(level, Some(Role::Viewer));
+        assert_eq!(ttl, 90, "capped by the share expiry");
+        assert_eq!(
+            resolve_uncached(&db, Some(as_user(&lapsed, Role::Viewer)), &file, now)
+                .await
+                .unwrap()
+                .0,
+            None
+        );
+        let access = folder_access(&db, as_user(&viewer, Role::Viewer), "/Finance")
+            .await
+            .unwrap();
+        assert!(!access.can_upload && !access.can_manage);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn legacy_folders_follow_file_ownership(db: PgPool) {
+        let seed = Seed::new(&db);
+        let me = seed.user(Role::Viewer).await;
+        let other = seed.user(Role::Viewer).await;
+        seed.file(Some(&me), "/mine/a", Visibility::Private).await;
+        seed.file(Some(&me), "/mixed", Visibility::Private).await;
+        seed.file(Some(&other), "/mixed/b", Visibility::Private).await;
+        let user = as_user(&me, Role::Viewer);
+
+        let mine = folder_access(&db, user, "/mine").await.unwrap();
+        assert!(!mine.exists && mine.can_upload && mine.can_manage && mine.can_configure);
+        let mixed = folder_access(&db, user, "/mixed").await.unwrap();
+        assert!(mixed.can_upload && !mixed.can_manage && !mixed.can_configure);
+        let root = folder_access(&db, user, "/").await.unwrap();
+        assert!(root.can_upload && !root.can_manage);
+        let superadmin = folder_access(&db, as_user(&other, Role::Superadmin), "/mixed")
+            .await
+            .unwrap();
+        assert_eq!(superadmin.level, Some(Role::Superadmin));
+        assert!(superadmin.can_manage && superadmin.can_configure);
     }
 }

@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"total!\", COUNT(*) FILTER (WHERE f.\"ownerId\" = $1) AS \"mine!\"\n        FROM file f\n        WHERE f.\"deletedAt\" IS NULL AND (f.\"folderPath\" = $2 OR starts_with(f.\"folderPath\", $3))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "mine!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "af4a2ffff1f6bfa9fad224544b7593eac6559d77c0a97bbd1d93d55c69752723"
+}

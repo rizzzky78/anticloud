@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT fo.id, COALESCE(fo.\"ownerId\" = $1, false) AS \"is_owner!\", fo.isolated,\n            (COALESCE(fo.\"dedicatedUserId\" = $1, false) OR EXISTS (\n                SELECT 1 FROM group_member gm WHERE gm.\"groupId\" = fo.\"dedicatedGroupId\" AND gm.\"userId\" = $1\n            )) AS \"is_dedicated!\",\n            fo.\"dedicatedRole\" AS \"dedicated_role: Role\",\n            fp.role AS \"share_role?: Role\", fp.\"expiresAt\" AS \"share_expires_at?\"\n        FROM folder fo\n        LEFT JOIN folder_permission fp ON fp.\"folderId\" = fo.id\n            AND (fp.\"expiresAt\" IS NULL OR fp.\"expiresAt\" > $3)\n            AND (fp.\"userId\" = $1\n                OR fp.\"groupId\" IN (SELECT gm2.\"groupId\" FROM group_member gm2 WHERE gm2.\"userId\" = $1))\n        WHERE fo.path = ANY($2)\n        ORDER BY fo.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_owner!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "isolated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "isolated"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_dedicated!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "dedicated_role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "dedicatedRole"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "share_role?: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "folder_permission",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "share_expires_at?",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "folder_permission",
+            "name": "expiresAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      null,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f112f12c6293b66b7b9b68a7a78d78df91fb7794a122fecb81a5df04d332e148"
+}

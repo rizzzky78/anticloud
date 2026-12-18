@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT 1 FROM file_mention WHERE \"fileId\" = $1 AND \"mentionedUserId\" = $2\n        ) AS \"mentioned!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mentioned!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8c56081acdf897144b90a05f721bc87e87c4000107a5f780225287532c19bb3c"
+}

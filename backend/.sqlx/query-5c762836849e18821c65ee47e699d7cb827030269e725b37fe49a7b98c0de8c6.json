@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT fo.\"ownerId\" AS owner_id, o.name AS \"owner_name?\", fo.isolated,\n                fo.\"dedicatedRole\" AS \"dedicated_role: Role\",\n                du.id AS \"dedicated_user_id?\", du.name AS \"dedicated_user_name?\",\n                g.id AS \"dedicated_group_id?\", g.name AS \"dedicated_group_name?\"\n            FROM folder fo\n            LEFT JOIN \"user\" o ON o.id = fo.\"ownerId\"\n            LEFT JOIN \"user\" du ON du.id = fo.\"dedicatedUserId\"\n            LEFT JOIN \"group\" g ON g.id = fo.\"dedicatedGroupId\"\n            WHERE fo.path = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "ownerId"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "isolated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "isolated"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "dedicated_role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "dedicatedRole"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "dedicated_user_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "dedicated_user_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "dedicated_group_id?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"group\"",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "dedicated_group_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"group\"",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "5c762836849e18821c65ee47e699d7cb827030269e725b37fe49a7b98c0de8c6"
+}
