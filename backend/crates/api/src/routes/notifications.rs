@@ -85,9 +85,18 @@ pub async fn stream_notifications(
     let sse = Sse::new(events).keep_alive(KeepAlive::new().interval(HEARTBEAT).text("ping"));
     (
         [
-            (header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream; charset=utf-8")),
-            (header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-transform")),
-            (header::HeaderName::from_static("x-accel-buffering"), HeaderValue::from_static("no")),
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/event-stream; charset=utf-8"),
+            ),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-cache, no-transform"),
+            ),
+            (
+                header::HeaderName::from_static("x-accel-buffering"),
+                HeaderValue::from_static("no"),
+            ),
         ],
         sse,
     )
@@ -167,7 +176,10 @@ pub async fn mark_read(
     tag = "notifications",
     responses((status = 200, body = Success))
 )]
-pub async fn mark_all_read(CurrentUser(user): CurrentUser, State(db): State<PgPool>) -> ApiResult<Json<Success>> {
+pub async fn mark_all_read(
+    CurrentUser(user): CurrentUser,
+    State(db): State<PgPool>,
+) -> ApiResult<Json<Success>> {
     notifications::mark_all_read(&db, &user.id).await?;
     Ok(Json(Success { success: true }))
 }
@@ -186,7 +198,10 @@ pub struct UnreadCount {
     tag = "notifications",
     responses((status = 200, body = UnreadCount))
 )]
-pub async fn unread_count(CurrentUser(user): CurrentUser, State(db): State<PgPool>) -> ApiResult<Json<UnreadCount>> {
+pub async fn unread_count(
+    CurrentUser(user): CurrentUser,
+    State(db): State<PgPool>,
+) -> ApiResult<Json<UnreadCount>> {
     Ok(Json(UnreadCount {
         count: notifications::unread_count(&db, &user.id).await?,
     }))

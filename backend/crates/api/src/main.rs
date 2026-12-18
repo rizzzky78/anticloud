@@ -64,9 +64,11 @@ async fn run(config: Config) -> anyhow::Result<()> {
     // streams end instead of holding the drain until the grace period.
     let hub = RealtimeHub::start(&ctx.redis);
     let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(false);
-    let server = axum::serve(listener, anticloud_api::app_with_hub(ctx, hub.clone())).with_graceful_shutdown(async move {
-        let _ = stop_rx.wait_for(|stop| *stop).await;
-    });
+    let server = axum::serve(listener, anticloud_api::app_with_hub(ctx, hub.clone())).with_graceful_shutdown(
+        async move {
+            let _ = stop_rx.wait_for(|stop| *stop).await;
+        },
+    );
     let mut server = tokio::spawn(async move { server.await });
 
     tokio::select! {

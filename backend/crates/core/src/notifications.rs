@@ -99,10 +99,10 @@ pub async fn list(db: &PgPool, user_id: &str, params: &ListNotifications) -> App
             message: row.message,
             read_at: row.read_at.map(iso),
             created_at: iso(row.created_at),
-            file: row.file_id.zip(row.file_display_name).map(|(id, display_name)| NotificationFile {
-                id,
-                display_name,
-            }),
+            file: row
+                .file_id
+                .zip(row.file_display_name)
+                .map(|(id, display_name)| NotificationFile { id, display_name }),
         })
         .collect();
     let next_cursor = if has_more {
