@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.sha256 AS \"sha256!\", MAX(f.size) AS \"size!\", COUNT(*) AS \"copies!\"\n        FROM file f\n        WHERE f.\"ownerId\" = $1 AND f.\"deletedAt\" IS NULL AND f.sha256 IS NOT NULL AND f.sha256 <> ''\n        GROUP BY f.sha256 HAVING COUNT(*) > 1\n        ORDER BY MAX(f.size) * (COUNT(*) - 1) DESC\n        LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sha256!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "copies!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "69172c48d51a65ec82d1f55124c75b5a9533d4f2ed77e08f078a7690850c2195"
+}

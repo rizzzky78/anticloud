@@ -1,0 +1,173 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id, v.version, v.\"mimeType\" AS mime_type, v.size, v.\"uploadedById\" AS uploaded_by_id,\n            u.name AS \"uploader_name?\", v.\"uploadedAt\" AS uploaded_at, v.\"createdAt\" AS created_at,\n            v.\"scanStatus\" AS \"scan_status: ScanStatus\", v.\"scanSignature\" AS scan_signature,\n            v.\"scannedAt\" AS scanned_at, v.\"scanEngine\" AS scan_engine\n        FROM file_version v LEFT JOIN \"user\" u ON u.id = v.\"uploadedById\"\n        WHERE v.\"fileId\" = $1 ORDER BY v.version DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mime_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "mimeType"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "uploaded_by_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "uploadedById"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "uploader_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "uploaded_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "uploadedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "scan_status: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scanStatus"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "scan_signature",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scanSignature"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "scanned_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scannedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "scan_engine",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scanEngine"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "3a70bd74e7f68d0e94fd58704325a35059ba576b083b535335831e4d63072940"
+}

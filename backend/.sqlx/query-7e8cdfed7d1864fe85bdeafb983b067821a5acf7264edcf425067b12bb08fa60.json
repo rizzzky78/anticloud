@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM file_star WHERE \"userId\" = $1 AND \"fileId\" = $2) AS \"starred!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "starred!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7e8cdfed7d1864fe85bdeafb983b067821a5acf7264edcf425067b12bb08fa60"
+}

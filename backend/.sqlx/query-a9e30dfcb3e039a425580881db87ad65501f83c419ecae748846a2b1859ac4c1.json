@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, \"displayName\" AS display_name, \"folderPath\" AS folder_path, sha256 AS \"sha256!\"\n        FROM file WHERE \"ownerId\" = $1 AND \"deletedAt\" IS NULL AND sha256 = ANY($2) ORDER BY \"createdAt\" ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "folder_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "folderPath"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sha256!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "sha256"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a9e30dfcb3e039a425580881db87ad65501f83c419ecae748846a2b1859ac4c1"
+}

@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id, f.\"ownerId\" AS owner_id, f.\"objectKey\" AS object_key, f.\"thumbnailKey\" AS thumbnail_key,\n            COALESCE(array_agg(v.\"objectKey\") FILTER (WHERE v.id IS NOT NULL), '{}') AS \"version_keys!\"\n        FROM file f LEFT JOIN file_version v ON v.\"fileId\" = f.id\n        WHERE f.id = ANY($1)\n        GROUP BY f.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "ownerId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "objectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "thumbnail_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "thumbnailKey"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "version_keys!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "1c13c202a16fdb9c68b5be8018c107bdc23d5ae6a352bcea0c249c6e747ad78b"
+}

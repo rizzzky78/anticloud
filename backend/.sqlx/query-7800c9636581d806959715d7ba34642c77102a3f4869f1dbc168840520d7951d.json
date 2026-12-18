@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sharing AS \"sharing: DriveSharing\", status AS \"status: DriveSyncStatus\",\n            \"webViewLink\" AS web_view_link\n        FROM drive_link WHERE \"fileId\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sharing: DriveSharing",
+        "type_info": {
+          "Custom": {
+            "name": "\"DriveSharing\"",
+            "kind": {
+              "Enum": [
+                "PRIVATE",
+                "PUBLIC"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "sharing"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status: DriveSyncStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"DriveSyncStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "SYNCED",
+                "ERROR"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "web_view_link",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "webViewLink"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "7800c9636581d806959715d7ba34642c77102a3f4869f1dbc168840520d7951d"
+}

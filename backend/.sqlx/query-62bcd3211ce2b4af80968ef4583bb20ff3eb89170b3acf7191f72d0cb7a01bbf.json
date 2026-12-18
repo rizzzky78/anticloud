@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"folderPath\" = $2 || substr(\"folderPath\", char_length($1) + 1)\n        WHERE \"folderPath\" = $1 OR starts_with(\"folderPath\", $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62bcd3211ce2b4af80968ef4583bb20ff3eb89170b3acf7191f72d0cb7a01bbf"
+}

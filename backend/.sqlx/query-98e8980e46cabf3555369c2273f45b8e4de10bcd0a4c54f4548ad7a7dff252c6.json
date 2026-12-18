@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.\"fileId\" FROM drive_link l JOIN file f ON f.id = l.\"fileId\"\n        WHERE f.\"folderPath\" = $1 OR starts_with(f.\"folderPath\", $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fileId",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "drive_link",
+            "name": "fileId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "98e8980e46cabf3555369c2273f45b8e4de10bcd0a4c54f4548ad7a7dff252c6"
+}

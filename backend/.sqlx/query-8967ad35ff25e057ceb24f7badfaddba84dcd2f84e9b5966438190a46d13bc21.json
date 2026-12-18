@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO file_version (id, \"fileId\", version, \"objectKey\", \"mimeType\", size, sha256, \"scanStatus\",\n            \"scanSignature\", \"scannedAt\", \"scanEngine\", \"uploadedById\", \"uploadedAt\")\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Timestamp",
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8967ad35ff25e057ceb24f7badfaddba84dcd2f84e9b5966438190a46d13bc21"
+}

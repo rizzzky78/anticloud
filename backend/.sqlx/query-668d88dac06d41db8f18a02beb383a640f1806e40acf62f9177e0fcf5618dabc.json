@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (\n            EXISTS (SELECT 1 FROM folder WHERE path = $1 OR starts_with(path, $2))\n            OR EXISTS (SELECT 1 FROM file WHERE \"deletedAt\" IS NULL AND (\"folderPath\" = $1 OR starts_with(\"folderPath\", $2)))\n        ) AS \"taken!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "668d88dac06d41db8f18a02beb383a640f1806e40acf62f9177e0fcf5618dabc"
+}

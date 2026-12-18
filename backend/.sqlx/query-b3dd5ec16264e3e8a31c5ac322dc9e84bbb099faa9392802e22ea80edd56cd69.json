@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET visibility = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "\"Visibility\"",
+            "kind": {
+              "Enum": [
+                "PUBLIC",
+                "PRIVATE"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3dd5ec16264e3e8a31c5ac322dc9e84bbb099faa9392802e22ea80edd56cd69"
+}

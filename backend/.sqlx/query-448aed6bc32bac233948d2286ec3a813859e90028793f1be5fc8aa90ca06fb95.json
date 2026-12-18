@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                    SELECT 1 FROM job WHERE type = 'DRIVE_SYNC' AND status IN ('PENDING', 'FAILED')\n                        AND payload->>'fileId' = $1\n                ) AS \"waiting!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "waiting!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "448aed6bc32bac233948d2286ec3a813859e90028793f1be5fc8aa90ca06fb95"
+}

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            (SELECT COUNT(*) FROM file WHERE \"deletedAt\" IS NULL) AS \"files!\",\n            (SELECT COUNT(*) FROM \"user\") AS \"users!\",\n            ((SELECT COALESCE(SUM(size), 0) FROM file) + (SELECT COALESCE(SUM(size), 0) FROM file_version))::bigint\n                AS \"bytes!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "files!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "users!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "6c09768c493096273fb2b4a9bec0920a8f8c226e5f7672eea810206da1f37d20"
+}
