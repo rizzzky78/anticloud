@@ -200,6 +200,7 @@ dependencies = [
  "anyhow",
  "async-compression",
  "async_zip",
+ "axum",
  "chrono",
  "fast_image_resize",
  "futures",

@@ -2,5 +2,6 @@
 
 pub mod archive;
 pub mod compression;
+pub mod drive;
 pub mod render;
 pub mod thumbnail;

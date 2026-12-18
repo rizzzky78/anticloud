@@ -2,11 +2,12 @@
 //! the `switch` in `worker.ts#main`).
 //!
 //! Every arm parses its typed payload first, so a malformed payload fails the attempt with a
-//! clear message. Compression, bulk archives and thumbnails are R10's handlers; maintenance
-//! (R9.3) and Drive sync / virus scans (R11) still return [`NotImplemented`]. `JobType` mirrors
+//! clear message. Compression, bulk archives and thumbnails are R10's handlers, Drive sync is
+//! R11.4's; maintenance (R9.3) and virus scans (R11.2) still return [`NotImplemented`]. `JobType` mirrors
 //! the Postgres enum, so there is no unknown type to handle here.
 
 use anticloud_core::ctx::Ctx;
+use anticloud_core::drive::DriveJob;
 use anticloud_core::jobs::{
     BulkArchivePayload, CompressionPayload, DriveSyncPayload, JobPayload, ThumbnailPayload, TtlExpiryPayload,
     VirusScanPayload, is_last_attempt,
@@ -15,7 +16,7 @@ use anticloud_core::model::{Job, JobType};
 use anyhow::Context;
 
 use crate::handlers::render::Renderer;
-use crate::handlers::{archive, compression, thumbnail};
+use crate::handlers::{archive, compression, drive, thumbnail};
 
 /// The handler of this job type has not been ported yet.
 #[derive(Debug, thiserror::Error)]
@@ -38,8 +39,10 @@ pub async fn dispatch(ctx: &Ctx, renderer: &Renderer, job: Job) -> anyhow::Resul
             thumbnail::generate_thumbnail(ctx, renderer, &payload.file_id, is_last_attempt(&job)).await
         }
         JobType::DriveSync => {
-            let _payload: DriveSyncPayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: DriveSyncPayload = payload(&job)?;
+            let drive_job: DriveJob =
+                serde_json::from_value(payload.0).context("invalid DriveSync job payload")?;
+            drive::run(ctx, drive_job).await
         }
         JobType::VirusScan => {
             let _payload: VirusScanPayload = payload(&job)?;
