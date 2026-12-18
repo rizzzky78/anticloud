@@ -31,7 +31,7 @@ use tracing::Level;
 
 use crate::error::ApiError;
 
-/// Default request deadline. Streaming routes opt out when they arrive (R4, R6).
+/// Default request deadline; `routes::streaming_router()` is mounted outside it.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Router state: the core [`Ctx`] behind a newtype, because the orphan rule forbids
@@ -74,11 +74,12 @@ pub fn app(ctx: Ctx) -> Router {
     let x_request_id = HeaderName::from_static("x-request-id");
     let state = AppState(ctx);
     let routes = routes::router()
-        .with_state(state.clone())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             REQUEST_TIMEOUT,
-        ));
+        ))
+        .merge(routes::streaming_router())
+        .with_state(state.clone());
     middleware::edge(routes, &state.0)
         .layer(CatchPanicLayer::custom(panic_response))
         .layer(PropagateRequestIdLayer::new(x_request_id.clone()))
