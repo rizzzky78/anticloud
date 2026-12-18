@@ -40,6 +40,8 @@ tracing-subscriber.workspace = true
 url.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
+dashmap.workspace = true
+futures.workspace = true
 
 [dev-dependencies]
 uuid.workspace = true
