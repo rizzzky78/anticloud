@@ -114,7 +114,7 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [ ] 0.1 workspace · 0.2 config · 0.3 error · 0.4 db/redis/s3/cache · 0.5 api+worker skeletons · 0.6 containers + compose profile
 
 ## R1 — Schema ownership (sqlx)
-- [ ] 1.1 baseline · 1.2 baseline marking + migrate · 1.3 typed rows/enums · 1.4 updatedAt defaults (needs approval) · 1.5 prisma demotion
+- [x] 1.1 baseline · 1.2 baseline marking + migrate · 1.3 typed rows/enums · 1.4 updatedAt defaults (pre-approved, §12) · 1.5 prisma demotion
 
 ## R2 — Identity bridge & edge security
 - [ ] 2.1 session verify · 2.2 internal auth bridge · 2.3 edge middleware · 2.4 caddy gateway
