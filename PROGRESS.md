@@ -123,7 +123,7 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 3.1 pure resolver · 3.2 folder model · 3.3 cached access · 3.4 SQL mirror + property test · 3.5 write gates
 
 ## R4 — Object storage & file bytes
-- [ ] 4.1 storage/checksum/sniff (done) · 4.2 scan/password/quota gates (done) · 4.3 download routes · 4.4 upload routes
+- [x] 4.1 storage/checksum/sniff · 4.2 scan/password/quota gates · 4.3 download routes · 4.4 upload routes (core::content; search-vector, duplicates and Drive-sync hooks wired at W3-B/W3-C/W4-B merge)
 
 ## R5 — Files, folders & lifecycle
 - [ ] 5.1 listings · 5.2 detail + mutations · 5.3 folders · 5.4 lifecycle/config · 5.5 versions/integrity/storage
