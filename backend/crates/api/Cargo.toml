@@ -27,6 +27,7 @@ tracing.workspace = true
 secrecy.workspace = true
 url.workspace = true
 validator.workspace = true
+utoipa.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
