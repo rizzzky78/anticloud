@@ -119,6 +119,7 @@ dependencies = [
  "http-body-util",
  "image",
  "percent-encoding",
+ "rand",
  "redis",
  "secrecy",
  "serde",

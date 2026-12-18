@@ -41,6 +41,7 @@ uuid.workspace = true
 image.workspace = true
 sha2.workspace = true
 hex.workspace = true
+rand.workspace = true
 
 [lints]
 workspace = true
