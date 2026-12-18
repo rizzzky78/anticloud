@@ -9,6 +9,8 @@
 #   - clamav               : clamd antivirus daemon (plan/phase-25), worker-only
 #   - gotenberg            : LibreOffice conversion API for office previews
 #                            (plan/phase-26), worker-only
+#   - anticloud-api / anticloud-worker-rs / anticloud-cli : Rust backend
+#                            (profile `rust`, off by default; RUST_MIGRATION.md R0.6)
 #
 # Topology:
 #                          host:3070 (HTTP)
@@ -178,6 +180,79 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  # ---------------------------------------------------------------------------
+  # Rust backend (RUST_MIGRATION.md R0.6). Profile `rust`: a plain `up` never
+  # starts these, so the default topology above is unchanged until R13.
+  # No published ports: only the gateway and Next.js reach the API.
+  #
+  #   docker compose --profile rust build
+  #   docker compose --profile rust up -d anticloud-api anticloud-worker-rs
+  #   docker compose --profile rust run --rm anticloud-cli check-config
+  # ---------------------------------------------------------------------------
+  anticloud-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: api
+    image: anticloud-api:latest
+    container_name: anticloud-api
+    restart: unless-stopped
+    profiles: ["rust"]
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - anticloud-net
+    # Distroless image: the binary probes its own /readyz.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/anticloud-api", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  anticloud-worker-rs:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: worker
+    image: anticloud-worker-rs:latest
+    container_name: anticloud-worker-rs
+    restart: unless-stopped
+    profiles: ["rust"]
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - anticloud-net
+
+  # One-shot operations image (`db migrate`, backfills). `up` runs `version`
+  # and exits; use `run --rm anticloud-cli <command>` for real work.
+  anticloud-cli:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: cli
+    image: anticloud-cli:latest
+    container_name: anticloud-cli
+    restart: "no"
+    profiles: ["rust"]
+    command: ["version"]
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - anticloud-net
 
 # =============================================================================
 # Persistent volumes.
