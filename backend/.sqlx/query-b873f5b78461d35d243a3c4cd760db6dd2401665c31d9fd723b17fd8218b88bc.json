@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"user\" SET role = $2, \"updatedAt\" = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b873f5b78461d35d243a3c4cd760db6dd2401665c31d9fd723b17fd8218b88bc"
+}

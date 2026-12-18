@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE folder SET \"ownerId\" = $2, \"updatedAt\" = $3 WHERE \"ownerId\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac816c442b4c92f1f1a6b9491c7c6ecc91a1f119b92555f7b8920eb432ea84a4"
+}

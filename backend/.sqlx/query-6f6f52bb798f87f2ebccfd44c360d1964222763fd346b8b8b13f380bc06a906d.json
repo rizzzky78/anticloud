@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_permission p USING file f\n               WHERE p.\"fileId\" = f.id AND p.\"userId\" = $1 AND f.\"ownerId\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f6f52bb798f87f2ebccfd44c360d1964222763fd346b8b8b13f380bc06a906d"
+}
