@@ -6,6 +6,7 @@
 //! extensions, so stacking extractors costs one Redis read. [`FileAccess`] is
 //! `withPermission` (R3.5): it resolves the caller's level on the `{id}` file of the route.
 //! [`ValidJson`] and [`ValidQuery`] deserialise and `validator::Validate` a request (§7.4).
+//! [`CronSecret`] guards the operational endpoints (`/api/metrics`, `/api/cron/expire`).
 
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -13,15 +14,20 @@ use std::sync::Arc;
 use anticloud_core::access::{AccessUser, require};
 use anticloud_core::client_ip::{CLIENT_IP_HEADER, client_ip_from};
 use anticloud_core::config::Config;
+use anticloud_core::crypto::constant_time_eq;
 use anticloud_core::error::AppError;
 use anticloud_core::model::Role;
 use anticloud_core::redis::RedisHandle;
 use anticloud_core::session::{AuthUser, current_user};
 use axum::Json;
 use axum::extract::{FromRef, FromRequest, FromRequestParts, Query, RawPathParams, Request};
-use axum::http::header::COOKIE;
+use axum::http::StatusCode;
+use axum::http::header::{AUTHORIZATION, COOKIE};
 use axum::http::request::Parts;
+use axum::response::{IntoResponse, Response};
+use secrecy::ExposeSecret;
 use serde::de::DeserializeOwned;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use validator::{Validate, ValidationErrors, ValidationErrorsKind};
 
@@ -313,4 +319,39 @@ fn first_message(errors: &ValidationErrors) -> String {
         }
     }
     "Invalid request".to_owned()
+}
+
+/// The caller presented `Authorization: Bearer <CRON_SECRET>` (`hasBearerSecret`): the
+/// scheduler and the metrics scraper, never a browser. Otherwise a plain-text
+/// `401 Unauthorized`, the body the TS cron and metrics routes answer.
+///
+/// Both sides are hashed with SHA-256 before the constant-time comparison (`safeEqual`), so
+/// neither the content nor the length of the secret leaks through timing.
+#[derive(Debug, Clone, Copy)]
+pub struct CronSecret;
+
+impl<S> FromRequestParts<S> for CronSecret
+where
+    S: Send + Sync,
+    Arc<Config>: FromRef<S>,
+{
+    type Rejection = Response;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        state: &S,
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        let config = Arc::<Config>::from_ref(state);
+        let presented = parts
+            .headers
+            .get(AUTHORIZATION)
+            .map_or(&b""[..], axum::http::HeaderValue::as_bytes);
+        let expected = format!("Bearer {}", config.cron_secret.expose_secret());
+        let valid = constant_time_eq(&Sha256::digest(presented), &Sha256::digest(expected.as_bytes()));
+        std::future::ready(if valid {
+            Ok(Self)
+        } else {
+            Err((StatusCode::UNAUTHORIZED, "Unauthorized").into_response())
+        })
+    }
 }

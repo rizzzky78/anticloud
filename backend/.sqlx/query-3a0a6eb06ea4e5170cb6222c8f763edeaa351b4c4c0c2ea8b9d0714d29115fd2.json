@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"scanStatus\" AS \"status: ScanStatus\", COUNT(*) AS \"count!\" FROM file GROUP BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanStatus"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "3a0a6eb06ea4e5170cb6222c8f763edeaa351b4c4c0c2ea8b9d0714d29115fd2"
+}

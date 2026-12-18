@@ -31,6 +31,7 @@ validator.workspace = true
 futures.workspace = true
 percent-encoding.workspace = true
 tokio-util.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
@@ -39,7 +40,6 @@ chrono.workspace = true
 tower.workspace = true
 uuid.workspace = true
 image.workspace = true
-sha2.workspace = true
 hex.workspace = true
 rand.workspace = true
 

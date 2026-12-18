@@ -10,6 +10,7 @@ mod health;
 mod mentions;
 mod notes;
 mod notifications;
+mod ops;
 mod public_share;
 mod search;
 mod share_links;
@@ -32,6 +33,7 @@ pub fn router() -> Router<AppState> {
         .merge(mentions::router())
         .merge(notes::router())
         .merge(notifications::router())
+        .merge(ops::router())
         .merge(public_share::router())
         .merge(search::router())
         .merge(share_links::router())
