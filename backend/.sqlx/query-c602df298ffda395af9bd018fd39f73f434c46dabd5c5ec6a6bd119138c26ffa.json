@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification (id, \"userId\", \"fileId\", type, message, \"createdAt\")\n           SELECT t.id, t.user_id, $3, $4, $5, $6\n           FROM UNNEST($1::text[], $2::text[]) AS t(id, user_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c602df298ffda395af9bd018fd39f73f434c46dabd5c5ec6a6bd119138c26ffa"
+}
