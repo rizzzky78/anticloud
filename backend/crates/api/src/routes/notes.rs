@@ -44,9 +44,14 @@ pub async fn current_note(
 
 /// `PUT /api/v1/files/{id}/note` body.
 #[derive(Debug, Deserialize, Validate, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct SaveNoteBody {
     /// New note body (at most 100 000 characters; empty clears the note).
     body: String,
+    /// Version the editor started from (0 for a new note). When set, a save against a newer
+    /// note is refused with `409 CONFLICT`; omitted, the save always appends.
+    #[validate(range(min = 0, message = "baseVersion must not be negative"))]
+    base_version: Option<i32>,
 }
 
 /// Save a new note version (collaborators only, not on read-only files). Two concurrent saves
@@ -77,7 +82,7 @@ pub async fn save_note(
         name: &user.name,
     };
     Ok(Json(
-        notes::save_note(&db, &redis, actor, &file_id, &body.body, &ip).await?,
+        notes::save_note(&db, &redis, actor, &file_id, &body.body, body.base_version, &ip).await?,
     ))
 }
 

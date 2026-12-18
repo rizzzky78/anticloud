@@ -96,14 +96,24 @@ async fn cache_note(redis: &RedisHandle, file_id: &str, note: &NoteSnapshot) -> 
         .map_err(AppError::internal)
 }
 
+/// The `409` of a save that lost against another one.
+fn stale_note() -> AppError {
+    AppError::conflict("The note was changed by someone else. Reload it and try again.")
+}
+
 /// Save a new note version (`saveNote`): collaborators only, not on read-only files. `body`
 /// must pass [`validate_body`].
+///
+/// `base_version` is the version the editor started from (0 for a new note). When given, the
+/// save is refused with `409` unless it is still the latest, so a stale editor cannot silently
+/// overwrite a newer note. `None` keeps the TS behaviour (always append).
 pub async fn save_note(
     db: &PgPool,
     redis: &RedisHandle,
     actor: Actor<'_>,
     file_id: &str,
     body: &str,
+    base_version: Option<i32>,
     ip: &str,
 ) -> AppResult<NoteSnapshot> {
     let user = AccessUser {
@@ -127,6 +137,7 @@ pub async fn save_note(
              INSERT INTO file_note (id, "fileId", version, body, "authorId", "createdAt")
              SELECT $1, $2, coalesce(max(version), 0) + 1, $3, $4, $5
              FROM file_note WHERE "fileId" = $2
+             HAVING $6::int4 IS NULL OR coalesce(max(version), 0) = $6
              RETURNING id, version, body, "authorId", "createdAt"
            )
            SELECT ins.id AS "id!", ins.version AS "version!", ins.body AS "body!",
@@ -137,15 +148,15 @@ pub async fn save_note(
         body,
         actor.id,
         Utc::now().naive_utc(),
+        base_version,
     )
-    .fetch_one(db)
+    .fetch_optional(db)
     .await
     .map_err(|err| match AppError::from(err) {
-        conflict if conflict.code() == AppErrorCode::Conflict => {
-            AppError::conflict("The note was changed by someone else. Reload it and try again.")
-        }
+        conflict if conflict.code() == AppErrorCode::Conflict => stale_note(),
         other => other,
-    })?;
+    })?
+    .ok_or_else(stale_note)?;
     let snapshot = NoteSnapshot {
         id: row.id,
         version: row.version,
