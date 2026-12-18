@@ -111,13 +111,13 @@ Plan: [`plan/ui/`](plan/ui/README.md). `⛔` = blocked on backend Phase 10.
 Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang cutover at R13; `main` must not be deployed on the old topology after R12.1.
 
 ## R0 — Workspace foundation
-- [ ] 0.1 workspace · 0.2 config · 0.3 error · 0.4 db/redis/s3/cache · 0.5 api+worker skeletons · 0.6 containers + compose profile
+- [x] 0.1 workspace · 0.2 config · 0.3 error · 0.4 db/redis/s3/cache · 0.5 api+worker skeletons · 0.6 containers + compose profile
 
 ## R1 — Schema ownership (sqlx)
 - [x] 1.1 baseline · 1.2 baseline marking + migrate · 1.3 typed rows/enums · 1.4 updatedAt defaults (pre-approved, §12) · 1.5 prisma demotion
 
 ## R2 — Identity bridge & edge security
-- [ ] 2.1 session verify · 2.2 internal auth bridge · 2.3 edge middleware · 2.4 caddy gateway
+- [ ] 2.1 session verify · 2.2 internal auth bridge (done) · 2.3 edge middleware · 2.4 caddy gateway (done)
 
 ## R3 — Authorization
 - [ ] 3.1 pure resolver · 3.2 folder model · 3.3 cached access · 3.4 SQL mirror + property test · 3.5 write gates
