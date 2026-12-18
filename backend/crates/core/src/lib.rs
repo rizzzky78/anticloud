@@ -14,6 +14,7 @@ pub mod clamav;
 pub mod client_ip;
 pub mod compression;
 pub mod config;
+pub mod content;
 pub mod content_headers;
 pub mod crypto;
 pub mod ctx;
