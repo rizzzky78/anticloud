@@ -36,6 +36,7 @@ pub mod model;
 pub mod notes;
 pub mod notifications;
 pub mod notify;
+pub mod ops;
 pub mod paths;
 pub mod preview_kind;
 pub mod previews;
