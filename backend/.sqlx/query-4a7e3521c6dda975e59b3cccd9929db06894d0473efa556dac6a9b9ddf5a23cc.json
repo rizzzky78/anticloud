@@ -1,0 +1,198 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, \"fileId\" AS file_id, version, \"objectKey\" AS object_key, \"mimeType\" AS mime_type, size,\n            sha256, \"scanStatus\" AS \"scan_status: ScanStatus\", \"scanSignature\" AS scan_signature,\n            \"scannedAt\" AS scanned_at, \"scanEngine\" AS scan_engine, \"uploadedById\" AS uploaded_by_id,\n            \"uploadedAt\" AS uploaded_at, \"createdAt\" AS created_at\n        FROM file_version WHERE id = $1 AND \"fileId\" = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "file_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "fileId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "objectKey"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mime_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "mimeType"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "sha256",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "scan_status: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scanStatus"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "scan_signature",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scanSignature"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "scanned_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scannedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "scan_engine",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "scanEngine"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "uploaded_by_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "uploadedById"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "uploaded_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "uploadedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "createdAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "4a7e3521c6dda975e59b3cccd9929db06894d0473efa556dac6a9b9ddf5a23cc"
+}

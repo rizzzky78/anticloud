@@ -2,6 +2,8 @@
 //! line here, in alphabetical order (`RUST_MIGRATION.md` §9.4).
 
 mod downloads;
+mod files;
+mod folders;
 mod health;
 mod uploads;
 
@@ -11,7 +13,10 @@ use crate::AppState;
 
 /// All routes of the API that run under the request deadline.
 pub fn router() -> Router<AppState> {
-    Router::new().merge(health::router())
+    Router::new()
+        .merge(files::router())
+        .merge(folders::router())
+        .merge(health::router())
 }
 
 /// Routes whose bodies stream for as long as the transfer takes: mounted outside the request

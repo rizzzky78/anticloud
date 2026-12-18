@@ -7,7 +7,7 @@ pub mod sql;
 pub mod write;
 
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 
 pub use cache::{access_for, invalidate, require, require_contributor};
 pub use folders::{FolderAccess, assert_can_upload, folder_access};

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name, \"dedicatedUserId\" AS dedicated_user_id, \"dedicatedGroupId\" AS dedicated_group_id\n        FROM folder WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "dedicated_user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "dedicatedUserId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "dedicated_group_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "dedicatedGroupId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "0aee525dd7a55e8f6352334a6da0661b83c7ebf7eb89327da5e2106357feb1ae"
+}

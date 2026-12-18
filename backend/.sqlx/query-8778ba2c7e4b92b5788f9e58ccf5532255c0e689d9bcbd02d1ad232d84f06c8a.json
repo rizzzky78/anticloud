@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"objectKey\" = $2, \"mimeType\" = $3, size = $4, \"scanStatus\" = $5,\n            \"scanSignature\" = $6, \"scannedAt\" = $7, \"scanEngine\" = $8, \"thumbnailKey\" = NULL,\n            \"thumbnailFailedAt\" = NULL, \"displayName\" = COALESCE($9, \"displayName\")\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Timestamp",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8778ba2c7e4b92b5788f9e58ccf5532255c0e689d9bcbd02d1ad232d84f06c8a"
+}

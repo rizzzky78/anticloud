@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(d.day, 'YYYY-MM-DD') AS \"day!\", COUNT(f.id) AS \"files!\",\n            COALESCE(SUM(f.size), 0)::bigint AS \"bytes!\"\n        FROM generate_series((current_date - 29)::timestamp, current_date::timestamp, interval '1 day') AS d(day)\n        LEFT JOIN file f ON f.\"ownerId\" = $1 AND f.\"deletedAt\" IS NULL\n            AND f.\"createdAt\" >= d.day AND f.\"createdAt\" < d.day + interval '1 day'\n        GROUP BY d.day ORDER BY d.day",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "files!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "42d73f8bb66a57549bf4836d2cc09400d40029a72af837a07deb5944b308bb60"
+}

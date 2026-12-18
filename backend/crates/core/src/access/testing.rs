@@ -28,6 +28,10 @@ impl<'a> Seed<'a> {
         Self { db }
     }
 
+    pub(crate) fn db(&self) -> &PgPool {
+        self.db
+    }
+
     pub(crate) async fn user(&self, role: Role) -> String {
         let id = new_cuid();
         sqlx::query(
@@ -187,5 +191,44 @@ impl<'a> Seed<'a> {
     /// Run a statement whose first parameter is `id` (flags, soft-delete, expiry).
     pub(crate) async fn exec(&self, sql: &'static str, id: &str) {
         sqlx::query(sql).bind(id).execute(self.db).await.unwrap();
+    }
+}
+
+/// A `Ctx` whose pool is the `#[sqlx::test]` database, on the dev Redis and MinIO (bucket
+/// `anticloud-test`, created on first use).
+pub(crate) async fn ctx(db: &PgPool) -> crate::ctx::Ctx {
+    let env = |name: &str, fallback: &str| std::env::var(name).unwrap_or_else(|_| fallback.to_owned());
+    let map: std::collections::HashMap<String, String> = [
+        ("DATABASE_URL", env("DATABASE_URL", "postgres://unused")),
+        ("REDIS_URL", env("TEST_REDIS_URL", "redis://redis:6379")),
+        ("MINIO_ENDPOINT", env("TEST_MINIO_ENDPOINT", "minio")),
+        ("MINIO_PORT", env("TEST_MINIO_PORT", "9000")),
+        ("MINIO_ACCESS_KEY", env("TEST_MINIO_ACCESS_KEY", "anticloud-dev")),
+        (
+            "MINIO_SECRET_KEY",
+            env("TEST_MINIO_SECRET_KEY", "anticloud-dev-secret"),
+        ),
+        ("MINIO_BUCKET", "anticloud-test".to_owned()),
+        (
+            "BETTER_AUTH_SECRET",
+            "test-better-auth-secret-0123456789abcdef".to_owned(),
+        ),
+        ("BETTER_AUTH_URL", "http://localhost:3070".to_owned()),
+        ("APP_URL", "http://localhost:3070".to_owned()),
+        ("CRON_SECRET", "test-cron-secret-0123".to_owned()),
+        (
+            "INTERNAL_API_SECRET",
+            "test-internal-secret-0123456789abcdef".to_owned(),
+        ),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v))
+    .collect();
+    let config = crate::config::Config::from_map(&map).unwrap();
+    let ctx = crate::ctx::Ctx::connect(config, 5).unwrap();
+    ctx.storage.ensure_bucket().await.unwrap();
+    crate::ctx::Ctx {
+        db: db.clone(),
+        ..ctx
     }
 }

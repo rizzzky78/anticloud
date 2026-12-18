@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            CASE\n                WHEN f.\"mimeType\" LIKE 'image/%' THEN 'Images'\n                WHEN f.\"mimeType\" LIKE 'video/%' THEN 'Videos'\n                WHEN f.\"mimeType\" LIKE 'audio/%' THEN 'Audio'\n                WHEN f.\"mimeType\" = 'application/pdf'\n                    OR f.\"mimeType\" LIKE 'text/%'\n                    OR f.\"mimeType\" LIKE 'application/vnd.openxmlformats-officedocument%'\n                    OR f.\"mimeType\" LIKE 'application/vnd.oasis.opendocument%'\n                    OR f.\"mimeType\" IN ('application/msword', 'application/vnd.ms-excel',\n                        'application/vnd.ms-powerpoint', 'application/rtf')\n                    THEN 'Documents'\n                WHEN f.\"mimeType\" IN ('application/zip', 'application/gzip', 'application/x-gzip',\n                        'application/x-7z-compressed', 'application/x-rar-compressed', 'application/vnd.rar',\n                        'application/x-tar', 'application/x-bzip2', 'application/x-xz')\n                    THEN 'Archives'\n                ELSE 'Other'\n            END AS \"category!\",\n            COUNT(*) AS \"files!\",\n            COALESCE(SUM(f.size), 0)::bigint AS \"bytes!\"\n        FROM file f\n        WHERE f.\"deletedAt\" IS NULL AND ($1::text IS NULL OR f.\"ownerId\" = $1)\n        GROUP BY 1\n        ORDER BY 3 DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "files!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f610bc8116c60a58c7858a4ce21ca083cef1f9722e5182a5cb8f5525cffb5edb"
+}

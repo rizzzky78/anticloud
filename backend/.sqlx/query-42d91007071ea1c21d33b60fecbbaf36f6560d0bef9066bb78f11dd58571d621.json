@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"deletedAt\" = $3\n        WHERE \"deletedAt\" IS NULL AND (\"folderPath\" = $1 OR starts_with(\"folderPath\", $2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42d91007071ea1c21d33b60fecbbaf36f6560d0bef9066bb78f11dd58571d621"
+}

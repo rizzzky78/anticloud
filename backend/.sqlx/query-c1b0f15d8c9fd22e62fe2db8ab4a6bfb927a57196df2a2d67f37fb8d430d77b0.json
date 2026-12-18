@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.owner_id AS \"owner_id!\", SUM(t.bytes)::bigint AS \"bytes!\", u.name AS \"name?\"\n        FROM (\n            SELECT f.\"ownerId\" AS owner_id, f.size AS bytes FROM file f WHERE f.\"ownerId\" IS NOT NULL\n            UNION ALL\n            SELECT f.\"ownerId\", v.size FROM file_version v JOIN file f ON f.id = v.\"fileId\"\n            WHERE f.\"ownerId\" IS NOT NULL\n        ) t LEFT JOIN \"user\" u ON u.id = t.owner_id\n        GROUP BY t.owner_id, u.name\n        ORDER BY 2 DESC\n        LIMIT 10",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "c1b0f15d8c9fd22e62fe2db8ab4a6bfb927a57196df2a2d67f37fb8d430d77b0"
+}

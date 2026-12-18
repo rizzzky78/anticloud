@@ -26,11 +26,11 @@ tower-http.workspace = true
 tracing.workspace = true
 secrecy.workspace = true
 url.workspace = true
+utoipa.workspace = true
 validator.workspace = true
 futures.workspace = true
 percent-encoding.workspace = true
 tokio-util.workspace = true
-utoipa.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true

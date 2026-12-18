@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE drive_link SET sharing = 'PRIVATE', status = 'PENDING'\n            WHERE \"fileId\" = $1 AND sharing = 'PUBLIC'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5345b309e897ec1b517a33196c684f0a552b6b8da16913102f681dbb060ef69a"
+}

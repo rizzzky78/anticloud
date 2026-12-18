@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO folder (id, path, name, \"ownerId\") VALUES ($1, $2, $3, $4) ON CONFLICT (path) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f48c4a4cf66a4305f5a49bb16abb5485c225ba0153a353d934f1d9ff96f84b4b"
+}
