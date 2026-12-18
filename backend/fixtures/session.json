@@ -1,0 +1,7 @@
+{
+  "generatedBy": "tests/helpers/generate-session-fixture.ts",
+  "secret": "anticloud-rust-fixture-secret-0123456789abcdef",
+  "cookieValue": "E09uMccvljM4NnElJPqg7wfxDvXHjeZw.5H24%2Ftq8zSrSqPO7ZyWm3sMfZCjhqiwfYwo%2FYBQR4ao%3D",
+  "token": "E09uMccvljM4NnElJPqg7wfxDvXHjeZw",
+  "record": "{\"session\":{\"id\":\"w5WCqXZ4xRqQhsNLSAOlRMvq6d5Go4VB\",\"ipAddress\":\"\",\"userAgent\":\"\",\"expiresAt\":\"2026-12-25T00:57:41.043Z\",\"userId\":\"StL5bxPjWoQrGOjUUG12efovZWHJ4AO6\",\"token\":\"E09uMccvljM4NnElJPqg7wfxDvXHjeZw\",\"createdAt\":\"2026-12-18T00:57:41.043Z\",\"updatedAt\":\"2026-12-18T00:57:41.043Z\"},\"user\":{\"name\":\"Jane Doe\",\"email\":\"jane.doe@example.com\",\"emailVerified\":false,\"createdAt\":\"2026-12-18T00:57:41.040Z\",\"updatedAt\":\"2026-12-18T00:57:41.040Z\",\"username\":\"jane\",\"displayUsername\":\"jane\",\"twoFactorEnabled\":false,\"role\":\"VIEWER\",\"id\":\"StL5bxPjWoQrGOjUUG12efovZWHJ4AO6\"}}"
+}
