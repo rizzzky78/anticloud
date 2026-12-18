@@ -560,7 +560,7 @@ fn check_exact_len(read: u64, expected_len: Option<u64>) -> AppResult<()> {
 }
 
 fn length_mismatch() -> AppError {
-    AppError::bad_request("Content-Length does not match the uploaded body")
+    AppError::bad_request("Upload was incomplete. Please try again.")
 }
 
 /// Upload one multipart part.
