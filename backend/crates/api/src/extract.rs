@@ -3,20 +3,23 @@
 //! [`CurrentUser`] rejects with `401 UNAUTHORIZED`, [`MaybeUser`] lets guests through (public
 //! file links, share routes, the public browser) and [`RequireRole`] adds a system-role gate
 //! (`403 FORBIDDEN`). The session is resolved once per request and cached in the request
-//! extensions, so stacking extractors costs one Redis read.
+//! extensions, so stacking extractors costs one Redis read. [`FileAccess`] is
+//! `withPermission` (R3.5): it resolves the caller's level on the `{id}` file of the route.
 
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+use anticloud_core::access::{AccessUser, require};
 use anticloud_core::client_ip::{CLIENT_IP_HEADER, client_ip_from};
 use anticloud_core::config::Config;
 use anticloud_core::error::AppError;
 use anticloud_core::model::Role;
 use anticloud_core::redis::RedisHandle;
 use anticloud_core::session::{AuthUser, current_user};
-use axum::extract::{FromRef, FromRequestParts};
+use axum::extract::{FromRef, FromRequestParts, RawPathParams};
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
+use sqlx::PgPool;
 
 use crate::error::ApiError;
 
@@ -104,6 +107,30 @@ impl MinRole for Admin {
     const ROLE: Role = Role::Admin;
 }
 
+/// `GUEST` or above (any resolved access, anonymous public files included).
+#[derive(Debug, Clone, Copy)]
+pub struct Guest;
+
+impl MinRole for Guest {
+    const ROLE: Role = Role::Guest;
+}
+
+/// `VIEWER` or above.
+#[derive(Debug, Clone, Copy)]
+pub struct Viewer;
+
+impl MinRole for Viewer {
+    const ROLE: Role = Role::Viewer;
+}
+
+/// `EDITOR` or above (file-level tiers only).
+#[derive(Debug, Clone, Copy)]
+pub struct Editor;
+
+impl MinRole for Editor {
+    const ROLE: Role = Role::Editor;
+}
+
 /// `SUPERADMIN` only.
 #[derive(Debug, Clone, Copy)]
 pub struct Superadmin;
@@ -142,6 +169,56 @@ where
             )));
         }
         Ok(Self(user, PhantomData))
+    }
+}
+
+/// The caller's resolved level on the route's `{id}` file, at least `M::ROLE`
+/// (`withPermission`): `404` when the file does not exist, `403 FORBIDDEN` below `M::ROLE`.
+/// Guests resolve too, so `FileAccess<Guest>` serves public files. Soft-delete, expiry and the
+/// read-only flag stay the handler's job (`core::access::write`), as in TS.
+#[derive(Debug, Clone)]
+pub struct FileAccess<M: MinRole> {
+    /// The `{id}` path parameter.
+    pub file_id: String,
+    /// The caller, `None` for guests.
+    pub user: Option<AuthUser>,
+    /// The resolved level (at least `M::ROLE`).
+    pub level: Role,
+    marker: PhantomData<M>,
+}
+
+impl<S, M> FromRequestParts<S> for FileAccess<M>
+where
+    S: Send + Sync,
+    M: MinRole + Send + Sync,
+    RedisHandle: FromRef<S>,
+    Arc<Config>: FromRef<S>,
+    PgPool: FromRef<S>,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let params = RawPathParams::from_request_parts(parts, state)
+            .await
+            .map_err(|_| ApiError(AppError::not_found("File not found")))?;
+        let file_id = params
+            .iter()
+            .find_map(|(name, value)| (name == "id").then(|| value.to_owned()))
+            .ok_or_else(|| ApiError(AppError::not_found("File not found")))?;
+        let user = resolve(parts, state).await?;
+        let db = PgPool::from_ref(state);
+        let redis = RedisHandle::from_ref(state);
+        let access_user = user.as_ref().map(|u| AccessUser {
+            id: &u.id,
+            role: u.role,
+        });
+        let level = require(&db, &redis, access_user, &file_id, M::ROLE).await?;
+        Ok(Self {
+            file_id,
+            user,
+            level,
+            marker: PhantomData,
+        })
     }
 }
 
