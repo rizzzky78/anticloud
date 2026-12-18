@@ -2,7 +2,8 @@
 //!
 //! - [`update_search_vector`] rebuilds a file's `searchVector` from its name (A), tags (B),
 //!   mentioned usernames (C) and current note (D). Services call it at the same points as TS:
-//!   create, rename, tag change, mention change, note save.
+//!   create, rename, tag change, mention change, note save. [`index_file`] is both steps for
+//!   the upload paths.
 //! - [`invalidate_user_search_cache`] bumps the global `search:epoch`; every cached result
 //!   page embeds it, so one bump orphans every user's cached pages. Other per-user caches of
 //!   visibility-derived data key on [`current_search_epoch`] too.
@@ -86,6 +87,15 @@ pub async fn invalidate_user_search_cache(redis: &RedisHandle) -> AppResult<()> 
         .await
         .map_err(AppError::internal)?;
     Ok(())
+}
+
+/// Make a new or changed file findable at once: rebuild its `searchVector`, then bump the
+/// search epoch (`updateSearchVector(id).then(() => invalidateUserSearchCache())` in the TS
+/// upload routes). Byte routes run it as a best-effort follow-up; a failure must not fail the
+/// upload, so callers log the error instead of returning it.
+pub async fn index_file(db: &PgPool, redis: &RedisHandle, file_id: &str) -> AppResult<()> {
+    update_search_vector(db, file_id).await?;
+    invalidate_user_search_cache(redis).await
 }
 
 /// Cached result-page lifetime.
