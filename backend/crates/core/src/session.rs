@@ -69,7 +69,7 @@ struct UserPart {
 /// Value of the first cookie named `name` in a `Cookie` header, parsed like better-call's
 /// `parseCookies` (first occurrence wins, surrounding double quotes dropped). Percent-decoding
 /// happens in [`verify_session_cookie`].
-fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
     header.split(';').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;
         if k.trim() != name {
