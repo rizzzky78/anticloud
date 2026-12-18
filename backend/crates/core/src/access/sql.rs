@@ -137,7 +137,7 @@ mod tests {
 
     #[sqlx::test(migrations = "../../migrations")]
     async fn sql_mirror_matches_the_resolver(db: PgPool) {
-        let mut rng = Rng(0x5EED_A11C_E55);
+        let mut rng = Rng(0x05EE_DA11_CE55);
         let seed = Seed::new(&db);
         let now = now_utc();
 
@@ -169,11 +169,11 @@ mod tests {
             match rng.below(3) {
                 0 => {
                     seed.dedicate(&folder, rng.pick(&ids), false, rng.pick(&ROLES))
-                        .await
+                        .await;
                 }
                 1 => {
                     seed.dedicate(&folder, &groups[rng.below(groups.len())], true, rng.pick(&ROLES))
-                        .await
+                        .await;
                 }
                 _ => {}
             }

@@ -275,7 +275,7 @@ The host has no Rust toolchain or C compiler. All cargo work runs in a container
 | `redis` | `redis:7.4-alpine` | 56380 | |
 | `minio` | `cgr.dev/chainguard/minio:latest` | 59100 / 59101 | |
 | `mailpit` | `axllent/mailpit` | 58025 (UI) | SMTP sink for R7.6 |
-| `cargo` (profile `tools`) | `anticloud-rust-toolbox:1.100`, built from `backend/dev.Dockerfile`: `rust:1.100-bookworm` + `clang`, `cmake`, `pkg-config`, `sqlx-cli`, and the preview tools (`poppler-utils`, `ffmpeg`, fonts) for renderer tests | — | toolbox: `/work` = the worktree root, `CARGO_HOME` cache volume `cargo-home`, shared `CARGO_TARGET_DIR=/target` volume `cargo-target`, `DATABASE_URL=postgres://anticloud:anticloud_dev@postgres:5432/anticloud_dev`, plus Redis/MinIO env for tests |
+| `cargo` (profile `tools`) | `anticloud-rust-toolbox:1.100`, built from `backend/dev.Dockerfile`: `rust:1.100-bookworm` + `clang`, `cmake`, `pkg-config`, `sqlx-cli`, and the preview tools (`poppler-utils`, `ffmpeg`, fonts) for renderer tests | — | toolbox: `/work` = the worktree root, `CARGO_HOME` cache volume `cargo-home`, `cargo-target` volume with one `CARGO_TARGET_DIR=/target/${CARGO_SLOT:-main}` per worktree (sessions export `CARGO_SLOT=<wp-id>`, because every worktree mounts at `/work` and a shared dir runs foreign builds), `DATABASE_URL=postgres://anticloud:anticloud_dev@postgres:5432/anticloud_dev`, plus Redis/MinIO env for tests |
 
 Commands (from any worktree root; PowerShell or bash). The toolbox's working directory is `/work/backend`:
 
@@ -751,7 +751,7 @@ Streaming routes get `DefaultBodyLimit::disable()` and **no** `TimeoutLayer`. An
 
 ##### R4.4 — Upload routes
 - Upload, replace, share-link upload, avatar POST/DELETE. Producers for thumbnail/scan jobs go through `core::jobs::enqueue` (R9.1 defines it; until R9 lands, the producer writes the same row + `RPUSH` contract, so the TS worker can still drain it).
-- **Accept:** a 2 GiB upload completes with RSS staying under 150 MiB; quota overflow → 409 before any byte is stored; a wrong `Content-Length` → 400 with the object aborted; a replace keeps at most `FILE_VERSION_LIMIT` versions and deletes the pruned objects.
+- **Accept:** a 2 GiB upload completes with RSS staying under 150 MiB; quota overflow → 400 `BAD_REQUEST` (TS `assertWithinQuota` parity) before any byte is stored; a wrong `Content-Length` → 400 with the object aborted; a replace keeps at most `FILE_VERSION_LIMIT` versions and deletes the pruned objects.
 
 #### 5. Risks & ceilings
 

@@ -363,6 +363,10 @@ pub struct FolderDedication {
 /// What a user may do with a folder path (`FolderAccess` in TS, same JSON shape).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the TS `FolderAccess` JSON shape the client reads"
+)]
 pub struct FolderAccess {
     /// The path asked about.
     pub path: String,

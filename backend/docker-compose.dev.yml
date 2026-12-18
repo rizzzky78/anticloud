@@ -68,7 +68,10 @@ services:
       - cargo-git:/usr/local/cargo/git
       - cargo-target:/target
     environment:
-      CARGO_TARGET_DIR: /target
+      # One build dir per worktree: every worktree mounts at /work, so a shared
+      # dir lets cargo reuse or run another worktree's build. Set CARGO_SLOT to
+      # your work-package id (e.g. CARGO_SLOT=w3a); unset means main.
+      CARGO_TARGET_DIR: /target/${CARGO_SLOT:-main}
       CARGO_TERM_COLOR: always
       DATABASE_URL: postgres://anticloud:anticloud_dev@postgres:5432/anticloud_dev
       TEST_REDIS_URL: redis://redis:6379
