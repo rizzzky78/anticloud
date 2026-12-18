@@ -217,7 +217,9 @@ async fn app_only_content(State(edge): State<Arc<Edge>>, request: Request, next:
 
 /// Anonymous bearer-token routes (share links, permanent URLs).
 fn is_token_route(path: &str) -> bool {
-    path.starts_with("/api/s/") || path.starts_with("/api/files/p/")
+    path.starts_with("/api/s/")
+        || path.starts_with("/api/files/p/")
+        || path.starts_with("/api/v1/public/share/")
 }
 
 /// Per-address throttle on token routes; fails open so a Redis outage never takes shared
@@ -269,6 +271,7 @@ mod tests {
         assert!(is_token_route("/api/s/tok"));
         assert!(is_token_route("/api/files/p/abc"));
         assert!(!is_token_route("/api/files/abc"));
+        assert!(is_token_route("/api/v1/public/share/tok"));
         assert_eq!(file_id("/api/files/abc"), Some("abc"));
         assert_eq!(file_id("/api/files/abc/versions"), None);
         assert_eq!(file_id("/api/files/"), None);

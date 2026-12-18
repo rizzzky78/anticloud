@@ -28,6 +28,7 @@ secrecy.workspace = true
 url.workspace = true
 validator.workspace = true
 utoipa.workspace = true
+tokio-util.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
