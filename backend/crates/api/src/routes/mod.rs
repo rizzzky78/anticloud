@@ -3,6 +3,7 @@
 
 mod audit;
 mod downloads;
+mod drive;
 mod files;
 mod folders;
 mod groups;
@@ -25,6 +26,7 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(audit::router())
+        .merge(drive::router())
         .merge(files::router())
         .merge(folders::router())
         .merge(groups::router())
