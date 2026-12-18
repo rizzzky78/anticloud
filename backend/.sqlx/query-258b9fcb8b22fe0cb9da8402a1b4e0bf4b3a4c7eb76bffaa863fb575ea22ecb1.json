@@ -1,0 +1,188 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET status = 'RUNNING', \"startedAt\" = $2\n            WHERE id = $1 AND status IN ('PENDING', 'FAILED')\n            RETURNING id, type AS \"kind: JobType\", status AS \"status: JobStatus\", payload, attempts,\n                \"maxAttempts\" AS max_attempts, result, error, \"startedAt\" AS started_at,\n                \"completedAt\" AS completed_at, \"createdAt\" AS created_at, \"updatedAt\" AS updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: JobType",
+        "type_info": {
+          "Custom": {
+            "name": "\"JobType\"",
+            "kind": {
+              "Enum": [
+                "TTL_EXPIRY",
+                "BULK_ARCHIVE",
+                "COMPRESSION",
+                "THUMBNAIL",
+                "DRIVE_SYNC",
+                "VIRUS_SCAN"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status: JobStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"JobStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "RUNNING",
+                "COMPLETED",
+                "FAILED",
+                "DEAD_LETTER"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "payload",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "max_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "maxAttempts"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "result",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "result"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "started_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "startedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "completed_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "completedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "createdAt"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "updatedAt"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "258b9fcb8b22fe0cb9da8402a1b4e0bf4b3a4c7eb76bffaa863fb575ea22ecb1"
+}
