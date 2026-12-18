@@ -26,6 +26,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/files/{id}/tags/{tag}", delete(remove_tag))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(add_tag, remove_tag, autocomplete))]
+pub(crate) struct ApiDoc;
+
 /// The access identity of a signed-in caller.
 pub(super) fn access_user(user: &AuthUser) -> AccessUser<'_> {
     AccessUser {

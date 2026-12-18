@@ -33,6 +33,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/s/{token}/otp", post(send_otp))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(landing, open, send_otp, content, zip, upload))]
+pub(crate) struct ApiDoc;
+
 /// Public share routes whose bodies stream for as long as the transfer takes: shared bytes,
 /// folder ZIPs and request-link uploads (mounted outside the request deadline).
 pub fn streaming_router() -> Router<AppState> {
@@ -72,7 +77,7 @@ struct ContentParams {
 }
 
 /// Landing-page data: why the link is unavailable, its gate, or its content.
-#[utoipa::path(get, path = "/api/v1/public/share/{token}", tag = "public-share",
+#[utoipa::path(get, path = "/api/v1/public/share/{token}", tag = "public-share", security(()),
     params(("token" = String, Path), ("dir" = Option<String>, Query), ("file" = Option<String>, Query)),
     responses((status = 200, body = PublicShareView)))]
 async fn landing(
@@ -119,7 +124,7 @@ fn grant_header(grant: &GrantCookie) -> Option<HeaderValue> {
 
 /// Open a gated link in this browser (`openShareLink`); sets the grant cookie on success.
 /// Always `200 { ok, message? }`, like the server action.
-#[utoipa::path(post, path = "/api/s/{token}/open", tag = "public-share",
+#[utoipa::path(post, path = "/api/s/{token}/open", tag = "public-share", security(()),
     params(("token" = String, Path)), request_body = OpenBody, responses((status = 200, body = PublicResult)))]
 async fn open(
     State(state): State<AppState>,
@@ -154,7 +159,7 @@ async fn open(
 }
 
 /// Email a one-time code to an OTP link's recipient (`sendShareOtp`).
-#[utoipa::path(post, path = "/api/s/{token}/otp", tag = "public-share",
+#[utoipa::path(post, path = "/api/s/{token}/otp", tag = "public-share", security(()),
     params(("token" = String, Path)), responses((status = 200, body = PublicResult)))]
 async fn send_otp(
     State(state): State<AppState>,
@@ -212,7 +217,7 @@ fn bytes_response(shared: SharedBytes) -> Response {
 
 /// The file of a FILE link, or `?file=` of a FOLDER link: inline with `?preview=1`,
 /// otherwise a counted download.
-#[utoipa::path(get, path = "/api/s/{token}", tag = "public-share",
+#[utoipa::path(get, path = "/api/s/{token}", tag = "public-share", security(()),
     params(("token" = String, Path), ("file" = Option<String>, Query), ("preview" = Option<String>, Query)),
     responses((status = 200, description = "File bytes"), (status = 401), (status = 403), (status = 404),
         (status = 410), (status = 415), (status = 423)))]
@@ -247,7 +252,7 @@ fn zip_response(shared: SharedZip) -> Response {
 }
 
 /// A FOLDER link's folder (or `?dir=` subfolder) as one streamed ZIP.
-#[utoipa::path(get, path = "/api/s/{token}/zip", tag = "public-share",
+#[utoipa::path(get, path = "/api/s/{token}/zip", tag = "public-share", security(()),
     params(("token" = String, Path), ("dir" = Option<String>, Query)),
     responses((status = 200, description = "ZIP stream"), (status = 400), (status = 401), (status = 403),
         (status = 404), (status = 410), (status = 429)))]
@@ -271,7 +276,7 @@ async fn zip(
 /// Anonymous upload into a REQUEST link's folder. The body is the raw file (streamed, never
 /// buffered); headers: `Content-Length` (required), `X-Display-Name` (URI-encoded, required),
 /// `Content-Type`, `X-Uploader-Name` (URI-encoded, optional, shown to the owner).
-#[utoipa::path(post, path = "/api/s/{token}/upload", tag = "public-share",
+#[utoipa::path(post, path = "/api/s/{token}/upload", tag = "public-share", security(()),
     params(("token" = String, Path)),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"),
     responses((status = 201, body = RequestUploaded), (status = 400), (status = 401), (status = 404),

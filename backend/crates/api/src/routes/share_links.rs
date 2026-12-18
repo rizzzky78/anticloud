@@ -40,6 +40,22 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/share-links/{id}/regenerate", post(regenerate))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    list_file_links,
+    list_folder_links,
+    activity,
+    create,
+    share_by_email,
+    email_enabled,
+    resend,
+    update,
+    regenerate,
+    revoke
+))]
+pub(crate) struct ApiDoc;
+
 /// The configured origin this request arrived on (`getRequestOrigin`), for share URLs.
 pub(crate) fn request_origin(state: &AppState, headers: &HeaderMap) -> String {
     let host = headers

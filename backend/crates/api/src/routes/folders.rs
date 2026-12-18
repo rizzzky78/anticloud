@@ -34,6 +34,23 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/folders/move", post(move_folder))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    children,
+    paths,
+    info,
+    targets,
+    check_upload,
+    conflicts,
+    create,
+    configure,
+    rename,
+    move_folder,
+    delete
+))]
+pub(crate) struct ApiDoc;
+
 /// `?path=` of folder queries.
 #[derive(Debug, Deserialize, Validate)]
 struct PathQuery {
@@ -178,6 +195,7 @@ async fn configure(
 
 /// Rename body.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = FolderRenameBody)]
 struct RenameBody {
     path: String,
     name: String,
@@ -200,6 +218,7 @@ async fn rename(
 /// Move body.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = FolderMoveBody)]
 struct MoveBody {
     path: String,
     new_parent_path: String,

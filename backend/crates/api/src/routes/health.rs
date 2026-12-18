@@ -27,18 +27,23 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/healthz", get(liveness))
-        .route("/api/health", get(liveness))
+        .route("/api/health", get(api_health))
         .route("/readyz", get(readiness))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(liveness, api_health, readiness))]
+pub(crate) struct ApiDoc;
+
 /// Liveness body.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 struct Liveness {
     status: &'static str,
 }
 
 /// State of one dependency.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 enum Component {
     Up,
@@ -46,7 +51,7 @@ enum Component {
 }
 
 /// Readiness body: one entry per dependency.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 struct Readiness {
     postgres: Component,
     redis: Component,
@@ -54,11 +59,22 @@ struct Readiness {
 }
 
 /// `200 {"status":"ok"}` while the process can serve requests.
+#[utoipa::path(get, path = "/healthz", tag = "health", security(()),
+    responses((status = 200, body = Liveness)))]
 async fn liveness() -> Json<Liveness> {
     Json(Liveness { status: "ok" })
 }
 
+/// [`liveness`] on the path the gateway forwards (one OpenAPI operation per path).
+#[utoipa::path(get, path = "/api/health", tag = "health", security(()),
+    responses((status = 200, body = Liveness)))]
+async fn api_health() -> Json<Liveness> {
+    liveness().await
+}
+
 /// `200` when Postgres, Redis and storage all answer within the deadline, `503` otherwise.
+#[utoipa::path(get, path = "/readyz", tag = "health", security(()), responses(
+    (status = 200, body = Readiness), (status = 503, body = Readiness)))]
 async fn readiness(
     State(pool): State<PgPool>,
     State(redis): State<RedisHandle>,

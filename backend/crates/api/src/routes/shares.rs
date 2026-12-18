@@ -45,6 +45,22 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/folders/shares/{shareId}", delete(revoke_folder_share))
 }
 
+/// OpenAPI paths of this module (merged by `crate::openapi`).
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(
+    file_permissions,
+    grant_file_role,
+    revoke_file_role,
+    leave_share,
+    shared_with_me,
+    shared_by_me,
+    folders_shared_with_me,
+    list_folder_shares,
+    share_folder,
+    revoke_folder_share
+))]
+pub(crate) struct ApiDoc;
+
 /// `{ "success": true }`, the result of every mutating sharing action.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Success {
