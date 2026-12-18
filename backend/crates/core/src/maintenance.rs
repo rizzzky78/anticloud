@@ -423,13 +423,14 @@ mod tests {
         .execute(&db)
         .await
         .unwrap();
-        for (expires_at, id) in [(now - day, new_cuid()), (now + TimeDelta::days(5), new_cuid())] {
+        // One expired grant, one still valid (on another file: one grant per user and file).
+        for (expires_at, file_id) in [(now - day, &live), (now + TimeDelta::days(5), &recent_trash)] {
             sqlx::query(
                 r#"INSERT INTO file_permission (id, "fileId", "userId", role, "updatedAt", "expiresAt")
                 VALUES ($1, $2, $3, 'VIEWER', now(), $4)"#,
             )
-            .bind(id)
-            .bind(&live)
+            .bind(new_cuid())
+            .bind(file_id)
             .bind(&user)
             .bind(expires_at)
             .execute(&db)
