@@ -1,16 +1,49 @@
-//! Google Drive integration (R11.4; port of `lib/google-drive.ts`).
+//! Google Drive mirror (R11.4; port of `lib/google-drive.ts` and `actions/google-drive.ts`).
 //!
-//! R5 needs only the enqueue hooks that file and folder mutations fire
-//! (`queueDriveSync*`, `queueDriveDelete`); the sync handler, OAuth and linking land in R11.
-//! Every hook is a no-op while Drive is not configured and never fails its caller: a lost
-//! sync is repaired by the next change, a lost delete leaves a stray Drive copy.
+//! A `drive_link` row says "this file has a copy in its linker's Drive". Every change is
+//! cascaded by one idempotent `DRIVE_SYNC` job that makes the Drive copy match the file as it is
+//! now, so retries, duplicates and out-of-order events are harmless. Deletes carry the Drive id
+//! in the payload because the link row is gone by the time the job runs.
+//!
+//! - [`google`]: stored OAuth tokens (refresh, revoke) and the Drive v3 REST client.
+//! - [`service`]: the account and per-file operations behind `/api/v1/drive` and
+//!   `/api/v1/files/{id}/drive`.
+//! - The enqueue hooks below, fired by file and folder mutations. They are no-ops while Drive is
+//!   not configured and never fail their caller: a lost sync is repaired by the next change, a
+//!   lost delete leaves a stray Drive copy.
+//!
+//! The reconcile itself runs in the worker (`worker::handlers::drive`).
 
-use serde_json::json;
+pub mod google;
+pub mod service;
+
+use serde::{Deserialize, Serialize};
 
 use crate::ctx::Ctx;
 use crate::error::AppResult;
 use crate::jobs::JobQueue;
-use crate::model::JobType;
+use crate::model::{JobType, Timestamp};
+
+pub use google::{DriveClient, DriveConnection, DriveError};
+
+/// `DRIVE_SYNC` payload (`DriveJobPayload`): `{op: "sync", fileId}` or
+/// `{op: "delete", userId, driveFileId}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase", rename_all_fields = "camelCase")]
+pub enum DriveJob {
+    /// Reconcile the Drive copy of one linked file.
+    Sync {
+        /// The linked file.
+        file_id: String,
+    },
+    /// Remove a Drive copy whose link is already gone.
+    Delete {
+        /// Whose Drive holds the copy.
+        user_id: String,
+        /// The Drive file to delete.
+        drive_file_id: String,
+    },
+}
 
 /// Attempt budget of Drive jobs (`maxAttempts: 6`).
 const DRIVE_MAX_ATTEMPTS: i32 = 6;
@@ -47,6 +80,30 @@ pub async fn queue_sync_subtree(ctx: &Ctx, path: &str) {
     enqueue_syncs(ctx, linked).await;
 }
 
+/// Queue a sync for every linked file trashed at exactly `deleted_at` (the TTL expiry pass,
+/// `queueDriveSync({ file: { deletedAt: now } })`).
+pub async fn queue_sync_trashed_at(ctx: &Ctx, deleted_at: Timestamp) {
+    if !ctx.config.google_drive_enabled() {
+        return;
+    }
+    let linked = sqlx::query_scalar!(
+        r#"SELECT l."fileId" FROM drive_link l JOIN file f ON f.id = l."fileId" WHERE f."deletedAt" = $1"#,
+        deleted_at
+    )
+    .fetch_all(&ctx.db)
+    .await;
+    enqueue_syncs(ctx, linked).await;
+}
+
+/// Enqueue one Drive job with the Drive attempt budget.
+pub(crate) async fn enqueue(queue: &JobQueue, job: &DriveJob) -> AppResult<()> {
+    let payload = serde_json::to_value(job)?;
+    queue
+        .enqueue_raw(JobType::DriveSync, payload, DRIVE_MAX_ATTEMPTS)
+        .await?;
+    Ok(())
+}
+
 /// Enqueue `{op: "sync", fileId}` for each file without a waiting sync job.
 async fn enqueue_syncs(ctx: &Ctx, linked: Result<Vec<String>, sqlx::Error>) {
     let result: AppResult<()> = async {
@@ -62,10 +119,7 @@ async fn enqueue_syncs(ctx: &Ctx, linked: Result<Vec<String>, sqlx::Error>) {
             .fetch_one(&ctx.db)
             .await?;
             if !waiting {
-                let payload = json!({ "op": "sync", "fileId": file_id });
-                queue
-                    .enqueue_raw(JobType::DriveSync, payload, DRIVE_MAX_ATTEMPTS)
-                    .await?;
+                enqueue(&queue, &DriveJob::Sync { file_id }).await?;
             }
         }
         Ok(())
@@ -92,15 +146,40 @@ pub async fn queue_delete(ctx: &Ctx, file_id: &str) {
         if let Some(link) = link
             && let Some(drive_file_id) = link.drive_file_id
         {
-            let payload = json!({ "op": "delete", "userId": link.user_id, "driveFileId": drive_file_id });
-            JobQueue::new(ctx.db.clone(), ctx.redis.clone())
-                .enqueue_raw(JobType::DriveSync, payload, DRIVE_MAX_ATTEMPTS)
-                .await?;
+            let job = DriveJob::Delete {
+                user_id: link.user_id,
+                drive_file_id,
+            };
+            enqueue(&JobQueue::new(ctx.db.clone(), ctx.redis.clone()), &job).await?;
         }
         Ok(())
     }
     .await;
     if let Err(err) = result {
         tracing::error!(error = %err, file_id, "failed to queue drive delete");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::DriveJob;
+
+    #[test]
+    fn job_payloads_match_the_ts_shapes() {
+        let sync = DriveJob::Sync { file_id: "f1".into() };
+        assert_eq!(
+            serde_json::to_value(&sync).unwrap(),
+            json!({ "op": "sync", "fileId": "f1" })
+        );
+        let delete = DriveJob::Delete {
+            user_id: "u1".into(),
+            drive_file_id: "d1".into(),
+        };
+        let value = json!({ "op": "delete", "userId": "u1", "driveFileId": "d1" });
+        assert_eq!(serde_json::to_value(&delete).unwrap(), value);
+        assert_eq!(serde_json::from_value::<DriveJob>(value).unwrap(), delete);
+        assert!(serde_json::from_value::<DriveJob>(json!({ "op": "move", "fileId": "f1" })).is_err());
     }
 }
