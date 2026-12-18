@@ -5,11 +5,13 @@
 //! `Ctx::connect`), so `version` and `--help` work without any environment. Errors print
 //! their whole cause chain to stderr and exit non-zero.
 
+mod backfill;
 mod db;
 
 use std::process::ExitCode;
 
 use anticloud_core::config::Config;
+use anticloud_core::ctx::Ctx;
 use clap::{Parser, Subcommand};
 
 /// Anticloud operations CLI.
@@ -27,6 +29,11 @@ enum Command {
     Db {
         #[command(subcommand)]
         command: db::DbCommand,
+    },
+    /// One-off passes over existing rows (thumbnails, checksums).
+    Backfill {
+        #[command(subcommand)]
+        command: backfill::BackfillCommand,
     },
     /// Print the CLI version.
     Version,
@@ -49,6 +56,10 @@ async fn main() -> ExitCode {
 async fn run(command: Command) -> anyhow::Result<()> {
     match command {
         Command::Db { command } => db::run(command).await?,
+        Command::Backfill { command } => {
+            let ctx = Ctx::connect(load_config()?, BACKFILL_MAX_CONNECTIONS)?;
+            backfill::run(command, &ctx).await?;
+        }
         Command::Version => println!("anticloud-cli {}", env!("CARGO_PKG_VERSION")),
         Command::CheckConfig => {
             load_config()?;
@@ -57,6 +68,9 @@ async fn run(command: Command) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// Postgres connections of a backfill run (it works sequentially).
+const BACKFILL_MAX_CONNECTIONS: u32 = 2;
 
 /// Load and validate the environment (the same contract as the api and worker).
 fn load_config() -> anyhow::Result<Config> {

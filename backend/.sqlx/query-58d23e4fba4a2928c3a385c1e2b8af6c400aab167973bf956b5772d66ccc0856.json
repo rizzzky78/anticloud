@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"thumbnailFailedAt\" = $3, \"thumbnailKey\" = NULL\n        WHERE id = $1 AND \"objectKey\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58d23e4fba4a2928c3a385c1e2b8af6c400aab167973bf956b5772d66ccc0856"
+}

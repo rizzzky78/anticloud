@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET sha256 = $3 WHERE id = $1 AND \"objectKey\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ce2d6f0048b1f4bbe71d142d94a49e97c4c5c02c97f90fa6904f7c26a7b3e2b5"
+}

@@ -12,8 +12,12 @@ anticloud-core.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 secrecy.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+redis.workspace = true
 
 [lints]
 workspace = true

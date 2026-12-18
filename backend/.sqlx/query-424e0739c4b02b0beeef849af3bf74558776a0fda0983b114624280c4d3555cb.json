@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"thumbnailKey\" = 'thumbs/a' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "424e0739c4b02b0beeef849af3bf74558776a0fda0983b114624280c4d3555cb"
+}

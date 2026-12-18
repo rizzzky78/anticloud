@@ -2,18 +2,20 @@
 //! the `switch` in `worker.ts#main`).
 //!
 //! Every arm parses its typed payload first, so a malformed payload fails the attempt with a
-//! clear message. The handlers themselves arrive with R10 (compression, bulk archives,
-//! thumbnails), R9.3 (maintenance) and R11 (Drive sync, virus scans); until then their arm
-//! returns [`NotImplemented`]. `JobType` mirrors the Postgres enum, so there is no unknown type
-//! to handle here.
+//! clear message. Compression, bulk archives and thumbnails are R10's handlers; maintenance
+//! (R9.3) and Drive sync / virus scans (R11) still return [`NotImplemented`]. `JobType` mirrors
+//! the Postgres enum, so there is no unknown type to handle here.
 
 use anticloud_core::ctx::Ctx;
 use anticloud_core::jobs::{
     BulkArchivePayload, CompressionPayload, DriveSyncPayload, JobPayload, ThumbnailPayload, TtlExpiryPayload,
-    VirusScanPayload,
+    VirusScanPayload, is_last_attempt,
 };
 use anticloud_core::model::{Job, JobType};
 use anyhow::Context;
+
+use crate::handlers::render::Renderer;
+use crate::handlers::{archive, compression, thumbnail};
 
 /// The handler of this job type has not been ported yet.
 #[derive(Debug, thiserror::Error)]
@@ -21,23 +23,19 @@ use anyhow::Context;
 pub struct NotImplemented(pub JobType);
 
 /// Run one claimed job and return its result JSON.
-#[expect(
-    clippy::unused_async,
-    reason = "the R10/R11 handlers await; remove once one lands"
-)]
-pub async fn dispatch(_ctx: &Ctx, job: Job) -> anyhow::Result<serde_json::Value> {
+pub async fn dispatch(ctx: &Ctx, renderer: &Renderer, job: Job) -> anyhow::Result<serde_json::Value> {
     match job.kind {
         JobType::Compression => {
-            let _payload: CompressionPayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: CompressionPayload = payload(&job)?;
+            compression::compress_file(ctx, &payload.file_id).await
         }
         JobType::BulkArchive => {
-            let _payload: BulkArchivePayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: BulkArchivePayload = payload(&job)?;
+            archive::build_bulk_archive(ctx, &job.id, &payload.file_ids, &payload.user_id).await
         }
         JobType::Thumbnail => {
-            let _payload: ThumbnailPayload = payload(&job)?;
-            Err(NotImplemented(job.kind).into())
+            let payload: ThumbnailPayload = payload(&job)?;
+            thumbnail::generate_thumbnail(ctx, renderer, &payload.file_id, is_last_attempt(&job)).await
         }
         JobType::DriveSync => {
             let _payload: DriveSyncPayload = payload(&job)?;
@@ -57,4 +55,54 @@ pub async fn dispatch(_ctx: &Ctx, job: Job) -> anyhow::Result<serde_json::Value>
 /// Parse the job's payload JSON into its typed form.
 fn payload<P: JobPayload>(job: &Job) -> anyhow::Result<P> {
     serde_json::from_value(job.payload.clone()).with_context(|| format!("invalid {:?} job payload", P::KIND))
+}
+
+#[cfg(test)]
+mod tests {
+    use ::redis::AsyncCommands;
+    use anticloud_core::content::{queue_scan, queue_thumbnail};
+    use anticloud_core::jobs::{JobQueue, Lane};
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::test_support::{drop_bucket, test_ctx};
+
+    /// The producers in `core::content` (uploads, replaces, restores) enqueue exactly what the
+    /// handlers parse.
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn handlers_parse_what_core_content_enqueues(db: PgPool) {
+        let ctx = test_ctx(db, &[("CLAMAV_HOST", "clamav")]).await;
+        queue_thumbnail(&ctx, "file-1", "image/png", 10, "a.png")
+            .await
+            .unwrap();
+        queue_scan(&ctx, "files/2026/12/18/k").await.unwrap();
+
+        let jobs = sqlx::query_scalar!(r#"SELECT id FROM job ORDER BY "createdAt""#)
+            .fetch_all(&ctx.db)
+            .await
+            .unwrap();
+        // The producers push onto the real lanes of the shared dev Redis: take our ids back off.
+        let queue = JobQueue::new(ctx.db.clone(), ctx.redis.clone());
+        for id in &jobs {
+            for lane in Lane::ALL {
+                let _: usize = ctx
+                    .redis
+                    .conn()
+                    .lrem(&queue.keys(lane).queue, 0, id)
+                    .await
+                    .unwrap();
+            }
+        }
+
+        assert_eq!(jobs.len(), 2);
+        let thumbnail = Job::find(&ctx.db, &jobs[0]).await.unwrap().unwrap();
+        assert_eq!(thumbnail.kind, JobType::Thumbnail);
+        let parsed: ThumbnailPayload = payload(&thumbnail).unwrap();
+        assert_eq!(parsed.file_id, "file-1");
+        let scan = Job::find(&ctx.db, &jobs[1]).await.unwrap().unwrap();
+        assert_eq!(scan.kind, JobType::VirusScan);
+        let parsed: VirusScanPayload = payload(&scan).unwrap();
+        assert_eq!(parsed.object_key, "files/2026/12/18/k");
+        drop_bucket(&ctx.storage).await;
+    }
 }
