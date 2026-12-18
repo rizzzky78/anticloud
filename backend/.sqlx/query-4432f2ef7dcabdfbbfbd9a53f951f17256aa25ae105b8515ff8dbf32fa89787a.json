@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"thumbnailFailedAt\" = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4432f2ef7dcabdfbbfbd9a53f951f17256aa25ae105b8515ff8dbf32fa89787a"
+}

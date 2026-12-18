@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO file (id, \"ownerId\", \"displayName\", \"objectKey\", \"mimeType\", size, \"scanStatus\",\n            visibility, \"updatedAt\")\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "\"Visibility\"",
+            "kind": {
+              "Enum": [
+                "PUBLIC",
+                "PRIVATE"
+              ]
+            }
+          }
+        },
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "135b64ab3183c33314de7b2e0a6433960fa4f4e33636b8e624100b0763a45938"
+}
