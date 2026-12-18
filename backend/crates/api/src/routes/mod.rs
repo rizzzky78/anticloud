@@ -5,6 +5,7 @@ mod groups;
 mod health;
 mod public_share;
 mod share_links;
+mod shares;
 
 use axum::Router;
 
@@ -17,4 +18,5 @@ pub fn router() -> Router<AppState> {
         .merge(health::router())
         .merge(public_share::router())
         .merge(share_links::router())
+        .merge(shares::router())
 }
