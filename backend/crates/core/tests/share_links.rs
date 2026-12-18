@@ -11,9 +11,10 @@ use anticloud_core::ctx::Ctx;
 use anticloud_core::model::{Role, ShareLinkKind};
 use anticloud_core::session::AuthUser;
 use anticloud_core::share_links::{
-    ControlsInput, CreateLinkInput, CreateTarget, OpenInput, OtpCheck, PageQuery, Refusal, ShareLinkFailure,
-    Visitor, create_share_link, issue_share_otp, open_share_link, public_share_view, regenerate_share_link,
-    resolve_share_link, share_access, shared_folder_zip, verify_share_otp,
+    ControlsInput, CreateLinkInput, CreateTarget, OpenInput, OtpCheck, PageQuery, Refusal,
+    RequestUploadHeaders, ShareLinkFailure, Visitor, create_share_link, issue_share_otp, open_share_link,
+    public_share_view, regenerate_share_link, request_upload, resolve_share_link, share_access,
+    shared_folder_zip, verify_share_otp,
 };
 use futures::StreamExt as _;
 use serde::Deserialize;
@@ -453,5 +454,77 @@ async fn view_only_and_used_up_links(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(second.err(), Some(Refusal::Gone), "the download cap is used up");
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn request_links_store_drops_as_the_creators_files(db: PgPool) {
+    let ctx = ctx(db).await;
+    let owner = user(&ctx.db, Role::Admin).await;
+    sqlx::query(r#"INSERT INTO folder (id, path, name, "ownerId") VALUES ($1, '/inbox', 'inbox', $2)"#)
+        .bind(anticloud_core::ids::new_cuid())
+        .bind(&owner.id)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let item = create_share_link(
+        &ctx,
+        &owner,
+        "1.1.1.1",
+        ORIGIN,
+        CreateLinkInput {
+            target: CreateTarget::Request("/inbox".into()),
+            controls: ControlsInput {
+                max_uploads: Some(Some(1)),
+                allowed_extensions: Some(vec!["txt".into()]),
+                ..ControlsInput::default()
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let token = url_token(&item.url);
+    let headers = |name: &'static str, length: &'static str| RequestUploadHeaders {
+        content_length: Some(length),
+        display_name: Some(name),
+        content_type: Some("text/plain"),
+        uploader_name: Some(" Jane\u{7} "),
+    };
+
+    let wrong_type = request_upload(&ctx, visitor(""), &token, headers("a.pdf", "5"), &b"hello"[..]).await;
+    assert_eq!(wrong_type.unwrap_err().message(), "Allowed file types: txt");
+    let short = request_upload(&ctx, visitor(""), &token, headers("a.txt", "9"), &b"hello"[..]).await;
+    assert_eq!(
+        short.unwrap_err().message(),
+        "Upload was incomplete. Please try again."
+    );
+
+    let stored = request_upload(&ctx, visitor(""), &token, headers("a.txt", "5"), &b"hello"[..])
+        .await
+        .unwrap();
+    assert!(stored.ok);
+    assert_eq!(stored.name, "a.txt");
+    let row: (Option<String>, String, i64) =
+        sqlx::query_as(r#"SELECT "ownerId", "folderPath", size FROM file WHERE "displayName" = 'a.txt'"#)
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap();
+    assert_eq!(row, (Some(owner.id.clone()), "/inbox".to_owned(), 5));
+    let (count, detail): (i32, Option<String>) = sqlx::query_as(
+        r#"SELECT l."uploadCount", a.detail FROM share_link l
+        JOIN share_link_access a ON a."linkId" = l.id AND a.event = 'UPLOAD' WHERE l.id = $1"#,
+    )
+    .bind(&item.id)
+    .fetch_one(&ctx.db)
+    .await
+    .unwrap();
+    assert_eq!(count, 1, "the failed upload gave its slot back");
+    assert_eq!(detail.as_deref(), Some("a.txt (from Jane)"));
+
+    let used_up = request_upload(&ctx, visitor(""), &token, headers("b.txt", "5"), &b"hello"[..]).await;
+    assert_eq!(
+        used_up.unwrap_err().message(),
+        "This upload link is no longer accepting files"
+    );
     drop_bucket(&ctx).await;
 }

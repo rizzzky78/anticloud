@@ -246,3 +246,21 @@ async fn owners_manage_links_and_visitors_open_them(db: PgPool) {
 
     let _: i64 = ctx.redis.conn().del(&[owner_key, stranger_key]).await.unwrap();
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn drop_uploads_are_routed_outside_the_deadline(db: PgPool) {
+    let app = anticloud_api::app(ctx(db));
+    let request = Request::post("/api/s/no-such-token/upload")
+        .header("origin", ORIGIN)
+        .header("x-client-ip", client_ip())
+        .header("content-length", "5")
+        .header("x-display-name", "a.txt")
+        .body(Body::from("hello"))
+        .unwrap();
+    let (status, _, body) = call(&app, request).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        body,
+        json!({ "code": "NOT_FOUND", "message": "This upload link is not available" })
+    );
+}
