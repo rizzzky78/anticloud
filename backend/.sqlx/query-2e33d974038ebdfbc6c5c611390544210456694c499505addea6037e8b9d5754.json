@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"ownerId\" AS owner_id, \"folderPath\" AS folder_path,\n            visibility AS \"visibility: Visibility\", \"isMentionRestricted\" AS is_mention_restricted\n        FROM file WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "ownerId"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "folder_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "folderPath"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "visibility: Visibility",
+        "type_info": {
+          "Custom": {
+            "name": "\"Visibility\"",
+            "kind": {
+              "Enum": [
+                "PUBLIC",
+                "PRIVATE"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_mention_restricted",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "isMentionRestricted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2e33d974038ebdfbc6c5c611390544210456694c499505addea6037e8b9d5754"
+}
