@@ -1,0 +1,11 @@
+# askama configuration for anticloud-core (RUST_MIGRATION.md R7.6).
+#
+# HTML is escaped with `crate::email::HtmlEscaper`, which writes the same entities as the
+# TypeScript `escapeHtml` (`&amp;` `&lt;` `&gt;` `&quot;` `&#39;`) instead of askama's numeric
+# ones, so ported email templates stay byte-identical.
+[general]
+dirs = ["templates"]
+
+[[escaper]]
+path = "crate::email::HtmlEscaper"
+extensions = ["html"]

@@ -12,13 +12,27 @@ name = "anticloud_core"
 
 [dependencies]
 anyhow.workspace = true
+askama.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chacha20poly1305.workspace = true
 chrono.workspace = true
 cuid.workspace = true
+hex.workspace = true
+hmac.workspace = true
+lettre.workspace = true
 percent-encoding.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+scrypt.workspace = true
+secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
+subtle.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
