@@ -1,6 +1,7 @@
 //! The `OpenAPI` document is the contract of the generated TS client (R12.1): every routed
 //! operation is documented, nothing documented is unrouted, every `$ref` resolves, and the
 //! committed `backend/openapi.json` matches the code.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test code")]
 
 use std::collections::BTreeSet;
 use std::path::Path;
