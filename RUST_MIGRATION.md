@@ -329,8 +329,11 @@ docker compose -f backend/docker-compose.dev.yml run --rm cargo cargo sqlx prepa
 | 5 | W5-C | `rust/w5c-pages` | R12.3 for every page/layout outside `app/(app)/admin/**` (`app/(app)/**`, `app/(auth)/layout.tsx`, `app/public/**`, `app/view/**`, `app/s/**`) | wave 4 |
 | 5 | W5-D | `rust/w5d-actions-share-admin` | R12.2 for `actions/share-links, groups, roles, users, admin-users` | wave 4 |
 | 5 | W5-E | `rust/w5e-admin-proxy-drive` | R12.3 for `app/(app)/admin/**`, R12.4 (`proxy.ts` slimming), R12.2 for `actions/google-drive` | wave 4 |
-| 6 | W6-A | `rust/w6a-ts-removal` | R12.5 | wave 5 |
-| 6 | W6-B | `rust/w6b-parity-compose` | R13.1, R13.3 | wave 5 |
+| 6 | W6-A | `rust/w6a-ts-api-removal` | R12.5 part 1: delete `app/api/**` (except `app/api/auth/[...all]` and `app/api/internal/auth/*`), `worker.ts` and the `Dockerfile` worker target | wave 5 |
+| 6 | W6-B | `rust/w6b-parity-harness` | R13.1 (`tests/parity/` recorder, replayer, masking rules, diff report) | wave 5 |
+| 6 | W6-C | `rust/w6c-final-compose` | R13.3 (compose files, `docker-entrypoint.sh`, `deploy.sh`, `.env*.example`, one-shot `anticloud-migrate`) | wave 5 |
+| 6 | W6-D | `rust/w6d-ts-lib-removal` | R12.5 part 2: delete the §3 server `lib/*` modules and `tests/integration/**` for them, `bun remove` the §3 deps (sole owner of `package.json`/`bun.lock` this wave), retype components and actions against `lib/api/schema.d.ts` | wave 5 |
+| 6 | W6-E | `rust/w6e-gate-prep` | R13.2 prep that needs no staging: G7 static audit of the §12.2 hard rules with fixes, G1 `docker-compose.test.yml` for the Rust suite, the §2 step-8 smoke script | wave 5 |
 | 7 | W7-A | `rust/w7a-docs` | R14.1, R14.2 | wave 6 |
 | — | user | — | R13.2 staging gates G5/G6, R13.4 rollback rehearsal, R13.5 production cutover (outward-facing deploys stay with the user) | wave 7 |
 
