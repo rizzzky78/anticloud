@@ -20,6 +20,7 @@ use anticloud_core::files::{Actor, FileIdResult, FilePage, FileSort, SortDir, mu
 use anticloud_core::model::Visibility;
 use anticloud_core::paths::folder_path_param;
 use anticloud_core::scan::ScanPolicy;
+use anticloud_core::search::SearchPage;
 use anticloud_core::session::AuthUser;
 use anticloud_core::stars::{self, StarResult};
 use anticloud_core::versions::{self, FileVersionEntry, RestoreResult, VersionDeleted};
@@ -33,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::IntoParams;
 use validator::Validate;
 
+use super::search::{SearchQuery, search_page};
 use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::{ClientIp, CurrentUser, MaybeUser, ValidJson, ValidQuery};
@@ -184,7 +186,8 @@ struct ListQuery {
     before: Option<String>,
 }
 
-/// Body of `GET /api/files`: a bucketed page, or a recycle-bin page for `view=trash`.
+/// Body of `GET /api/files`: a bucketed page, a recycle-bin page for `view=trash`, or a result
+/// page for `view=search`.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(untagged)]
 enum FileListing {
@@ -192,48 +195,55 @@ enum FileListing {
     Files(FilePage),
     /// `trash`.
     Trash(DeletedFilePage),
+    /// `search`.
+    Search(SearchPage),
 }
 
 /// Keyset-paginated listings. `folder`/`public`/`starred`/`recent` → `{buckets, nextCursor,
 /// prevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder and public
 /// views; `public` ignores the session.
-/// `view=search` is answered by the search port (R6.6) once it is wired in.
+/// `view=search` takes the query parameters of `GET /api/v1/search` and answers like it
+/// (`{results, nextCursor}`): the search page loads its further pages here.
 #[utoipa::path(get, path = "/api/files", tag = "files", security((), ("session_cookie" = [])),
     params(ListQuery), responses((status = 200, body = FileListing)))]
 async fn list_files(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
     ValidQuery(q): ValidQuery<ListQuery>,
+    ValidQuery(search): ValidQuery<SearchQuery>,
 ) -> ApiResult<Json<FileListing>> {
     let ctx = &state.0;
     let policy = ScanPolicy::from(&*ctx.config);
-    let caller = user.as_ref().map(access_user);
-    if matches!(q.view, View::Folder | View::Public) {
-        let caller = caller.filter(|_| q.view == View::Folder);
-        let options = ListOptions {
-            folder_path: q.folder_path.as_deref().map(folder_path_param).transpose()?,
-            page_size: q.page_size,
-            offset: q.offset,
-            cursor: q.cursor,
-            before: q.before,
-            sort: q.sort.unwrap_or_default(),
-            dir: q.dir,
-        };
-        let page = list::list_files_page(&ctx.db, policy, caller, &options).await?;
-        return Ok(Json(FileListing::Files(page)));
-    }
-    let user = caller.ok_or_else(AppError::unauthorized)?;
+    let signed_in = || user.as_ref().ok_or_else(AppError::unauthorized);
     let (cursor, size) = (q.cursor.as_deref(), q.page_size);
     Ok(Json(match q.view {
+        View::Folder | View::Public => {
+            let caller = user.as_ref().filter(|_| q.view == View::Folder).map(access_user);
+            let options = ListOptions {
+                folder_path: q.folder_path.as_deref().map(folder_path_param).transpose()?,
+                page_size: q.page_size,
+                offset: q.offset,
+                cursor: q.cursor,
+                before: q.before,
+                sort: q.sort.unwrap_or_default(),
+                dir: q.dir,
+            };
+            FileListing::Files(list::list_files_page(&ctx.db, policy, caller, &options).await?)
+        }
         View::Starred => {
+            let user = access_user(signed_in()?);
             FileListing::Files(list::list_starred_page(&ctx.db, policy, user, cursor, size).await?)
         }
         View::Recent => {
+            let user = access_user(signed_in()?);
             FileListing::Files(list::list_recent_page(&ctx.db, policy, user, cursor, size).await?)
         }
-        View::Trash => FileListing::Trash(list::list_deleted_page(&ctx.db, user, cursor, size).await?),
-        View::Search | View::Folder | View::Public => {
-            return Err(AppError::bad_request("Search is served by the search endpoint").into());
+        View::Trash => {
+            let user = access_user(signed_in()?);
+            FileListing::Trash(list::list_deleted_page(&ctx.db, user, cursor, size).await?)
+        }
+        View::Search => {
+            FileListing::Search(search_page(&ctx.db, &ctx.redis, &ctx.config, signed_in()?, &search).await?)
         }
     }))
 }

@@ -174,7 +174,7 @@
         "tags": [
           "files"
         ],
-        "summary": "Keyset-paginated listings. `folder`/`public`/`starred`/`recent` → `{buckets, nextCursor,\nprevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder and public\nviews; `public` ignores the session.\n`view=search` is answered by the search port (R6.6) once it is wired in.",
+        "summary": "Keyset-paginated listings. `folder`/`public`/`starred`/`recent` → `{buckets, nextCursor,\nprevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder and public\nviews; `public` ignores the session.\n`view=search` takes the query parameters of `GET /api/v1/search` and answers like it\n(`{results, nextCursor}`): the search page loads its further pages here.",
         "operationId": "list_files",
         "parameters": [
           {
@@ -7089,9 +7089,13 @@
           {
             "$ref": "#/components/schemas/DeletedFilePage",
             "description": "`trash`."
+          },
+          {
+            "$ref": "#/components/schemas/SearchPage",
+            "description": "`search`."
           }
         ],
-        "description": "Body of `GET /api/files`: a bucketed page, or a recycle-bin page for `view=trash`."
+        "description": "Body of `GET /api/files`: a bucketed page, a recycle-bin page for `view=trash`, or a result\npage for `view=search`."
       },
       "FileMetaRecord": {
         "type": "object",

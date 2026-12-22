@@ -4,9 +4,11 @@
 use std::sync::Arc;
 
 use anticloud_core::config::Config;
+use anticloud_core::error::AppResult;
 use anticloud_core::redis::RedisHandle;
 use anticloud_core::scan::ScanPolicy;
 use anticloud_core::search::{self, RawSearchFilters, SearchPage};
+use anticloud_core::session::AuthUser;
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -56,7 +58,7 @@ pub struct SearchQuery {
     #[validate(length(max = 64, message = "Input is too long"))]
     end: Option<String>,
     /// `nextCursor` of the previous page.
-    #[validate(length(max = 1024, message = "Invalid cursor"))]
+    #[validate(length(max = 2048, message = "Invalid cursor"))]
     cursor: Option<String>,
 }
 
@@ -75,6 +77,17 @@ pub async fn search_files(
     State(config): State<Arc<Config>>,
     ValidQuery(query): ValidQuery<SearchQuery>,
 ) -> ApiResult<Json<SearchPage>> {
+    Ok(Json(search_page(&db, &redis, &config, &user, &query).await?))
+}
+
+/// One result page for `query`, shared with `GET /api/files?view=search`.
+pub(super) async fn search_page(
+    db: &PgPool,
+    redis: &RedisHandle,
+    config: &Config,
+    user: &AuthUser,
+    query: &SearchQuery,
+) -> AppResult<SearchPage> {
     let filters = search::parse_search_filters(RawSearchFilters {
         tags: query.tags.as_deref(),
         uploader_id: query.uploader_id.as_deref(),
@@ -82,16 +95,14 @@ pub async fn search_files(
         start: query.start.as_deref(),
         end: query.end.as_deref(),
     });
-    let policy = ScanPolicy::from(config.as_ref());
-    let page = search::search_files(
-        &db,
-        &redis,
-        policy,
-        access_user(&user),
+    search::search_files(
+        db,
+        redis,
+        ScanPolicy::from(config),
+        access_user(user),
         &query.q,
         &filters,
         query.cursor.as_deref(),
     )
-    .await?;
-    Ok(Json(page))
+    .await
 }

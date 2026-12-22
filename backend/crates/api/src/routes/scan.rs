@@ -4,7 +4,6 @@
 //! The quarantine and rescans are SUPERADMIN-only, as in TS; the scan status needs a session
 //! and read access to the file. Every service call lives in `core::quarantine`.
 
-use anticloud_core::error::AppError;
 use anticloud_core::files::FileIdResult;
 use anticloud_core::quarantine::{
     self, QuarantinePage, QuarantineUser, QuarantinedFile, RescanFailedResult, ScanStatusChange,
@@ -16,8 +15,8 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 
 use crate::AppState;
-use crate::error::{ApiError, ApiResult};
-use crate::extract::{FileAccess, Guest, RequireRole, Superadmin};
+use crate::error::ApiResult;
+use crate::extract::{CurrentUser, FileAccess, Guest, RequireRole, Superadmin};
 
 /// Scan and quarantine routes.
 pub fn router() -> Router<AppState> {
@@ -83,11 +82,10 @@ async fn rescan(
 )]
 async fn scan_status(
     State(state): State<AppState>,
+    // First, so a signed-out caller gets 401 and not the 403 of a private file.
+    _: CurrentUser,
     access: FileAccess<Guest>,
 ) -> ApiResult<Json<ScanStatusView>> {
-    if access.user.is_none() {
-        return Err(ApiError(AppError::unauthorized()));
-    }
     Ok(Json(quarantine::scan_status(&state.0, &access.file_id).await?))
 }
 
