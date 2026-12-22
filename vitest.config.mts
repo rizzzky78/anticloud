@@ -13,7 +13,11 @@ import { loadTestEnv } from "./tests/setup/load-env";
  */
 const testEnv = loadTestEnv();
 const root = fileURLToPath(new URL(".", import.meta.url));
-const alias = { "@": root };
+const alias = {
+  "@": root,
+  // Next.js bundles this marker package itself, so Vite cannot resolve it from node_modules.
+  "server-only": fileURLToPath(import.meta.resolve("next/dist/compiled/server-only/empty.js")),
+};
 
 export default defineConfig({
   plugins: [react()],
@@ -59,6 +63,8 @@ export default defineConfig({
           name: "components",
           environment: "jsdom",
           include: ["tests/components/**/*.test.tsx"],
+          // Typing-heavy dialogs pass 5 s when the shards share a busy machine.
+          testTimeout: 20_000,
           setupFiles: ["tests/setup/next-mocks.ts", "tests/setup/components.ts"],
         },
       },

@@ -21,7 +21,7 @@ vi.mock("@/actions/admin-users", () => ({
 
 beforeEach(() => vi.clearAllMocks());
 
-const active = { id: "u-1", name: "Ana Lima", disabledAt: null };
+const active: React.ComponentProps<typeof AdminUserActions>["user"] = { id: "u-1", name: "Ana Lima", disabledAt: null };
 const candidates = [
   { id: "u-2", name: "Bo Chen", email: "bo@example.com" },
   { id: "u-3", name: "Cy Diaz", email: "cy@example.com" },

@@ -77,7 +77,7 @@ async function main(): Promise<void> {
     token,
     record,
   };
-  const out = resolve(import.meta.dir, "../../backend/fixtures/session.json");
+  const out = resolve(import.meta.dirname, "../../backend/fixtures/session.json");
   await mkdir(dirname(out), { recursive: true });
   await writeFile(out, `${JSON.stringify(fixture, null, 2)}\n`);
   console.log(`wrote ${out}`);

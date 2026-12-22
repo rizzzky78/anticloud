@@ -117,6 +117,7 @@ describe("<SharedClient>", () => {
         byMe={[]}
         folders={[
           folder({ path: "/team/q3", name: "q3", role: "EDITOR", viaGroup: "Finance", owner: "Bo Chen", expiresAt: "2027-02-01T00:00:00.000Z" }),
+          // @ts-expect-error -- outside the generated Role enum on purpose: a newer API may send it
           folder({ path: "/archive", name: "archive", role: "CUSTOM" }),
         ]}
       />,
