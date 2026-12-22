@@ -63,6 +63,11 @@ const forwardCaller: Middleware = {
     if (host) request.headers.set("x-forwarded-host", host);
     if (userAgent) request.headers.set("user-agent", userAgent);
     request.headers.set("x-internal-secret", env.INTERNAL_API_SECRET);
+    /**
+     * Rust serves `GET /api/files*` and `/api/jobs/*` only to the app's own pages, which browsers
+     * label with this header. A page rendered here is one of them, but a server-side fetch has no label.
+     */
+    request.headers.set("sec-fetch-site", "same-origin");
     request.headers.set("x-request-id", incoming.get("x-request-id") ?? crypto.randomUUID());
     return request;
   },
