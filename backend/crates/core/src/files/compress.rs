@@ -4,7 +4,7 @@
 use serde::Serialize;
 use serde_json::json;
 
-use crate::access::write::assert_write_access;
+use crate::access::write::{assert_not_read_only, assert_write_access};
 use crate::audit::{AuditAction, AuditTarget};
 use crate::compression::is_already_compressed;
 use crate::content::queue_thumbnail;
@@ -49,19 +49,21 @@ pub async fn compress(ctx: &Ctx, actor: &Actor<'_>, file_id: &str) -> AppResult<
     Ok(JobIdResult { job_id: job.id })
 }
 
-/// Point `target` at `source`'s content (inside the swap transaction).
+/// Point `target` at `source`'s content (inside the swap transaction); `409` unless it still
+/// holds `current_key`, so a concurrent replace or promotion is never overwritten.
 async fn take_content(
     tx: &mut sqlx::PgConnection,
     target_id: &str,
+    current_key: &str,
     source: &File,
     object_key: &str,
     display_name: Option<&str>,
 ) -> AppResult<()> {
-    sqlx::query!(
+    let updated = sqlx::query!(
         r#"UPDATE file SET "objectKey" = $2, "mimeType" = $3, size = $4, "scanStatus" = $5,
             "scanSignature" = $6, "scannedAt" = $7, "scanEngine" = $8, "thumbnailKey" = NULL,
-            "thumbnailFailedAt" = NULL, "displayName" = COALESCE($9, "displayName")
-        WHERE id = $1"#,
+            "thumbnailFailedAt" = NULL, "displayName" = COALESCE($9, "displayName"), sha256 = $10
+        WHERE id = $1 AND "objectKey" = $11"#,
         target_id,
         object_key,
         source.mime_type,
@@ -70,15 +72,28 @@ async fn take_content(
         source.scan_signature,
         source.scanned_at,
         source.scan_engine,
-        display_name
+        display_name,
+        source.sha256,
+        current_key
     )
     .execute(tx)
     .await?;
-    Ok(())
+    require_swapped(updated.rows_affected())
+}
+
+fn require_swapped(rows: u64) -> AppResult<()> {
+    if rows == 1 {
+        Ok(())
+    } else {
+        Err(AppError::conflict(
+            "The file was modified concurrently. Please retry.",
+        ))
+    }
 }
 
 /// Make a derivative the primary content of its source file (`promoteDerivative`): the two
-/// rows swap content, and the derivative keeps the original as `<name> (Original)`.
+/// rows swap content, and the derivative keeps the original as `<name> (Original)`. The caller
+/// must manage both: each row ends up with the other one's content.
 pub async fn promote_derivative(
     ctx: &Ctx,
     actor: &Actor<'_>,
@@ -87,25 +102,36 @@ pub async fn promote_derivative(
     let not_found = || AppError::not_found("Derivative file not found");
     let derivative = File::find(&ctx.db, derivative_id).await?.ok_or_else(not_found)?;
     let original_id = derivative.derived_from_id.clone().ok_or_else(not_found)?;
-    assert_write_access(&ctx.db, &ctx.redis, actor.access(), &original_id, false).await?;
-    let original = File::find(&ctx.db, &original_id)
-        .await?
-        .ok_or_else(|| AppError::not_found("Original file not found"))?;
+    let original = assert_write_access(&ctx.db, &ctx.redis, actor.access(), &original_id, false).await?;
+    assert_not_read_only(original.is_read_only, actor.role)?;
+    let derivative = assert_write_access(&ctx.db, &ctx.redis, actor.access(), derivative_id, false).await?;
     let renamed = format!("{} (Original)", original.display_name);
 
     /* objectKey is unique: the derivative parks its key before the original takes it. */
+    let parked_key = format!("swap/{derivative_id}");
     let mut tx = ctx.db.begin().await?;
-    sqlx::query!(
-        r#"UPDATE file SET "objectKey" = $2 WHERE id = $1"#,
+    let parked = sqlx::query!(
+        r#"UPDATE file SET "objectKey" = $2 WHERE id = $1 AND "objectKey" = $3"#,
         derivative_id,
-        format!("swap/{derivative_id}")
+        parked_key,
+        derivative.object_key
     )
     .execute(&mut *tx)
     .await?;
-    take_content(&mut tx, &original_id, &derivative, &derivative.object_key, None).await?;
+    require_swapped(parked.rows_affected())?;
+    take_content(
+        &mut tx,
+        &original_id,
+        &original.object_key,
+        &derivative,
+        &derivative.object_key,
+        None,
+    )
+    .await?;
     take_content(
         &mut tx,
         derivative_id,
+        &parked_key,
         &original,
         &original.object_key,
         Some(&renamed),

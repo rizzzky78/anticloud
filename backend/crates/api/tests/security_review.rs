@@ -383,6 +383,101 @@ async fn the_unlock_cookie_is_secure_on_an_https_origin(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn promoting_needs_access_to_both_files_and_swaps_the_checksum(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (other, _) = sign_in(&ctx, "VIEWER", None).await;
+    let (original, _) = file(&ctx, &owner, "/", "a.txt", b"original").await;
+    let (derived, _) = file(&ctx, &owner, "/", "a.txt.gz", b"derived").await;
+    sqlx::query(r#"UPDATE file SET "derivedFromId" = $2, "isReadOnly" = TRUE WHERE id = $1"#)
+        .bind(&derived)
+        .bind(&original)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let uri = format!("/api/v1/files/{derived}/promote-derivative");
+
+    // The derivative now belongs to someone else: its content is not the caller's to take.
+    sqlx::query(r#"UPDATE file SET "ownerId" = $2 WHERE id = $1"#)
+        .bind(&derived)
+        .bind(&other)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        status(&app, "POST", &uri, &cookie, &Value::Null).await,
+        StatusCode::FORBIDDEN
+    );
+    let detail = body_json(get(&app, &format!("/api/v1/files/{original}"), &cookie).await).await;
+    assert_eq!(detail["derivatives"], json!([]), "nor is its name shown");
+    sqlx::query(r#"UPDATE file SET "ownerId" = $2 WHERE id = $1"#)
+        .bind(&derived)
+        .bind(&owner)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    anticloud_core::access::invalidate(&ctx.redis, None, Some(&derived))
+        .await
+        .unwrap();
+
+    exec(
+        &ctx,
+        r#"UPDATE file SET "isReadOnly" = TRUE WHERE id = $1"#,
+        &original,
+    )
+    .await;
+    assert_eq!(
+        status(&app, "POST", &uri, &cookie, &Value::Null).await,
+        StatusCode::LOCKED
+    );
+    exec(
+        &ctx,
+        r#"UPDATE file SET "isReadOnly" = FALSE WHERE id = $1"#,
+        &original,
+    )
+    .await;
+
+    assert_eq!(
+        status(&app, "POST", &uri, &cookie, &Value::Null).await,
+        StatusCode::OK
+    );
+    let sums: Vec<(String, String)> = sqlx::query_as("SELECT id, sha256 FROM file ORDER BY sha256")
+        .fetch_all(&ctx.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        sums,
+        [
+            (derived, "sha-a.txt".to_owned()),
+            (original.clone(), "sha-a.txt.gz".to_owned())
+        ]
+    );
+    let served = body_bytes(get(&app, &format!("/api/files/{original}"), &cookie).await).await;
+    assert_eq!(served, b"derived");
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cached_metadata_stops_at_the_expiry_time(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (id, _) = file(&ctx, &owner, "/", "brief.txt", b"brief").await;
+    exec(
+        &ctx,
+        r#"UPDATE file SET "expiresAt" = (now() AT TIME ZONE 'UTC') + interval '2 seconds' WHERE id = $1"#,
+        &id,
+    )
+    .await;
+    let uri = format!("/api/v1/files/{id}");
+    assert_eq!(get(&app, &uri, &cookie).await.status(), StatusCode::OK);
+    tokio::time::sleep(Duration::from_millis(2200)).await;
+    assert_eq!(get(&app, &uri, &cookie).await.status(), StatusCode::NOT_FOUND);
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn an_upload_never_lands_outside_the_folder_that_accepted_it(db: PgPool) {
     let ctx = ctx(db, &[]).await;
     let app = anticloud_api::app(ctx.clone());

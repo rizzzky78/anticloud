@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use crate::access::{AccessUser, access_for};
+use crate::access::{AccessUser, access_for, filter_accessible};
 use crate::cache;
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
@@ -120,10 +120,12 @@ pub async fn get_file_meta(
     file_id: &str,
 ) -> AppResult<Option<FileMetaRecord>> {
     let cache_key = meta_key(file_id);
-    if let Some(cached) = cache::get_json::<FileMetaRecord>(redis, &cache_key).await? {
-        return Ok(Some(cached));
-    }
     let now = crate::access::folders::now_utc();
+    if let Some(cached) = cache::get_json::<FileMetaRecord>(redis, &cache_key).await? {
+        // Fixed-width ISO strings compare like the times they stand for.
+        let expired = cached.expires_at.as_ref().is_some_and(|at| *at <= iso(now));
+        return Ok((!expired).then_some(cached));
+    }
     let Some(file) = File::find(db, file_id)
         .await?
         .filter(|f| f.deleted_at.is_none() && f.expires_at.is_none_or(|at| at > now))
@@ -413,6 +415,16 @@ async fn load_related(ctx: &Ctx, user: AccessUser<'_>, row: &File, detail: &mut 
             created_at: iso(p.created_at),
         });
     }
+    /* The other half of a pair may have moved out of the caller's reach since. */
+    let related: Vec<String> = detail
+        .derivatives
+        .iter()
+        .chain(&detail.parent_file)
+        .map(|f| f.id.clone())
+        .collect();
+    let visible = filter_accessible(db, Some(user), &related).await?;
+    detail.derivatives.retain(|f| visible.contains(&f.id));
+    detail.parent_file = detail.parent_file.take().filter(|f| visible.contains(&f.id));
     detail.drive = sqlx::query_as!(
         DriveState,
         r#"SELECT sharing AS "sharing: DriveSharing", status AS "status: DriveSyncStatus",
