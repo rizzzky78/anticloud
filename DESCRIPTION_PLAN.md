@@ -2,13 +2,13 @@
 
 ## Overview
 
-This document outlines the conceptual implementation plan for a customized Nextcloud-like file management platform built on a modern Next.js stack. The plan focuses purely on architecture, data flow, feature logic, and system design — not UI, database schemas, or code.
+This document outlines the conceptual implementation plan for a customized Nextcloud-like file management platform with a Next.js interface and a Rust backend. The plan focuses purely on architecture, data flow, feature logic, and system design — not UI, database schemas, or code. How the backend was rebuilt in Rust is covered by [`RUST_MIGRATION.md`](RUST_MIGRATION.md); the behaviour described here did not change.
 
 ---
 
 ## Core Architecture Philosophy
 
-The system is designed around three separation concerns: **identity and access**, **file lifecycle management**, and **metadata intelligence**. Every feature either belongs to one of these pillars or bridges between them. The Next.js App Router serves as the unified interface layer, with Server Actions and Route Handlers acting as the boundary between client intent and server-side execution.
+The system is designed around three separation concerns: **identity and access**, **file lifecycle management**, and **metadata intelligence**. Every feature either belongs to one of these pillars or bridges between them. The Next.js App Router renders the interface, and a Rust HTTP API executes everything behind it. A Caddy gateway puts both on one origin: `/api/*` goes to the Rust API, except `/api/auth/*`, which belongs to Better-Auth in Next.js. Pages and Server Actions call the same API over the private network.
 
 MinIO handles all binary concerns — nothing binary ever touches PostgreSQL. PostgreSQL owns all relational truth: ownership, permissions, tags, notes, metadata. Redis acts as the system's short-term memory — caching hot data, enforcing rate limits, and holding ephemeral session state. Better-Auth sits at the entry gate, producing verified identity tokens that every subsequent layer trusts without re-verifying against the database on every request.
 
@@ -20,7 +20,7 @@ Better-Auth is configured for username and password only — no OAuth, no magic 
 
 Redis holds session data with a TTL. On each authenticated request, the session is refreshed if the user is active. Expired sessions force re-authentication silently on the next request. This means the database is never hit for session validation — Redis answers that question alone.
 
-Rate limiting on the login endpoint is enforced at the middleware level using Redis counters keyed by IP address and username combination. After a configurable threshold of failed attempts within a time window, the account is temporarily locked and further attempts are silently delayed rather than immediately rejected, preventing timing-based enumeration.
+Failed logins are counted in Redis per submitted username or email address. After a threshold of failures within a time window, further attempts for that identifier are refused until the window passes, whether or not the account exists, so the limit reveals nothing about which accounts are real. Second-factor codes have their own, stricter limit.
 
 ---
 
@@ -38,7 +38,7 @@ Permission resolution happens in a defined order: first check if the user is sup
 
 ## 3. File Storage Architecture
 
-MinIO is the single source of truth for binary content. When a file is uploaded, it is streamed directly from the client through the Next.js Route Handler to MinIO — never written to disk on the application server. The MinIO object key is an internal UUID-based path that has no relationship to the user-visible file name. The user-visible name, path, tags, and all other metadata live exclusively in PostgreSQL.
+MinIO is the single source of truth for binary content. When a file is uploaded, it is streamed directly from the client through the Rust API to MinIO — never written to disk on the application server. The MinIO object key is an internal UUID-based path that has no relationship to the user-visible file name. The user-visible name, path, tags, and all other metadata live exclusively in PostgreSQL.
 
 This separation means that renaming a file, moving it, or changing its metadata is a pure database operation — MinIO is never touched. Only actual binary replacement triggers a MinIO write.
 
@@ -50,7 +50,7 @@ Files are organized in MinIO under a flat namespace with a structured prefix —
 
 Each file carries a configuration envelope that governs its behavior over time. This configuration includes:
 
-**TTL (Time-to-Live):** A file can have an expiry timestamp. A background job (implemented as a Next.js cron route or an external worker) periodically scans for expired files, removes them from MinIO, and marks them as deleted in PostgreSQL. Soft-deletion is used first — the record remains but is flagged — allowing for a grace period before hard deletion. Superadmins can recover soft-deleted files within the grace window.
+**TTL (Time-to-Live):** A file can have an expiry timestamp. The Rust worker's scheduled maintenance pass periodically scans for expired files, removes them from MinIO, and marks them as deleted in PostgreSQL. Soft-deletion is used first — the record remains but is flagged — allowing for a grace period before hard deletion. Superadmins can recover soft-deleted files within the grace window.
 
 **Permanent Presigned URLs:** A file can be configured to generate a presigned MinIO URL that never expires (or has a very long TTL). This URL is stored in PostgreSQL alongside the file record. When the file is accessed via this URL, the system validates the URL token against the stored value and the file's current permission state before serving. This means even a permanent URL can be invalidated by changing the file's visibility or revoking access — the URL itself is just a token, not a capability.
 
@@ -118,7 +118,7 @@ Bulk download allows a user to select multiple files and download them as a sing
 
 The archive is assembled server-side by streaming each file from MinIO and piping it through a compression stream. The resulting archive is streamed directly to the client response without being written to disk. This is the same mechanism used for single-file server-side compression.
 
-For large selections, the archive generation is offloaded to a background job. The client receives a job ID and polls a status endpoint (backed by Redis for job state) until the archive is ready, then receives a short-lived presigned URL to download the completed archive from a temporary MinIO location. The temporary archive is deleted from MinIO after the TTL expires.
+For large selections, the archive generation is offloaded to a background job. The client receives a job ID and polls a status endpoint (backed by Redis for job state) until the archive is ready, then downloads it through an authenticated API endpoint that streams it from a temporary MinIO location. The maintenance pass deletes temporary archives after a day.
 
 ---
 
@@ -152,19 +152,19 @@ Redis serves multiple distinct caching purposes, each with its own key namespace
 
 ## 13. API Layer and Middleware
 
-All API endpoints are implemented as Next.js Route Handlers. Middleware runs before every request to resolve authentication state from the session cookie and attach the user identity to the request context. Unauthenticated requests to protected endpoints are rejected at the middleware level before any handler logic runs.
+All API endpoints are implemented in Rust (axum), except Better-Auth's own `/api/auth/*` routes and a private bridge the Rust API uses for password hashing and session refresh. The API reads the Better-Auth session cookie, checks its signature and looks the session up in Redis, so no request touches PostgreSQL to find out who is acting. Every route declares whether it needs a user, and requests without one are rejected before any handler logic runs.
 
-Rate limiting middleware reads from Redis counters keyed by user ID (or IP for unauthenticated requests) and enforces per-endpoint limits. Limits are configurable per endpoint category — upload limits are stricter than read limits, for example.
+Rate limits are sliding windows in Redis, keyed by user ID for uploads and file replacements and by client address for anonymous token routes. The client address comes from a header the gateway overwrites on every request, so a client cannot choose its own.
 
-All file mutation endpoints (upload, rename, delete, configure) go through a permission check middleware that resolves the current user's access level for the target file before the handler runs. The handler never re-checks permissions — it trusts the middleware has already validated them. This centralizes permission logic and prevents accidental bypasses in individual handlers.
+All file mutation endpoints (upload, rename, delete, configure) resolve the current user's access level for the target file through one shared module before they act. Handlers contain no permission rules of their own. This centralizes permission logic and prevents accidental bypasses in individual handlers.
 
 ---
 
 ## 14. Background Jobs
 
-Several features require asynchronous work that cannot block the HTTP request cycle. These include TTL expiry cleanup, bulk archive generation, and file compression. These jobs are implemented as cron-triggered Next.js Route Handlers for simple periodic work, or as queue-backed workers for user-triggered async operations.
+Several features require asynchronous work that cannot block the HTTP request cycle. These include TTL expiry cleanup, bulk archive generation, and file compression. User-triggered work goes through a queue-backed Rust worker. Periodic work runs on the same worker's schedule, and a secret-guarded endpoint can also trigger it from an external cron.
 
-The job queue is backed by Redis using a list-based queue pattern. Job producers push job descriptors onto the queue. A worker process (a long-running Node.js process or a serverless function on a schedule) pops jobs and executes them. Job results are written back to PostgreSQL. Job status is available via a polling endpoint during execution.
+The job queue is backed by Redis using a list-based queue pattern. Job producers push job descriptors onto the queue. The worker, a long-running process separate from the API, claims jobs and executes them. Virus scans have their own queue, so they never hold up other jobs. Job results are written back to PostgreSQL. Job status is available via a polling endpoint during execution.
 
 Failed jobs are retried with exponential backoff up to a configurable limit. Permanently failed jobs are moved to a dead-letter queue and flagged in PostgreSQL for manual review by a superadmin.
 
