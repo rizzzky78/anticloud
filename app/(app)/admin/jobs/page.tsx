@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
-import { db } from "@/lib/db";
+import { api, call } from "@/lib/api/client";
 import { JobsClient } from "./jobs-client";
 import { BriefcaseIcon } from "lucide-react";
-import { redis } from "@/lib/redis";
-import { queueDepth as getQueueDepth } from "@/lib/jobs";
 import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
+
+/** The console shows the newest jobs of every type and state. */
+const RECENT_JOBS = 50;
 
 export default async function AdminJobsPage() {
   const session = await getCurrentUser();
@@ -18,42 +19,24 @@ export default async function AdminJobsPage() {
     notFound();
   }
 
-  // Fetch telemetry metrics
-  const queueDepth = await getQueueDepth().catch(() => 0);
-  const cacheHits = parseInt(
-    (await redis.get("metrics:cache_hits_total")) || "0",
-    10,
+  /** Recent jobs plus the queue depth and cache hit rate telemetry, in one call. */
+  const page = await call(
+    api.GET("/api/v1/admin/jobs", { params: { query: { limit: RECENT_JOBS } } }),
   );
-  const cacheMisses = parseInt(
-    (await redis.get("metrics:cache_misses_total")) || "0",
-    10,
-  );
-  const totalCacheLookups = cacheHits + cacheMisses;
-  const cacheHitRate =
-    totalCacheLookups > 0 ? (cacheHits / totalCacheLookups) * 100 : 0;
 
-  // Fetch recent background jobs
-  const jobs = await db.job.findMany({
-    orderBy: {
-      createdAt: "desc",
-    },
-    take: 50,
-  });
-
-  // Serialize dates
-  const serializedJobs = jobs.map((j) => ({
+  const serializedJobs = page.jobs.map((j) => ({
     id: j.id,
     type: j.type,
     status: j.status,
     payload: j.payload,
     attempts: j.attempts,
     maxAttempts: j.maxAttempts,
-    result: j.result,
-    error: j.error,
-    startedAt: j.startedAt ? j.startedAt.toISOString() : null,
-    completedAt: j.completedAt ? j.completedAt.toISOString() : null,
-    createdAt: j.createdAt.toISOString(),
-    updatedAt: j.updatedAt.toISOString(),
+    result: j.result ?? null,
+    error: j.error ?? null,
+    startedAt: j.startedAt ?? null,
+    completedAt: j.completedAt ?? null,
+    createdAt: j.createdAt,
+    updatedAt: j.updatedAt,
   }));
 
   return (
@@ -66,8 +49,8 @@ export default async function AdminJobsPage() {
 
       <JobsClient
         initialJobs={serializedJobs}
-        queueDepth={queueDepth}
-        cacheHitRate={cacheHitRate}
+        queueDepth={page.queueDepth}
+        cacheHitRate={page.cacheHitRate}
       />
     </div>
   );

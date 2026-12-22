@@ -121,6 +121,52 @@ fn every_schema_reference_resolves() {
     assert!(missing.is_empty(), "unresolved $ref: {missing:?}");
 }
 
+/// openapi-typescript keys `operations` by id, so a duplicate silently gives one of the two
+/// operations the other's types. utoipa defaults the id to the handler's fn name.
+#[test]
+fn operation_ids_are_unique() {
+    let doc = serde_json::to_value(doc()).unwrap();
+    let mut seen = std::collections::BTreeMap::<String, String>::new();
+    let mut duplicates = Vec::new();
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            let Some(id) = op.get("operationId").and_then(Value::as_str) else {
+                continue;
+            };
+            let here = format!("{} {path}", method.to_uppercase());
+            if let Some(first) = seen.insert(id.to_owned(), here.clone()) {
+                duplicates.push(format!("{id}: {first} and {here}"));
+            }
+        }
+    }
+    assert!(
+        duplicates.is_empty(),
+        "set operation_id on one of each: {duplicates:?}"
+    );
+}
+
+/// A query struct without `#[into_params(parameter_in = Query)]` is documented as path
+/// parameters, which typed clients then put in the URL path.
+#[test]
+fn path_parameters_appear_in_their_path() {
+    let doc = serde_json::to_value(doc()).unwrap();
+    let mut misplaced = Vec::new();
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            for param in op["parameters"].as_array().into_iter().flatten() {
+                let name = param["name"].as_str().unwrap_or_default();
+                if param["in"] == "path" && !path.contains(&format!("{{{name}}}")) {
+                    misplaced.push(format!("{} {path}: {name}", method.to_uppercase()));
+                }
+            }
+        }
+    }
+    assert!(
+        misplaced.is_empty(),
+        "add #[into_params(parameter_in = Query)]: {misplaced:?}"
+    );
+}
+
 #[test]
 fn committed_document_is_current() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../openapi.json");

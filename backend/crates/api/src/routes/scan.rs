@@ -95,6 +95,7 @@ async fn scan_status(
 #[utoipa::path(
     get,
     path = "/api/v1/admin/quarantine",
+    operation_id = "list_quarantine",
     tag = "scan",
     responses((status = 200, body = QuarantinePage), (status = 401), (status = 403, description = "Not a superadmin"))
 )]

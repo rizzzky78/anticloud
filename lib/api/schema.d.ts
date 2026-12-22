@@ -331,7 +331,7 @@ export interface paths {
          *     buffered); headers: `Content-Length` (required), `X-Display-Name` (URI-encoded, required),
          *     `Content-Type`, `X-Uploader-Name` (URI-encoded, optional, shown to the owner).
          */
-        post: operations["upload"];
+        post: operations["upload_to_share_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -437,7 +437,7 @@ export interface paths {
             cookie?: never;
         };
         /** Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page). */
-        get: operations["list"];
+        get: operations["list_quarantine"];
         put?: never;
         post?: never;
         delete?: never;
@@ -783,7 +783,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Re-run the sync of the caller's link after an error. */
-        post: operations["retry"];
+        post: operations["retry_drive_sync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -818,7 +818,7 @@ export interface paths {
         get: operations["list_file_grants"];
         put?: never;
         /** Share a file with a group or change its level (`grantGroupRole`, file managers). */
-        post: operations["grant_file_role"];
+        post: operations["grant_file_group_role"];
         delete?: never;
         options?: never;
         head?: never;
@@ -836,7 +836,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Stop sharing a file with a group (`revokeGroupRole`, file managers). */
-        delete: operations["revoke_file_role"];
+        delete: operations["revoke_file_group_role"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1492,7 +1492,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Rename a folder (`renameFolder`). */
-        post: operations["rename"];
+        post: operations["rename_folder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1772,7 +1772,7 @@ export interface paths {
         get: operations["list_folder_links"];
         put?: never;
         /** Create a link (`createShareLink`). */
-        post: operations["create"];
+        post: operations["create_share_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4599,7 +4599,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    upload_to_share_link: {
         parameters: {
             query?: never;
             header?: never;
@@ -4910,7 +4910,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_quarantine: {
         parameters: {
             query?: never;
             header?: never;
@@ -5639,13 +5639,14 @@ export interface operations {
     };
     unlink: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also delete the Drive copy. */
+                removeCopy?: boolean;
+            };
             header?: never;
             path: {
                 /** @description File id */
                 id: string;
-                /** @description Also delete the Drive copy. */
-                removeCopy: boolean;
             };
             cookie?: never;
         };
@@ -5674,7 +5675,7 @@ export interface operations {
             };
         };
     };
-    retry: {
+    retry_drive_sync: {
         parameters: {
             query?: never;
             header?: never;
@@ -5784,7 +5785,7 @@ export interface operations {
             };
         };
     };
-    grant_file_role: {
+    grant_file_group_role: {
         parameters: {
             query?: never;
             header?: never;
@@ -5810,7 +5811,7 @@ export interface operations {
             };
         };
     };
-    revoke_file_role: {
+    revoke_file_group_role: {
         parameters: {
             query?: never;
             header?: never;
@@ -6960,7 +6961,7 @@ export interface operations {
             };
         };
     };
-    rename: {
+    rename_folder: {
         parameters: {
             query?: never;
             header?: never;
@@ -6985,12 +6986,12 @@ export interface operations {
     };
     list_folder_shares: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query: {
                 /** @description Folder path (normalised by the service). */
                 path: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -7505,7 +7506,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_share_link: {
         parameters: {
             query?: never;
             header?: never;
