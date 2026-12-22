@@ -18,8 +18,8 @@ service required, no vendor lock-in.
 ## 📖 Overview
 
 **Anticloud** is an open-source, self-hosted file management platform — a
-Nextcloud-style system rebuilt on a modern Next.js stack. It pairs a polished
-interface with a hardened backend: two-level role-based access control,
+Nextcloud-style system with a Next.js interface and a Rust backend. It pairs a
+polished UI with a hardened server side: two-level role-based access control,
 full-text search, background processing, an append-only audit trail, and
 S3-compatible object storage.
 
@@ -51,6 +51,32 @@ Anticloud is built around three separations of concern — **identity & access**
 **file lifecycle**, and **metadata intelligence** — with each backing service
 owning exactly one kind of truth:
 
+```mermaid
+flowchart LR
+  B[Browser] -->|"APP_PORT (3070)"| C["anticloud-gateway<br/>Caddy"]
+  C -->|"pages, _next, /api/auth/*"| W["anticloud-production<br/>Next.js + Better-Auth"]
+  C -->|"every other /api/*"| A["anticloud-api<br/>Rust, axum"]
+  W -->|"RUST_API_URL"| A
+  A -->|"/api/internal/auth/*"| W
+  A --> P[(PostgreSQL)] & R[(Redis / Dragonfly)] & M[(MinIO / S3)]
+  K["anticloud-worker-rs<br/>Rust, tokio"] --> P & R & M
+  K --> CL[ClamAV] & G[Gotenberg]
+  W -->|"Better-Auth, metrics"| P & R
+```
+
+- **Caddy** is the only container with a published port. It puts everything on one
+  origin, answers 404 for the private `/api/internal/*` bridge, and overwrites
+  `X-Client-IP` on every request ([`docker/caddy/Caddyfile`](docker/caddy/Caddyfile)).
+- **Next.js** renders the pages and hosts **Better-Auth**. Pages and server actions
+  hold no business logic: they call the Rust API through a client generated from its
+  OpenAPI document ([`lib/README.md`](lib/README.md)).
+- **The Rust API** ([`backend/`](backend)) owns all business logic, SQL, file bytes,
+  share links, live notifications and metrics. It verifies Better-Auth sessions but
+  never creates them.
+- **The Rust worker** drains the job queue and runs the scheduled maintenance pass.
+- **`anticloud-cli`** applies the schema migrations and runs one-off operations. The
+  one-shot `anticloud-migrate` container runs `db migrate` on every `up`.
+
 | Service                 | Responsibility                                                                                                                |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | **Better-Auth**         | The entry gate. Produces a verified identity that every downstream layer trusts without re-querying the database per request. |
@@ -75,7 +101,7 @@ A few design rules fall out of this:
 
 ### Files & storage
 
-- **Streamed upload, replace & download** — binaries flow client → handler →
+- **Streamed upload, replace & download** — binaries flow client → Rust API →
   storage without ever hitting the app server's disk; no size cap by default.
 - **Date-grouped browsing** — list views are bucketed server-side into _Today,
   Yesterday, This Week, This Month_, then by calendar month — computed in the
@@ -190,7 +216,9 @@ A few design rules fall out of this:
   sign-up.
 - **Strict environment contract** — every secret comes from the environment and is
   validated at boot; the app refuses to start half-configured.
-- **No SQL injection surface** — all data access goes through Prisma.
+- **No SQL injection surface** — the Rust backend uses sqlx queries with bound
+  parameters, checked against the schema at compile time. Better-Auth goes through
+  Prisma.
 - **Antivirus scanning (optional)** — with a ClamAV container configured, every
   stored binary is scanned in the background after upload. Infected files are
   blocked for everyone across downloads, previews, ZIPs, share links,
@@ -297,14 +325,15 @@ Permission-scoped full-text search across names, tags, and notes.
 
 | Layer          | Choice                                                                          |
 | -------------- | ------------------------------------------------------------------------------- |
-| Framework      | [Next.js 16](https://nextjs.org) (App Router) + [React 19](https://react.dev)   |
-| Language       | TypeScript                                                                      |
-| Runtime        | [Bun](https://bun.sh)                                                           |
+| Gateway        | [Caddy 2](https://caddyserver.com)                                              |
+| Web            | [Next.js 16](https://nextjs.org) (App Router) + [React 19](https://react.dev), TypeScript, on [Bun](https://bun.sh) |
+| Backend        | Rust (edition 2024): [axum](https://github.com/tokio-rs/axum) API, [tokio](https://tokio.rs) worker, clap CLI |
 | Styling        | [Tailwind CSS v4](https://tailwindcss.com) + [shadcn/ui](https://ui.shadcn.com) |
-| Auth           | [Better-Auth](https://better-auth.com)                                          |
-| Database       | PostgreSQL via [Prisma 7](https://www.prisma.io) (driver adapter)               |
-| Cache / queue  | Redis via [ioredis](https://github.com/redis/ioredis)                           |
-| Object storage | S3-compatible via the [MinIO SDK](https://min.io) (MinIO, R2, AWS S3, …)        |
+| Auth           | [Better-Auth](https://better-auth.com) in Next.js, with [Prisma 7](https://www.prisma.io) as its adapter |
+| Database       | PostgreSQL via [sqlx](https://github.com/launchbadge/sqlx), which also owns the migrations |
+| Cache / queue  | Redis or Dragonfly via [redis-rs](https://github.com/redis-rs/redis-rs) (backend) and [ioredis](https://github.com/redis/ioredis) (web) |
+| Object storage | S3-compatible via the AWS SDK for Rust (MinIO, R2, AWS S3, …)                   |
+| API contract   | OpenAPI via [utoipa](https://github.com/juhaku/utoipa) → typed client via [openapi-fetch](https://openapi-ts.dev) |
 | Motion / UI    | GSAP, Recharts, dnd-kit, media-chrome                                           |
 
 Each backing service can be **local or cloud**:
@@ -319,69 +348,41 @@ Each backing service can be **local or cloud**:
 
 ## 🚀 Quick start
 
-### Prerequisites
+This runs the whole system on one machine with **Docker Desktop** (Windows or
+macOS). For a Linux server, follow [`SETUP.md`](SETUP.md) instead.
 
-- [Bun](https://bun.sh) `1.x`
-- A **PostgreSQL** database (local or cloud)
-- A **Redis** instance (local or cloud)
-- An **S3-compatible bucket** (local MinIO or cloud R2/S3)
-
-> Don't have Postgres/Redis/MinIO handy? The
-> [Docker deployment](#-deployment) can spin them up for you as local containers.
-
-### 1. Install dependencies
+You need Docker with Compose V2 and [Bun](https://bun.sh) 1.2 or later. Bun is used
+only to create the first admin; nothing Rust-related is installed on the host. The
+first build compiles the Rust workspace and is slow. See
+[SETUP.md §2](SETUP.md#2-prerequisites) for the disk space it needs.
 
 ```bash
-bun install
-```
-
-### 2. Configure the environment
-
-```bash
+# 1. Environment: fill it in as described in SETUP.md §3
 cp .env.example .env
-# edit .env — see the Configuration section below
+
+# 2. Local PostgreSQL, Redis and MinIO
+docker compose -f docker-compose.local.yml up -d --wait postgres redis minio
+
+# 3. Gateway, web, API and worker (migrations run first, automatically)
+docker compose -f docker-compose.yml -f docker-compose.desktop.yml --env-file .env up -d --build
+
+# 4. The first admin account
+bun install
+bunx prisma generate
+bun run create:superadmin
 ```
 
-Generate a session secret:
-
-```bash
-openssl rand -base64 32   # paste into BETTER_AUTH_SECRET
-```
-
-### 3. Set up the database
-
-```bash
-bunx prisma generate          # generate the Prisma client
-bunx prisma migrate deploy    # apply migrations
-bun run setup:fts             # create the full-text-search index/trigger
-```
-
-### 4. Create the first admin
-
-```bash
-bun run create:superadmin     # interactive; add --yes for non-interactive
-```
-
-### 5. Run
-
-```bash
-# Terminal 1 — the web app
-bun run dev
-
-# Terminal 2 — the background worker (bulk ZIP, compression, expiry)
-bun run worker.ts
-```
-
-Open **http://localhost:3000** and sign in.
+Open **http://localhost:3070** and sign in.
 
 ---
 
 ## ⚙️ Configuration
 
 All configuration is environment variables, documented in
-[`.env.example`](.env.example) and validated at boot by
-[`lib/env.ts`](lib/env.ts). A missing or malformed value fails fast with a
-readable error.
+[`.env.example`](.env.example). One `.env` feeds every container, and each process
+validates it at boot: Next.js in [`lib/env.ts`](lib/env.ts), the Rust services in
+[`backend/crates/core/src/config.rs`](backend/crates/core/src/config.rs). A missing
+or malformed value fails fast with a readable error.
 
 | Variable                                | Required | Description                                                              |
 | --------------------------------------- | :------: | ------------------------------------------------------------------------ |
@@ -398,6 +399,8 @@ readable error.
 | `BETTER_AUTH_SECRET`                    |    ✅    | 32+ char random secret for signing sessions.                             |
 | `BETTER_AUTH_URL`                       |    ✅    | Public base URL Better-Auth runs under (no trailing slash).              |
 | `APP_URL`                               |    ✅    | Public base URL of the app.                                              |
+| `APP_PORT`                              |    –     | Host port the gateway publishes (default `3070`).                        |
+| `INTERNAL_API_SECRET`                   |    ✅    | 32+ char secret shared by Next.js and the Rust API for their private calls. |
 | `CRON_SECRET`                           |    ✅    | 16+ char bearer token guarding `/api/cron/expire` (manual maintenance).  |
 | `FILE_VERSION_LIMIT`                    |    –     | Previous versions kept per file (default `20`, `0` disables history).    |
 | `DEFAULT_STORAGE_QUOTA_MB`              |    –     | Default per-user quota in MiB (default `0` = unlimited).                 |
@@ -413,6 +416,13 @@ readable error.
 | `CLAMAV_MAX_SCAN_MB`                    |    –     | Larger content is not scanned, marked "Not scanned" (default `512`).     |
 | `CLAMAV_STRICT`                         |    –     | `true` serves unscanned content only to its uploader (default `true`).   |
 | `GOTENBERG_URL`                         |    –     | Gotenberg URL (e.g. `http://gotenberg:3000`); enables office previews.   |
+| `RUST_API_URL`                          |    –     | Where Next.js reaches the API (default `http://anticloud-api:8080`).     |
+| `WEB_INTERNAL_URL`                      |    –     | Where the API reaches Next.js (default `http://anticloud-production:3000`). |
+| `API_BIND`                              |    –     | Address the API listens on (default `0.0.0.0:8080`).                     |
+| `DATABASE_MAX_CONNECTIONS`              |    –     | Postgres pool per Rust process (default `20` API, `10` worker; SETUP §8). |
+| `WORKER_DEFAULT_CONCURRENCY`            |    –     | Jobs the worker runs at once, scans excluded (default `1`).              |
+| `SHUTDOWN_GRACE_SECONDS`                |    –     | Seconds in-flight requests and jobs get to finish (default `30`).        |
+| `RUST_LOG` / `LOG_FORMAT`               |    –     | Rust log filter, and `json` or `pretty` output.                          |
 | `SUPERADMIN_*`                          |    –     | Optional non-interactive bootstrap for the first admin.                  |
 
 ### Switching a service between local and cloud
@@ -437,39 +447,50 @@ MINIO_REGION=auto
 
 ## 🐳 Deployment
 
-Anticloud ships with a production Docker setup that runs the app + worker and can
-**optionally** run local Postgres, Redis, and MinIO as containers —
-each toggled by a Compose profile. Use it for an all-in-one box, or point any
-service at a managed provider.
+[`docker-compose.yml`](docker-compose.yml) runs the gateway, web server, Rust API,
+Rust worker, ClamAV and Gotenberg. PostgreSQL, Redis (or Dragonfly) and MinIO are
+**not** part of it: point the variables above at services you already run, on the
+same host or at a managed provider.
 
 ```bash
-cp .env.docker.example .env
-# set COMPOSE_PROFILES and the per-service URLs in .env
-docker compose build
-docker compose run --rm app bunx prisma migrate deploy
-docker compose up -d
+cp .env.example .env                            # then fill in the secrets
+docker compose --env-file .env up -d --build    # first install: starts everything
+bash deploy.sh                                  # updates: pull, build, migrate, swap behind health gates
 ```
 
-**Full guide — the app is served directly over HTTP on the intranet — lives in
-[`SETUP.md`](SETUP.md).**
+No Compose profile is needed.
+
+**The full guide lives in [`SETUP.md`](SETUP.md)**, including how to upgrade a
+database that an older, Prisma-managed version created.
 
 ---
 
 ## 📂 Project structure
 
 ```
-app/                 Next.js App Router — routes, pages, API handlers
-  (auth)/            sign-in / sign-up
+app/                 Next.js App Router: pages, plus two groups of API routes
+  (auth)/            sign-in / sign-up / two-factor
   (app)/             authenticated app: files, search, settings, admin
-  api/               REST endpoints (files, auth, cron, metrics, share links)
-actions/             server actions (files, roles, tags, jobs, audit, …)
+  api/auth/          Better-Auth
+  api/internal/auth/ private bridge the Rust API uses for passwords and sessions
+actions/             server actions: thin wrappers that call the Rust API
 components/          UI components (shadcn/ui based)
-lib/                 infrastructure: env, db, redis, storage, auth, permissions
-prisma/              schema + migrations
-scripts/             setup-fts, create-superadmin
-worker.ts            background job consumer (bulk archive, compression, expiry)
-instrumentation.ts   boot hook — ensures the storage bucket exists
+lib/                 web-side modules: API client, auth, env, UI helpers
+backend/             Rust workspace
+  crates/core/       domain logic, SQL, storage, queue, config
+  crates/api/        HTTP API (axum)
+  crates/worker/     job consumer and scheduled maintenance
+  crates/cli/        anticloud-cli: migrations, backfills, cache flush, OpenAPI
+  migrations/        sqlx migrations, the source of truth for the schema
+docker/              Caddy and clamd configuration
+prisma/              generated mirror of the schema, for Better-Auth's adapter
+proxy.ts             page redirects, CSP nonce, guard of the internal bridge
+scripts/             create-superadmin, seed, cutover-smoke, test-runner
+tests/               unit, component, integration, e2e and parity suites
 ```
+
+How the backend moved from TypeScript to Rust, and the engineering rules it
+follows, is recorded in [`RUST_MIGRATION.md`](RUST_MIGRATION.md).
 
 ---
 
@@ -477,7 +498,10 @@ instrumentation.ts   boot hook — ensures the storage bucket exists
 
 - Secrets are **environment-only** and validated at boot — never hardcoded.
 - Authentication is handled by **Better-Auth**; sessions live in Redis.
-- All database access goes through **Prisma** (no raw query string building).
+- Backend SQL is **sqlx** with bound parameters, and Better-Auth goes through
+  **Prisma**. User input is never spliced into a query string.
+- Only the gateway publishes a port. The API, worker, clamd and Gotenberg stay on
+  the private Docker network.
 - The audit log is **append-only** with no exposed mutation path.
 
 Found a vulnerability? Please open a private security advisory rather than a
@@ -489,7 +513,8 @@ public issue.
 
 Issues and pull requests are welcome. Please keep changes focused, follow the
 existing conventions (kebab-case files, PascalCase components, server actions in
-`actions/`), and avoid introducing new runtime dependencies without discussion.
+`actions/`, business logic in `backend/`), and avoid introducing new runtime
+dependencies without discussion.
 
 ---
 
@@ -503,8 +528,9 @@ open-source terms explicit.
 
 ## 💼 Portfolio summary
 
-Anticloud is a self-hosted, Nextcloud-style file management platform built on
-Next.js 16, Prisma/PostgreSQL, Redis, and S3-compatible storage — every backing
+Anticloud is a self-hosted, Nextcloud-style file management platform with a
+Next.js 16 front end and a Rust (axum, tokio, sqlx) backend on PostgreSQL, Redis,
+and S3-compatible storage — every backing
 service swappable between a local Docker container and a managed cloud
 provider with no code changes. It implements two-level RBAC with per-file
 grants and visibility modes, tokenized share links, tagging and @mentions,
