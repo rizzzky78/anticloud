@@ -106,6 +106,59 @@ async fn folder(ctx: &Ctx, path: &str, owner: &str, isolated: bool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_folder_cannot_be_created_or_moved_over_other_peoples_files(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (mallory, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (victim, _) = sign_in(&ctx, "VIEWER", None).await;
+    let (live, _) = file(&ctx, &victim, "/docs/pay", "salary.txt", b"secret").await;
+    let (trashed, _) = file(&ctx, &victim, "/old", "gone.txt", b"secret").await;
+    exec(
+        &ctx,
+        r#"UPDATE file SET "deletedAt" = now() WHERE id = $1"#,
+        &trashed,
+    )
+    .await;
+    folder(&ctx, "/team/hr", &victim, false).await;
+    folder(&ctx, "/mine", &mallory, false).await;
+    folder(&ctx, "/mine/old", &mallory, false).await;
+
+    for name in ["docs", "old", "team"] {
+        let body = json!({ "parentPath": "/", "name": name });
+        assert_eq!(
+            status(&app, "POST", "/api/v1/folders", &cookie, &body).await,
+            StatusCode::CONFLICT,
+            "{name}"
+        );
+    }
+    let onto_trash = json!({ "path": "/mine/old", "newParentPath": "/" });
+    assert_eq!(
+        status(&app, "POST", "/api/v1/folders/move", &cookie, &onto_trash).await,
+        StatusCode::CONFLICT
+    );
+    for id in [&live, &trashed] {
+        assert_ne!(
+            get(&app, &format!("/api/files/{id}"), &cookie).await.status(),
+            StatusCode::OK
+        );
+    }
+
+    // The caller's own files, live or trashed, never stand in the way.
+    file(&ctx, &mallory, "/notes", "a.txt", b"mine").await;
+    let (own, _) = file(&ctx, &mallory, "/drafts", "b.txt", b"mine").await;
+    exec(&ctx, r#"UPDATE file SET "deletedAt" = now() WHERE id = $1"#, &own).await;
+    for name in ["notes", "drafts", "brand-new"] {
+        let body = json!({ "parentPath": "/", "name": name });
+        assert_eq!(
+            status(&app, "POST", "/api/v1/folders", &cookie, &body).await,
+            StatusCode::OK,
+            "{name}"
+        );
+    }
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_version_restored_meanwhile_keeps_its_object(db: PgPool) {
     let ctx = ctx(db, &[("FILE_VERSION_LIMIT", "1")]).await;
     let app = anticloud_api::app(ctx.clone());
