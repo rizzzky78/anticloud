@@ -147,10 +147,13 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 11.1 clamd client · 11.2 scan job + backfill · 11.3 oauth token compat · 11.4 drive jobs + endpoints (live EICAR and Google project checks are user steps)
 
 ## R12 — Next.js rewiring
-- [ ] 12.1 deploy guard + client · 12.2 actions → wrappers · 12.3 pages → API · 12.4 proxy slimming · 12.5 delete TS backend (all implemented; ticks when the user's `bun run build`, type-check and component tests pass)
+- [x] 12.1 deploy guard + client · 12.2 actions → wrappers · 12.3 pages → API · 12.4 proxy slimming · 12.5 delete TS backend
 
 ## R13 — Parity & cutover
-- [ ] 13.1 parity harness (done; self-check run is the user's) · 13.2 gates G1–G7 (user, staging; prep done: G1 rust-tests service, G7 audit in backend/docs/g7-audit.md, scripts/cutover-smoke.ts, `anticloud-cli cache flush`) · 13.3 final compose (done) · 13.4 rollback rehearsal (user) · 13.5 production cutover (user)
+- [x] 13.1 parity harness (self-check: 0 diffs) · 13.3 final compose
+- [ ] 13.2 gates: G1–G5 and G7 pass on a local stack (`TEST_RESULT.md`, `backend/docs/g4-parity.md`, `backend/docs/g7-audit.md`); G6 load test needs staging (user)
+- [ ] 13.4 rollback rehearsal (user) · 13.5 production cutover (user)
 
 ## R14 — Decommission & docs
-- [ ] 14.1 remnants · 14.2 docs + agent rules · 14.3 optional follow-ups
+- [x] 14.1 remnants · 14.2 docs + agent rules
+- [ ] 14.3 optional follow-ups (only if approved)
