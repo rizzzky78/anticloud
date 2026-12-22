@@ -115,6 +115,8 @@ RUN addgroup --system --gid 1001 nextjs && \
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+# The server writes optimised images to .next/cache as the unprivileged user.
+RUN mkdir -p .next/cache && chown nextjs:nextjs .next/cache
 
 USER nextjs
 
