@@ -3,12 +3,13 @@ import { redis } from "@/lib/redis";
 
 /**
  * Wipes every row and Redis key so a test file starts from an empty, real
- * environment. Guarded by tests/setup/load-env.ts (test database names only).
+ * environment. The migration ledger stays, or the next `anticloud-cli db migrate` would replay
+ * every migration on the existing schema. Guarded by tests/setup/load-env.ts (test database names only).
  */
 export async function resetDatabase(): Promise<void> {
   const tables = await db.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public' AND tablename NOT LIKE '_prisma%'`;
+    WHERE schemaname = 'public' AND tablename NOT IN ('_prisma_migrations', '_sqlx_migrations')`;
   if (tables.length) {
     const list = tables.map((t) => `"public"."${t.tablename.replace(/"/g, '""')}"`).join(", ");
     await db.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);

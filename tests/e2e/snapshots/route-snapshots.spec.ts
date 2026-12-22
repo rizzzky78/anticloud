@@ -312,7 +312,7 @@ test.describe("member routes", () => {
     }, { fullPage: false });
     await page.keyboard.press("Escape");
 
-    await page.getByRole("link", { name: "Meeting notes.txt", exact: true }).click();
+    await page.getByRole("link", { name: "Meeting notes.txt", exact: true }).dblclick();
     const viewer = page.getByRole("dialog", { name: "Meeting notes.txt" });
     await expect(viewer).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`preview=${ids.txt}`));

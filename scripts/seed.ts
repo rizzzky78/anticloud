@@ -45,9 +45,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { Prisma, type JobStatus, type JobType, type Role, type ShareAccessEvent } from "@prisma/client";
+import { z } from "zod";
 import { auth } from "../lib/auth";
 import { db } from "../lib/db";
-import { clamavEnabled, env } from "../lib/env";
+import { env } from "../lib/env";
 import { redis } from "../lib/redis";
 import { PASSWORD_MIN_LENGTH } from "../lib/password-policy";
 
@@ -77,14 +78,32 @@ declare const Bun: {
   }) => BunS3Client;
 };
 
+/**
+ * Settings only the Rust services read (`backend/crates/core/src/config.rs`), so `lib/env.ts` does
+ * not know them. Same names, defaults and boolean spellings as there.
+ */
+const backendEnv = z
+  .object({
+    MINIO_ENDPOINT: z.string().min(1),
+    MINIO_PORT: z.coerce.number().int().min(1).max(65535),
+    MINIO_ACCESS_KEY: z.string().min(1),
+    MINIO_SECRET_KEY: z.string().min(1),
+    MINIO_BUCKET: z.string().min(1),
+    MINIO_USE_SSL: z.stringbool().default(false),
+    MINIO_REGION: z.string().min(1).optional(),
+    MINIO_PATH_STYLE: z.stringbool().optional(),
+    CLAMAV_HOST: z.string().optional(),
+  })
+  .parse(process.env);
+
 /** MinIO / S3 bucket of the deployment, with the same settings the Rust API reads. */
 const s3 = new Bun.S3Client({
-  accessKeyId: env.MINIO_ACCESS_KEY,
-  secretAccessKey: env.MINIO_SECRET_KEY,
-  bucket: env.MINIO_BUCKET,
-  endpoint: `${env.MINIO_USE_SSL ? "https" : "http"}://${env.MINIO_ENDPOINT}:${env.MINIO_PORT}`,
-  ...(env.MINIO_REGION ? { region: env.MINIO_REGION } : {}),
-  virtualHostedStyle: env.MINIO_PATH_STYLE === false,
+  accessKeyId: backendEnv.MINIO_ACCESS_KEY,
+  secretAccessKey: backendEnv.MINIO_SECRET_KEY,
+  bucket: backendEnv.MINIO_BUCKET,
+  endpoint: `${backendEnv.MINIO_USE_SSL ? "https" : "http"}://${backendEnv.MINIO_ENDPOINT}:${backendEnv.MINIO_PORT}`,
+  ...(backendEnv.MINIO_REGION ? { region: backendEnv.MINIO_REGION } : {}),
+  virtualHostedStyle: backendEnv.MINIO_PATH_STYLE === false,
 });
 
 /** Every object key in the bucket; fails with a clear message when the bucket is missing. */
@@ -94,7 +113,7 @@ async function listKeys(): Promise<string[]> {
   do {
     const page = await s3.list({ maxKeys: 1000, continuationToken }).catch((err: unknown) => {
       fail(
-        `bucket "${env.MINIO_BUCKET}" is not reachable (${err instanceof Error ? err.message : String(err)}). ` +
+        `bucket "${backendEnv.MINIO_BUCKET}" is not reachable (${err instanceof Error ? err.message : String(err)}). ` +
           "Start anticloud-api once so it creates the bucket, then re-run the seed.",
       );
     });
@@ -1522,7 +1541,7 @@ async function main() {
   console.log(report);
   console.log("\n(saved to .seed-cache/credentials.txt)");
   console.log("\nNext: queue the derived work with the Rust CLI (it owns the job queue):");
-  if (clamavEnabled) console.log("  anticloud-cli backfill scans");
+  if (backendEnv.CLAMAV_HOST) console.log("  anticloud-cli backfill scans");
   console.log("  anticloud-cli backfill thumbnails");
 }
 

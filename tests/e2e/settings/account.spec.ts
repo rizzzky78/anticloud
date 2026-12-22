@@ -73,7 +73,7 @@ test.describe("settings: password", () => {
     const ctx = await anonymousContext(browser);
     const p = await ctx.newPage();
     await signInViaForm(p, account.username, account.password);
-    await expectToast(p, "Sign in failed. Please check your credentials.");
+    await expect(p.getByRole("alert").filter({ hasText: "Couldn't sign you in" })).toBeVisible();
     await signInViaForm(p, account.username, "Brand-New-Password-42");
     await expect(p).toHaveURL(/\/files/);
     await ctx.close();

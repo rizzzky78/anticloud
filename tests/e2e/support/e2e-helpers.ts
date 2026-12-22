@@ -21,13 +21,15 @@ export function uniqueName(prefix: string, ext = ""): string {
 }
 
 /**
- * A distinct client address for one browser context. The app sits behind at
- * most one proxy hop and keys its per-IP rate limits (Better-Auth sign-in /
- * sign-up, token routes) on the last X-Forwarded-For entry, so each context
- * that signs in or signs up gets its own address, like separate devices.
+ * A distinct client address for one browser context. The gateway keys the
+ * per-IP rate limits (Better-Auth sign-in / sign-up, token routes) on the last
+ * X-Forwarded-For entry outside its trusted private ranges, so each context
+ * that signs in or signs up gets its own address, like separate devices. The
+ * addresses come from 198.18.0.0/15 (RFC 2544 benchmarking): never routed, and
+ * not private, so docker/caddy/Caddyfile does not skip them as proxy hops.
  */
 export function clientIp(): string {
-  return `10.${randomInt(1, 254)}.${randomInt(1, 254)}.${randomInt(1, 254)}`;
+  return `198.${randomInt(18, 20)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
 }
 
 export function appOrigin(info: TestInfo): string {

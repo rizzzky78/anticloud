@@ -92,7 +92,7 @@ test.describe("admin: users console", () => {
     const ctx = await anonymousContext(browser);
     const p = await ctx.newPage();
     await signInViaForm(p, username, PASSWORD);
-    await expectToast(p, "This account has been disabled. Contact an administrator.");
+    await expect(p.getByRole("alert").filter({ hasText: "This account has been disabled. Contact an administrator." })).toBeVisible();
     await expect(p).toHaveURL(/\/sign-in/);
 
     const row2 = await findUserRow(page, username);

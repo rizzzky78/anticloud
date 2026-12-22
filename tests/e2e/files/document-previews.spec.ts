@@ -91,7 +91,7 @@ test.describe("files: document previews (real fixtures)", () => {
   test("renders the same document in the slide viewer from a listing", async ({ page }) => {
     const { id, folder } = await upload(page, "report.docx", "report.docx", DOCX_MIME);
     await page.goto(`/files?folderPath=${encodeURIComponent(folder)}`);
-    await page.getByRole("link", { name: "report.docx", exact: true }).click();
+    await page.getByRole("link", { name: "report.docx", exact: true }).dblclick();
 
     const viewer = page.getByRole("dialog", { name: "report.docx" });
     await expect(page).toHaveURL(new RegExp(`[?&]preview=${id}`));

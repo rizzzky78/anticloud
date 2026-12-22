@@ -82,12 +82,7 @@ ENV BETTER_AUTH_SECRET="build_placeholder_secret_at_least_32_chars_long"
 ENV BETTER_AUTH_URL="http://localhost:3000"
 ENV APP_URL="http://localhost:3000"
 ENV CRON_SECRET="build-cron-secret"
-ENV MINIO_ENDPOINT="localhost"
-ENV MINIO_PORT="9000"
-ENV MINIO_USE_SSL="false"
-ENV MINIO_ACCESS_KEY="build"
-ENV MINIO_SECRET_KEY="build"
-ENV MINIO_BUCKET="build"
+ENV INTERNAL_API_SECRET="build_placeholder_secret_at_least_32_chars_long"
 
 # Build Next.js in standalone mode (-> .next/standalone + .next/static).
 # .next/cache lives in a cache mount, outside the image, so a code change
@@ -98,14 +93,14 @@ RUN --mount=type=cache,target=/app/.next/cache bun run build
 # 3. Runner — minimal production image for the Next.js web server.
 #
 # Alpine BusyBox includes wget (used by the healthcheck). openssl +
-# ca-certificates are installed for TLS connections to Postgres/MinIO/Redis.
+# ca-certificates are installed for TLS connections to Postgres/Redis.
 # -----------------------------------------------------------------------------
 FROM oven/bun:alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-# Internal app port. nginx terminates TLS and proxies to this port over the
+# Internal app port. The Caddy gateway proxies to this port over the
 # private docker network; this port is NOT published to the host.
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
@@ -120,16 +115,8 @@ RUN addgroup --system --gid 1001 nextjs && \
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
-
-# --- Prisma CLI + schema for `prisma migrate deploy` at container startup ---
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
-COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder /app/node_modules/.bin/prisma ./node_modules/.bin/prisma
-COPY --from=builder /app/node_modules/dotenv ./node_modules/dotenv
+# The server writes optimised images to .next/cache as the unprivileged user.
+RUN mkdir -p .next/cache && chown nextjs:nextjs .next/cache
 
 USER nextjs
 

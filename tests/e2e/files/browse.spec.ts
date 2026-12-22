@@ -78,9 +78,9 @@ test.describe("files: upload dialog", () => {
     await expect(row.getByText("Public", { exact: true }).first()).toBeVisible();
     await expect(row.getByTitle("Password protected")).toBeVisible();
 
-    // A click opens the full-screen viewer, which keeps a locked file's bytes
+    // A double-click opens the full-screen viewer, which keeps a locked file's bytes
     // hidden and points to its details page; the folder's other file is one slide away.
-    await fileLink(page, name).click();
+    await fileLink(page, name).dblclick();
     const viewer = page.getByRole("dialog", { name });
     await expect(viewer.getByText("This file is password-protected")).toBeVisible();
     await expect(viewer.getByText("1 of 2", { exact: false })).toBeVisible();

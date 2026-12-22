@@ -29,6 +29,9 @@
  * Usage: bun scripts/cutover-smoke.ts
  */
 
+/** A module, so its top-level names do not clash with the DOM globals (`origin`). */
+export {};
+
 const UPLOAD_BYTES = 10 * 1024 * 1024;
 const RANGE_BYTES = 1024;
 /** The bulk-download route streams up to 50 files synchronously; more becomes a job. */
@@ -318,7 +321,11 @@ async function cleanup(fileId: string | null, shareLinkId: string | null): Promi
   }
 }
 
-main().catch((err: unknown) => {
-  console.error(`[smoke] FAIL ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-});
+/** Exit explicitly: the unused timeout timers would keep the process alive after PASS. */
+main().then(
+  () => process.exit(0),
+  (err: unknown) => {
+    console.error(`[smoke] FAIL ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  },
+);
