@@ -3,7 +3,7 @@
  *
  * Builds a fictional company ("Northwind Labs") that exercises every feature:
  * system roles (SUPERADMIN / ADMIN / VIEWER / GUEST), a disabled account, a
- * 2FA-enabled account, avatars, storage quotas, groups with managers, owned
+ * 2FA-enabled account, storage quotas, groups with managers, owned
  * folders with user / group / expiring shares, ~50 files of every kind (photos,
  * high-res images, AVIF, GIF, SVG, video, audio, PDF, Office, OpenDocument,
  * EPUB, fonts, 3D, archives, source code, CSV/JSON/YAML, a large log), version
@@ -11,14 +11,18 @@
  * (some expiring or expired), every share-link kind and state with an access
  * log, duplicates, trash, TTL expiry, read-only / mention-restricted /
  * password-protected / public / unowned files, permanent URL tokens,
- * notifications, a 30-day audit trail and background jobs (real THUMBNAIL,
- * COMPRESSION and BULK_ARCHIVE jobs for the worker, plus historical failures).
+ * notifications, a 30-day audit trail and historical background job rows.
  *
  * Media are real open-licensed files fetched once into `.seed-cache/`
  * (Unsplash photos via picsum.photos, Wikimedia Commons, samplelib, arXiv,
- * NIST, Project Gutenberg, Apache POI test data, Khronos glTF samples, DiceBear
- * avatars, GitHub source archives). A source that cannot be fetched is skipped
- * with a warning, together with the files built from it.
+ * NIST, Project Gutenberg, Apache POI test data, Khronos glTF samples, GitHub
+ * source archives). A source that cannot be fetched is skipped with a warning,
+ * together with the files built from it.
+ *
+ * Objects are written with Bun's built-in S3 client to MINIO_BUCKET, which must
+ * already exist: start anticloud-api once first (it creates the bucket at boot).
+ * Accounts get no avatar (`user.image` stays null): avatars come from real
+ * uploads, which the Rust API converts to WebP.
  *
  * Accounts are created through Better-Auth (same hashing as sign-in). All demo
  * accounts share one password: SEED_PASSWORD if set (12+ chars), otherwise a
@@ -30,28 +34,144 @@
  *   bun run scripts/seed.ts --reset    # WIPES every table, the bucket and the
  *                                      # Redis DB, then seeds
  *
- * Start the worker afterwards (`bun run worker.ts`) to render thumbnails, build
- * the gzip derivatives and the queued ZIP archive.
+ * Afterwards, queue the derived work with the Rust CLI (it owns the job queue):
+ *   anticloud-cli backfill scans        # only when CLAMAV_HOST is set
+ *   anticloud-cli backfill thumbnails
  */
 
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, scrypt } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { Prisma, type JobStatus, type JobType, type Role, type ShareAccessEvent } from "@prisma/client";
 import { auth } from "../lib/auth";
 import { db } from "../lib/db";
 import { clamavEnabled, env } from "../lib/env";
 import { redis } from "../lib/redis";
-import { BUCKET, buildObjectKey, ensureBucket, KeyPrefix, putObject, storage } from "../lib/storage";
-import { updateSearchVector } from "../lib/search";
-import { queueThumbnail } from "../lib/thumbnails";
-import { initialScanStatus, queueScan } from "../lib/scan";
-import { enqueueJob } from "../lib/jobs";
-import { coarseIp, coarseUserAgent, hashSharePassword, mintShareToken, tokenFromNonce } from "../lib/share-links";
 import { PASSWORD_MIN_LENGTH } from "../lib/password-policy";
 
 const RESET = process.argv.includes("--reset");
+
+/**
+ * The part of Bun's built-in S3 client this script uses (Bun 1.2+). Declared here because the
+ * repository has no @types/bun, and the script must not add a dependency.
+ */
+interface BunS3Client {
+  write(key: string, data: Buffer, options?: { type?: string }): Promise<number>;
+  list(input?: { maxKeys?: number; continuationToken?: string }): Promise<{
+    contents?: { key: string }[];
+    isTruncated?: boolean;
+    nextContinuationToken?: string;
+  }>;
+  delete(key: string): Promise<void>;
+}
+declare const Bun: {
+  S3Client: new (options: {
+    accessKeyId: string;
+    secretAccessKey: string;
+    bucket: string;
+    endpoint: string;
+    region?: string;
+    virtualHostedStyle?: boolean;
+  }) => BunS3Client;
+};
+
+/** MinIO / S3 bucket of the deployment, with the same settings the Rust API reads. */
+const s3 = new Bun.S3Client({
+  accessKeyId: env.MINIO_ACCESS_KEY,
+  secretAccessKey: env.MINIO_SECRET_KEY,
+  bucket: env.MINIO_BUCKET,
+  endpoint: `${env.MINIO_USE_SSL ? "https" : "http"}://${env.MINIO_ENDPOINT}:${env.MINIO_PORT}`,
+  ...(env.MINIO_REGION ? { region: env.MINIO_REGION } : {}),
+  virtualHostedStyle: env.MINIO_PATH_STYLE === false,
+});
+
+/** Every object key in the bucket; fails with a clear message when the bucket is missing. */
+async function listKeys(): Promise<string[]> {
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+  do {
+    const page = await s3.list({ maxKeys: 1000, continuationToken }).catch((err: unknown) => {
+      fail(
+        `bucket "${env.MINIO_BUCKET}" is not reachable (${err instanceof Error ? err.message : String(err)}). ` +
+          "Start anticloud-api once so it creates the bucket, then re-run the seed.",
+      );
+    });
+    for (const obj of page.contents ?? []) keys.push(obj.key);
+    continuationToken = page.isTruncated ? page.nextContinuationToken : undefined;
+  } while (continuationToken);
+  return keys;
+}
+
+/** `files/<yyyy>/<mm>/<dd>/<uuid>`, the object key layout of uploads (RUST_MIGRATION.md §6). */
+function buildObjectKey(date: Date): { key: string; id: string } {
+  const id = randomUUID();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  return { key: `files/${date.getUTCFullYear()}/${mm}/${dd}/${id}`, id };
+}
+
+async function putObject(key: string, data: Buffer, mime: string): Promise<void> {
+  await s3.write(key, data, { type: mime });
+}
+
+/**
+ * Share-link and file-password crypto, byte-compatible with the Rust API (§6): the URL token is
+ * HMAC-SHA256(BETTER_AUTH_SECRET, "share-token:" + nonce) in base64url, the stored token its
+ * SHA-256 hex, and passwords `scrypt:<salt b64url>:<key b64url>` (Node defaults, 32-byte key).
+ */
+const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
+
+function tokenFromNonce(nonce: string): string {
+  return createHmac("sha256", env.BETTER_AUTH_SECRET).update(`share-token:${nonce}`).digest("base64url");
+}
+
+function mintShareToken(): { tokenNonce: string; token: string } {
+  const tokenNonce = randomBytes(24).toString("base64url");
+  return { tokenNonce, token: createHash("sha256").update(tokenFromNonce(tokenNonce)).digest("hex") };
+}
+
+async function hashSharePassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const hash = await scryptAsync(password, salt, 32);
+  return `scrypt:${salt.toString("base64url")}:${hash.toString("base64url")}`;
+}
+
+/** Access-log IP coarsened to its /24 (IPv4) or /48 (IPv6), as the share routes store it. */
+function coarseIp(raw: string | null | undefined): string | null {
+  const ip = raw?.trim();
+  if (!ip) return null;
+  const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/i.exec(ip);
+  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}.0/24`;
+  if (ip.includes(":")) {
+    const groups = ip.split("::")[0].split(":").filter(Boolean).slice(0, 3);
+    return `${groups.join(":") || "0"}::/48`;
+  }
+  return null;
+}
+
+/** Access-log user agent reduced to browser and OS, as the share routes store it. */
+function coarseUserAgent(ua: string | null | undefined): string | null {
+  if (!ua) return null;
+  const browser =
+    /Edg\//.test(ua) ? "Edge"
+    : /OPR\//.test(ua) ? "Opera"
+    : /Firefox\//.test(ua) ? "Firefox"
+    : /Chrome\//.test(ua) ? "Chrome"
+    : /Safari\//.test(ua) ? "Safari"
+    : /curl|wget|python|bot|spider|crawl/i.test(ua) ? "Bot / script"
+    : "Other";
+  const os =
+    /Android/.test(ua) ? "Android"
+    : /iPhone|iPad|iPod/.test(ua) ? "iOS"
+    : /Windows/.test(ua) ? "Windows"
+    : /Mac OS X|Macintosh/.test(ua) ? "macOS"
+    : /Linux/.test(ua) ? "Linux"
+    : null;
+  return os ? `${browser} on ${os}` : browser;
+}
+
 const CACHE_DIR = path.join(process.cwd(), ".seed-cache");
 const ASSET_DIR = path.join(CACHE_DIR, "assets");
 const NOW = Date.now();
@@ -174,23 +294,22 @@ interface UserSpec {
   username: string;
   role: Role;
   joinedDaysAgo: number;
-  avatar: boolean;
   quotaMiB?: number; // 0 = unlimited
   disabled?: string;
 }
 
 const USERS: UserSpec[] = [
-  { key: "raka", name: "Raka Pratama", username: "raka", role: "SUPERADMIN", joinedDaysAgo: 420, avatar: true },
-  { key: "sinta", name: "Sinta Dewi", username: "sinta.dewi", role: "ADMIN", joinedDaysAgo: 400, avatar: true },
-  { key: "marcus", name: "Marcus Lee", username: "marcus.lee", role: "ADMIN", joinedDaysAgo: 380, avatar: true },
-  { key: "nadia", name: "Nadia Rahman", username: "nadia.rahman", role: "VIEWER", joinedDaysAgo: 300, avatar: true, quotaMiB: 2048 },
-  { key: "yuki", name: "Yuki Tanaka", username: "yuki.tanaka", role: "VIEWER", joinedDaysAgo: 280, avatar: true, quotaMiB: 0 },
-  { key: "dimas", name: "Dimas Saputra", username: "dimas.saputra", role: "VIEWER", joinedDaysAgo: 250, avatar: true },
-  { key: "putri", name: "Putri Ayu", username: "putri.ayu", role: "VIEWER", joinedDaysAgo: 200, avatar: false, quotaMiB: 4 },
-  { key: "alex", name: "Alex Morgan", username: "alex.morgan", role: "VIEWER", joinedDaysAgo: 90, avatar: true },
-  { key: "lina", name: "Lina Chen", username: "lina.chen", role: "GUEST", joinedDaysAgo: 21, avatar: false },
+  { key: "raka", name: "Raka Pratama", username: "raka", role: "SUPERADMIN", joinedDaysAgo: 420 },
+  { key: "sinta", name: "Sinta Dewi", username: "sinta.dewi", role: "ADMIN", joinedDaysAgo: 400 },
+  { key: "marcus", name: "Marcus Lee", username: "marcus.lee", role: "ADMIN", joinedDaysAgo: 380 },
+  { key: "nadia", name: "Nadia Rahman", username: "nadia.rahman", role: "VIEWER", joinedDaysAgo: 300, quotaMiB: 2048 },
+  { key: "yuki", name: "Yuki Tanaka", username: "yuki.tanaka", role: "VIEWER", joinedDaysAgo: 280, quotaMiB: 0 },
+  { key: "dimas", name: "Dimas Saputra", username: "dimas.saputra", role: "VIEWER", joinedDaysAgo: 250 },
+  { key: "putri", name: "Putri Ayu", username: "putri.ayu", role: "VIEWER", joinedDaysAgo: 200, quotaMiB: 4 },
+  { key: "alex", name: "Alex Morgan", username: "alex.morgan", role: "VIEWER", joinedDaysAgo: 90 },
+  { key: "lina", name: "Lina Chen", username: "lina.chen", role: "GUEST", joinedDaysAgo: 21 },
   {
-    key: "oliver", name: "Oliver Grant", username: "oliver.grant", role: "VIEWER", joinedDaysAgo: 340, avatar: true,
+    key: "oliver", name: "Oliver Grant", username: "oliver.grant", role: "VIEWER", joinedDaysAgo: 340,
     disabled: "Left the company; account offboarded by IT.",
   },
 ];
@@ -335,8 +454,8 @@ interface FileSpec {
 async function addFile(spec: FileSpec): Promise<SeedFile | null> {
   if (spec.data === null) return null;
   const data = typeof spec.data === "string" ? Buffer.from(spec.data, "utf8") : spec.data;
-  const { key, id } = buildObjectKey({ date: spec.at });
-  await putObject(key, data, data.length, { "Content-Type": spec.mime });
+  const { key, id } = buildObjectKey(spec.at);
+  await putObject(key, data, spec.mime);
   const hash = sha256(data);
   await db.file.create({
     data: {
@@ -350,7 +469,8 @@ async function addFile(spec: FileSpec): Promise<SeedFile | null> {
       mimeType: spec.mime,
       size: BigInt(data.length),
       sha256: hash,
-      scanStatus: initialScanStatus(),
+      /** Never scanned: `anticloud-cli backfill scans` queues it when scanning is on. */
+      scanStatus: null,
       visibility: spec.visibility ?? "PRIVATE",
       isReadOnly: spec.readOnly ?? false,
       isMentionRestricted: spec.mentionRestricted ?? false,
@@ -388,9 +508,9 @@ async function revise(ref: string, data: Buffer | string | null, by: UserKey, at
   const file = files[ref];
   if (!file || data === null) return;
   const buf = typeof data === "string" ? Buffer.from(data, "utf8") : data;
-  const { key } = buildObjectKey({ date: at });
+  const { key } = buildObjectKey(at);
   const newMime = mime ?? file.mimeType;
-  await putObject(key, buf, buf.length, { "Content-Type": newMime });
+  await putObject(key, buf, newMime);
   await db.fileVersion.create({
     data: {
       fileId: file.id,
@@ -399,7 +519,7 @@ async function revise(ref: string, data: Buffer | string | null, by: UserKey, at
       mimeType: file.mimeType,
       size: BigInt(file.size),
       sha256: file.sha256,
-      scanStatus: initialScanStatus(),
+      scanStatus: null,
       uploadedById: file.uploader ? uid(file.uploader) : null,
       uploadedAt: file.contentUpdatedAt,
       createdAt: at,
@@ -410,7 +530,7 @@ async function revise(ref: string, data: Buffer | string | null, by: UserKey, at
     where: { id: file.id },
     data: {
       objectKey: key, mimeType: newMime, size: BigInt(buf.length), sha256: hash, version: file.version + 1,
-      scanStatus: initialScanStatus(),
+      scanStatus: null,
       contentUploadedById: uid(by), contentUpdatedAt: at, updatedAt: at,
     },
   });
@@ -781,11 +901,7 @@ async function wipe() {
   if (tables.length) {
     await db.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} CASCADE`);
   }
-  if (await storage.bucketExists(BUCKET)) {
-    const keys: string[] = [];
-    for await (const obj of storage.listObjectsV2(BUCKET, "", true)) if (obj.name) keys.push(obj.name);
-    for (let i = 0; i < keys.length; i += 1000) await storage.removeObjects(BUCKET, keys.slice(i, i + 1000));
-  }
+  for (const key of await listKeys()) await s3.delete(key);
   await redis.flushdb();
 }
 
@@ -823,17 +939,12 @@ async function main() {
   else if ((await db.user.count()) > 0) {
     fail("the database already has users. Re-run with --reset to WIPE everything and reseed.");
   }
-  await ensureBucket();
+  /** Fails with the "start anticloud-api first" message when the bucket does not exist yet. */
+  await listKeys();
   const password = resolvePassword();
 
   console.log("→ fetching open-licensed media into .seed-cache/assets");
-  await downloadAll([
-    ...Object.entries(ASSETS),
-    ...USERS.filter((u) => u.avatar).map((u) => [
-      `avatar-${u.key}`,
-      `https://api.dicebear.com/9.x/notionists/png?seed=${encodeURIComponent(u.name)}&size=256&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf`,
-    ] as [string, string]),
-  ]);
+  await downloadAll(Object.entries(ASSETS));
 
   // ── Users ──
   console.log("\n→ users");
@@ -854,17 +965,6 @@ async function main() {
       },
     });
     users[u.key] = { id: res.user.id, name: u.name, username: u.username };
-    const avatar = assetData.get(`avatar-${u.key}`);
-    if (avatar) {
-      const { default: sharp } = await import("sharp");
-      const webp = await sharp(avatar).resize(256, 256, { fit: "cover" }).webp({ quality: 82 }).toBuffer();
-      const { key } = buildObjectKey({ prefix: KeyPrefix.avatar, date: joined });
-      await putObject(key, webp, webp.length, { "Content-Type": "image/webp" });
-      await db.user.update({
-        where: { id: res.user.id },
-        data: { avatarKey: key, image: `/api/avatars/${res.user.id}?v=${joined.getTime()}` },
-      });
-    }
     console.log(`  ✓ ${u.username.padEnd(14)} ${u.role}`);
   }
   // Sign-up audit rows were written "now"; move them to the join date.
@@ -1320,7 +1420,6 @@ async function main() {
   audit(null, "auth.sign_in_failed", ago(2, 3), null, { identifier: "root" });
   audit(null, "auth.sign_in_failed", ago(9, 23), null, { identifier: "oliver.grant" });
   audit("alex", "auth.password_change", ago(32), { type: "user", id: uid("alex") });
-  audit("nadia", "account.avatar_update", ago(100), { type: "user", id: uid("nadia") });
   audit(null, "file.unlock_failed", ago(1, 16), files.nda ? { type: "file", id: files.nda.id } : null);
 
   const readable: Record<UserKey, string[]> = {
@@ -1364,33 +1463,35 @@ async function main() {
   }
   notifyAt("yuki", "JOB", `Compression of "Volcano lava (4K sample).webm" failed: file type is already compressed.`, ago(120));
 
-  // ── Real background jobs for the worker ──
-  for (const [ref, who] of [["accessLog", "marcus"], ["wav", "yuki"], ["expenses", "putri"]] as [string, UserKey][]) {
-    if (!files[ref]) continue;
-    await enqueueJob({ type: "COMPRESSION", payload: { fileId: files[ref].id, userId: uid(who) } });
-    audit(who, "file.compress", new Date(), { type: "file", id: files[ref].id });
-  }
-  const archiveIds = ["hero", "lake", "puppy", "launchDeck"].map((r) => files[r]?.id).filter(Boolean) as string[];
-  if (archiveIds.length) {
-    await enqueueJob({ type: "BULK_ARCHIVE", payload: { fileIds: archiveIds, userId: uid("nadia") } });
-    audit("nadia", "file.bulk_download", new Date(), null, { count: archiveIds.length });
-  }
-
   // ── Persist audit + notifications, search vectors ──
   console.log("→ audit trail, notifications, search index");
   for (let i = 0; i < auditRows.length; i += 500) await db.auditLog.createMany({ data: auditRows.slice(i, i + 500) });
   await db.notification.createMany({ data: notificationRows });
-  for (const f of Object.values(files)) await updateSearchVector(f.id);
-  if (clamavEnabled) {
-    /** Every seeded binary (live and historical) is scanned; verdicts queue the thumbnails. */
-    const versions = await db.fileVersion.findMany({ select: { objectKey: true } });
-    for (const f of Object.values(files)) await queueScan(f.objectKey);
-    for (const v of versions) await queueScan(v.objectKey);
-  } else {
-    for (const f of Object.values(files)) {
-      await queueThumbnail({ id: f.id, mimeType: f.mimeType, size: BigInt(f.size), displayName: f.name });
-    }
-  }
+  /** Same weights as core::search::update_search_vector: name A, tags B, mentions C, note D. */
+  await db.$executeRaw`
+    UPDATE "file"
+    SET "searchVector" =
+      setweight(to_tsvector('english', coalesce("displayName", '')), 'A') ||
+      setweight(to_tsvector('english', coalesce((
+        SELECT string_agg(t.value, ' ')
+        FROM file_tag ft
+        JOIN tag t ON ft."tagId" = t.id
+        WHERE ft."fileId" = file.id
+      ), '')), 'B') ||
+      setweight(to_tsvector('english', coalesce((
+        SELECT string_agg(u.username, ' ')
+        FROM file_mention fm
+        JOIN "user" u ON fm."mentionedUserId" = u.id
+        WHERE fm."fileId" = file.id
+      ), '')), 'C') ||
+      setweight(to_tsvector('english', coalesce((
+        SELECT body
+        FROM file_note fn
+        WHERE fn."fileId" = file.id
+        ORDER BY version DESC
+        LIMIT 1
+      ), '')), 'D')
+    WHERE id = ANY(${Object.values(files).map((f) => f.id)}::text[])`;
 
   // Sign-ups and the 2FA setup above opened sessions; nobody is signed in yet.
   await db.session.deleteMany({});
@@ -1419,7 +1520,10 @@ async function main() {
 
   console.log(`\n✅ Seed complete: ${USERS.length} users, ${Object.keys(groups).length} groups, ${folders.size} folders, ${Object.keys(files).length} files, ${auditRows.length} audit entries, ${notificationRows.length} notifications.\n`);
   console.log(report);
-  console.log("\n(saved to .seed-cache/credentials.txt)  Start the worker to render thumbnails and run the queued jobs.");
+  console.log("\n(saved to .seed-cache/credentials.txt)");
+  console.log("\nNext: queue the derived work with the Rust CLI (it owns the job queue):");
+  if (clamavEnabled) console.log("  anticloud-cli backfill scans");
+  console.log("  anticloud-cli backfill thumbnails");
 }
 
 main()
