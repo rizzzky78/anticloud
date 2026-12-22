@@ -561,7 +561,8 @@ pub struct ShareContentView {
     pub shared_by: Option<String>,
     /// Link expiry, ISO 8601.
     pub expires_at: Option<String>,
-    /// Downloads allowed.
+    /// Downloads allowed (the link setting: a FOLDER link with `downloadsLeft` 0 still says
+    /// `true`, and the page withholds the download buttons itself).
     pub allow_download: bool,
     /// Downloads left under a cap.
     pub downloads_left: Option<i32>,
@@ -722,7 +723,6 @@ async fn content_view(
     match (link.kind, &resolved.folder, &resolved.file) {
         (ShareLinkKind::File, _, Some(file)) => view.file = Some(public_file(ctx, file, None)),
         (ShareLinkKind::Folder, Some(folder), _) => {
-            view.allow_download = link.allow_download && downloads_left != Some(0);
             if let Some(file_id) = query.file {
                 match find_folder_link_file(&ctx.db, &folder.path, file_id).await? {
                     Some(file) => {
