@@ -21,10 +21,13 @@ import { unwrap } from "@/lib/result";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { getFileIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate } from "@/lib/format";
-import type { DeletedFileEntry, DeletedFilePage } from "@/lib/file-list";
+import type { components } from "@/lib/api/schema";
 import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
 import { LoadMore } from "@/components/load-more";
 import { TableCardSkeleton } from "@/components/loading-rows";
+
+type DeletedFileEntry = components["schemas"]["DeletedFileEntry"];
+type DeletedFilePage = components["schemas"]["DeletedFilePage"];
 
 interface TrashClientProps {
   initialFiles: DeletedFileEntry[];
