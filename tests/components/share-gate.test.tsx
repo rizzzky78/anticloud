@@ -126,7 +126,7 @@ describe("<ShareGate>", () => {
       await user.click(screen.getByRole("button", { name: "Send code" }));
       expect(await screen.findByText("We sent a 6-digit code to a***@example.com.")).toBeInTheDocument();
       expect(sendShareOtp).toHaveBeenCalledWith({ token: "tok-1" });
-      expect(screen.getByRole("button", { name: "Resend code" })).toBeEnabled();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Resend code" })).toBeEnabled());
     });
 
     it("shows a send refusal (rate limit) as an alert", async () => {
@@ -134,7 +134,7 @@ describe("<ShareGate>", () => {
       const { user } = renderGate({ otpEmail: "a***@example.com" });
       await user.click(screen.getByRole("button", { name: "Send code" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Too many codes requested. Try again later.");
-      expect(screen.getByRole("button", { name: "Send code" })).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Send code" })).toBeInTheDocument());
     });
 
     it("shows a generic alert when sending fails outright", async () => {

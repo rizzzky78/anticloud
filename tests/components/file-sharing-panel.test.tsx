@@ -179,7 +179,7 @@ describe("<FileSharingPanel>", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Shared with Carol Chen as Editor"));
     expect(onSuccess).toHaveBeenCalled();
     expect(getFilePermissions).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("button", { name: /Search by name, email, or username/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Search by name, email, or username/ })).toBeInTheDocument());
   });
 
   it("grants without expiry by default", async () => {
