@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"fileId\" FROM file_version WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fileId",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "fileId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0666e40af93c9a8c7fb91c3f8b38d12e11128e4239f02954d739d732bb938ad5"
+}
