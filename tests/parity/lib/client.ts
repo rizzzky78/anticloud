@@ -130,6 +130,8 @@ export class Target {
           body = JSON.stringify(request.json);
         } else if (request.bytes) {
           body = Buffer.alloc(request.bytes.size, request.bytes.fill);
+        } else if (request.base64) {
+          body = Buffer.from(request.base64, "base64");
         }
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), this.replay.timeoutMs);

@@ -9,9 +9,9 @@ export type RoleKey = "superadmin" | "admin" | "viewer" | "guest" | "anon";
 /** Seed usernames behind each signed-in role. They share the seed's `SEED_PASSWORD`. */
 export const ROLE_USERNAMES: Record<Exclude<RoleKey, "anon">, string> = {
   superadmin: "raka",
-  admin: "sinta",
-  viewer: "nadia",
-  guest: "lina",
+  admin: "sinta.dewi",
+  viewer: "nadia.rahman",
+  guest: "lina.chen",
 };
 
 export const ROLES: RoleKey[] = ["superadmin", "admin", "viewer", "guest", "anon"];
@@ -27,6 +27,8 @@ export interface HttpRequestSpec {
   json?: unknown;
   /** Deterministic binary body: `size` bytes of `fill` repeated (uploads). */
   bytes?: { size: number; fill: string };
+  /** Fixed binary body (a tiny image for the avatar route). */
+  base64?: string;
   /** Read headers only, then abort (SSE). */
   stream?: boolean;
 }
