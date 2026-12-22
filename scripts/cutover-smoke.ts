@@ -321,7 +321,11 @@ async function cleanup(fileId: string | null, shareLinkId: string | null): Promi
   }
 }
 
-main().catch((err: unknown) => {
-  console.error(`[smoke] FAIL ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-});
+/** Exit explicitly: the unused timeout timers would keep the process alive after PASS. */
+main().then(
+  () => process.exit(0),
+  (err: unknown) => {
+    console.error(`[smoke] FAIL ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  },
+);
