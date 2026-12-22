@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 # =============================================================================
-# anticloud — redeploy the web app and the background worker on this host
+# anticloud — redeploy the web app and the Rust backend on this host
 #
-# Docker builds both images from the multi-stage Dockerfile (targets `runner`
-# and `worker`). Each build is tagged with its commit so a rollback is a retag,
-# not a rebuild. Releases are swapped in a worker-aware order:
+# Final topology (RUST_MIGRATION.md R13.3): anticloud-gateway (Caddy, the only
+# published port) in front of anticloud-production (Next.js, Dockerfile target
+# `runner`) and anticloud-api, plus anticloud-worker-rs and the one-shot
+# anticloud-migrate (backend/Dockerfile targets `api`, `worker`, `cli`). Each
+# build is tagged with its commit so a rollback is a retag, not a rebuild.
+# Releases are swapped in a worker-aware order:
 #
-#   git pull -> compose build -> stop worker -> [schema sync]
-#            -> recreate app -> health gate -> recreate worker -> stability gate
-#            -> prune old images
+#   git pull -> compose build -> [schema migrate] -> stop worker
+#            -> recreate api -> health gate -> recreate app -> health gate
+#            -> recreate worker -> stability gate -> gateway up -> prune images
 #
-# Why the worker stops BEFORE the new app goes live: the new app may enqueue
-# job types or payloads the old worker does not know ("Unknown job type"), and
-# a schema change must not run under old worker code. Stopping is safe: queued
-# jobs wait in Redis, and recoverAbandonedJobs() re-queues an in-flight job when
-# the new worker boots. The old app keeps serving until its own swap.
+# Migrations are additive only (RUST_MIGRATION.md §12.2), so they run before
+# any swap while the old code still serves. The worker stops before the new API
+# goes live because the new API may enqueue job types or payloads the old worker
+# does not know. Stopping is safe: queued jobs wait in Redis and an in-flight
+# job is re-queued when the new worker boots. The API swaps before the app, so
+# a new page never calls an endpoint the running API lacks.
 #
 # Repeat work is skipped at every layer, so a redeploy costs only what changed:
 #   - same commit: the images tagged with it are reused; nothing is built
@@ -27,11 +31,11 @@
 #   - the base image is never re-pulled, and the build cache is never pruned
 #     (`docker builder prune` would throw that speed away)
 #
-# By default the script deploys the latest branch tip to both services. On a
+# By default the script deploys the latest branch tip to every service. On a
 # terminal it shows that plan and offers to customise it first (opt-in).
 #
 # Usage:
-#   bash deploy.sh                    # latest, both services; offers to customise
+#   bash deploy.sh                    # latest, all services; offers to customise
 #   bash deploy.sh -y                 # same, never prompts (also without a TTY)
 #   bash deploy.sh -y --sha a1b2c3d   # pin / roll back to a revision
 #   bash deploy.sh -y --only worker   # redeploy the worker alone
@@ -39,24 +43,23 @@
 # Options:
 #   --sha <commit>    Deploy this commit-ish (branch, tag or SHA) instead of the
 #                     branch tip. Images already tagged with it are reused.
-#   --only <svc>      all (default) | app | worker
-#   --schema <mode>   none (default) | migrate | push
-#                       migrate: prisma migrate deploy
-#                       push:    prisma db push (refuses data-losing changes)
-#                     Runs in a one-off container of the NEW worker image (it
-#                     carries the full Prisma CLI), before the app swap.
+#   --only <svc>      all (default) | app | api | worker
+#   --schema <mode>   migrate (default) | none
+#                       migrate: anticloud-cli db migrate in a one-off
+#                       anticloud-migrate container of the NEW image, before
+#                       any swap (idempotent: a no-op when nothing is pending)
 #   --rebuild         Build even when images for the revision already exist
 #   --recreate        Recreate the containers even when nothing changed
 #   --no-cache        Build without the docker layer cache
 #   --no-pull         Skip git fetch / pull and deploy the tree as-is
 #   --keep <n>        Commit-tagged images kept per service (default: 5)
 #   --no-prune        Keep every image
-#   --skip-health     Do not wait on the app health / worker stability gates
+#   --skip-health     Do not wait on the app/API health or worker stability gates
 #   -y, --yes         Never prompt
 #   -h, --help        Show this help
 #
 # Environment:
-#   HEALTH_TIMEOUT    Seconds to wait for the app to turn healthy (default: 180)
+#   HEALTH_TIMEOUT    Seconds to wait for the app or API to turn healthy (default: 180)
 #   WORKER_SETTLE     Seconds the worker must stay up without a restart (default: 20)
 #   COMPOSE_FILE      Honoured by docker compose itself (e.g. an override file)
 # =============================================================================
@@ -69,12 +72,17 @@ ORIGINAL_ARGS=("$@")
 # Service keys in docker-compose.yml; the container and image repository
 # carry the same names.
 APP_SVC="anticloud-production"
-WORKER_SVC="anticloud-worker"
+API_SVC="anticloud-api"
+WORKER_SVC="anticloud-worker-rs"
+MIGRATE_SVC="anticloud-migrate"
+GATEWAY_SVC="anticloud-gateway"
+# The TS worker of the pre-R13 topology; stopped (and kept) if still running.
+LEGACY_WORKER="anticloud-worker"
 ENV_FILE=".env"
 
 TARGET_REF=""
 ONLY="all"
-SCHEMA="none"
+SCHEMA="migrate"
 FORCE_BUILD=0
 FORCE_RECREATE=0
 NO_CACHE=0
@@ -89,8 +97,8 @@ WORKER_SETTLE="${WORKER_SETTLE:-20}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --sha|--commit) TARGET_REF="${2:?--sha needs a commit-ish}"; shift ;;
-    --only) ONLY="${2:?--only needs all, app or worker}"; shift ;;
-    --schema) SCHEMA="${2:?--schema needs none, migrate or push}"; shift ;;
+    --only) ONLY="${2:?--only needs all, app, api or worker}"; shift ;;
+    --schema) SCHEMA="${2:?--schema needs migrate or none}"; shift ;;
     --rebuild) FORCE_BUILD=1 ;;
     --recreate) FORCE_RECREATE=1 ;;
     --no-cache) NO_CACHE=1 ;;
@@ -187,8 +195,8 @@ is_current() {
 
 # Prints what is wrong with the plan, nothing when it is valid.
 config_error() {
-  [[ "$ONLY" =~ ^(all|app|worker)$ ]] || echo "--only must be all, app or worker (got: $ONLY)"
-  [[ "$SCHEMA" =~ ^(none|migrate|push)$ ]] || echo "--schema must be none, migrate or push (got: $SCHEMA)"
+  [[ "$ONLY" =~ ^(all|app|api|worker)$ ]] || echo "--only must be all, app, api or worker (got: $ONLY)"
+  [[ "$SCHEMA" =~ ^(migrate|none)$ ]] || echo "--schema must be migrate or none (got: $SCHEMA)"
   [[ "$KEEP" =~ ^[0-9]+$ ]] || echo "--keep must be a number (got: $KEEP)"
   return 0
 }
@@ -222,7 +230,7 @@ print_plan() {
   info "build" "$( (( NO_CACHE )) && echo 'no layer cache' || echo 'layer cache' )$( (( FORCE_BUILD )) && echo ', forced' || true )"
   info "containers" "$( (( FORCE_RECREATE )) && echo 'always recreate' || echo 'recreate only what changed' )"
   info "prune" "$( (( DO_PRUNE )) && echo "keep $KEEP per service" || echo off )"
-  info "gates" "$( (( DO_HEALTH )) && echo "app health ${HEALTH_TIMEOUT}s, worker ${WORKER_SETTLE}s" || echo skipped )"
+  info "gates" "$( (( DO_HEALTH )) && echo "app/api health ${HEALTH_TIMEOUT}s, worker ${WORKER_SETTLE}s" || echo skipped )"
 }
 
 # 1. Preflight: tooling, env file, port. Installs nothing.
@@ -238,7 +246,7 @@ cd "$(git rev-parse --show-toplevel)"
 missing=()
 placeholder=()
 for var in DATABASE_URL REDIS_URL BETTER_AUTH_SECRET BETTER_AUTH_URL APP_URL CRON_SECRET \
-  MINIO_ENDPOINT MINIO_ACCESS_KEY MINIO_SECRET_KEY MINIO_BUCKET; do
+  MINIO_ENDPOINT MINIO_ACCESS_KEY MINIO_SECRET_KEY MINIO_BUCKET INTERNAL_API_SECRET; do
   val="$(env_get "$var")"
   if [[ -z "$val" ]]; then missing+=("$var"); elif [[ "$val" == *change_me* ]]; then placeholder+=("$var"); fi
 done
@@ -256,7 +264,9 @@ info "repo" "$PWD"
 info "checkout" "$BRANCH$( (( DIRTY )) && echo ' (dirty)' || true )"
 info "docker" "$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo '?')"
 info "app" "$(describe "$APP_SVC")"
+info "api" "$(describe "$API_SVC")"
 info "worker" "$(describe "$WORKER_SVC")"
+info "gateway" "$(describe "$GATEWAY_SVC")"
 ok "host is ready"
 
 # 2. Configuration. Defaults (plus any flags) are the plan; on a terminal the
@@ -269,8 +279,8 @@ if (( ! ASSUME_YES )) && [[ -t 0 && -t 1 ]]; then
   if confirm "Customise this deploy?" n; then
     ask TARGET_REF "Revision: commit, tag or branch" "${TARGET_REF:-latest}"
     [[ "$TARGET_REF" == latest ]] && TARGET_REF=""
-    until ask ONLY "Services: all | app | worker" "$ONLY"; [[ "$ONLY" =~ ^(all|app|worker)$ ]]; do warn "pick all, app or worker"; done
-    until ask SCHEMA "Schema sync: none | migrate | push" "$SCHEMA"; [[ "$SCHEMA" =~ ^(none|migrate|push)$ ]]; do warn "pick none, migrate or push"; done
+    until ask ONLY "Services: all | app | api | worker" "$ONLY"; [[ "$ONLY" =~ ^(all|app|api|worker)$ ]]; do warn "pick all, app, api or worker"; done
+    until ask SCHEMA "Schema: migrate | none" "$SCHEMA"; [[ "$SCHEMA" =~ ^(migrate|none)$ ]]; do warn "pick migrate or none"; done
     if confirm "Build without the layer cache?" "$(yn "$NO_CACHE")"; then NO_CACHE=1; else NO_CACHE=0; fi
     if confirm "Rebuild even if images for the revision exist?" "$(yn "$FORCE_BUILD")"; then FORCE_BUILD=1; else FORCE_BUILD=0; fi
     if confirm "Recreate containers even if nothing changed?" "$(yn "$FORCE_RECREATE")"; then FORCE_RECREATE=1; else FORCE_RECREATE=0; fi
@@ -288,22 +298,22 @@ if (( ! ASSUME_YES )) && [[ -t 0 && -t 1 ]]; then
 fi
 
 case "$ONLY" in
-  all) SERVICES=("$APP_SVC" "$WORKER_SVC") ;;
+  all) SERVICES=("$APP_SVC" "$API_SVC" "$WORKER_SVC") ;;
   app) SERVICES=("$APP_SVC") ;;
+  api) SERVICES=("$API_SVC") ;;
   worker) SERVICES=("$WORKER_SVC") ;;
 esac
-# The schema tooling ships in the worker image, so it is built even for an
-# app-only release that syncs the schema.
+# The migrations ship in the anticloud-migrate image (backend/Dockerfile target cli).
 BUILD_SERVICES=("${SERVICES[@]}")
-[[ "$SCHEMA" != none && "$ONLY" == app ]] && BUILD_SERVICES+=("$WORKER_SVC") || true
+[[ "$SCHEMA" == migrate ]] && BUILD_SERVICES+=("$MIGRATE_SVC") || true
 PREV_TAG="$(running_tag "${SERVICES[0]}" || true)"
 
-if has_svc "$APP_SVC"; then
-  # Another container publishing APP_PORT would only fail at `up`, after the
-  # running app was already stopped.
-  owner="$(docker ps --filter "publish=$APP_PORT" --format '{{.Names}}' | { grep -vx "$APP_SVC" || true; })"
-  [[ -z "$owner" ]] || die "host port $APP_PORT is already published by: $owner" "pick a free APP_PORT in $ENV_FILE"
-fi
+# Another container publishing APP_PORT would only fail at the gateway's `up`,
+# after the services were already swapped. The gateway owns it; a pre-R13 app
+# container may still hold it until its swap drops the port.
+owner="$(docker ps --filter "publish=$APP_PORT" --format '{{.Names}}' \
+  | { grep -vx -e "$GATEWAY_SVC" -e "$APP_SVC" || true; })"
+[[ -z "$owner" ]] || die "host port $APP_PORT is already published by: $owner" "pick a free APP_PORT in $ENV_FILE"
 
 # 3. Revision. Latest fast-forwards the branch; a pinned revision is resolved
 #    and only checked out (detached) when its images must be built.
@@ -396,8 +406,18 @@ else
   ok "tagged ${BUILD_SERVICES[*]} as :$TAG and :latest"
 fi
 
-# Which containers actually change. A docs-only commit, or an app-only change
-# for the worker, rebuilds to the identical image and is left running.
+# 5. Schema (default on): additive migrations, from the NEW anticloud-migrate image,
+#    before anything is swapped; the running code keeps working on the result.
+if [[ "$SCHEMA" == migrate ]]; then
+  step "Applying migrations ($MIGRATE_SVC)"
+  compose run --rm --no-deps -T "$MIGRATE_SVC" \
+    || die "anticloud-cli db migrate failed; nothing was swapped" \
+      "inspect: docker compose run --rm --no-deps $MIGRATE_SVC db migrate"
+  ok "schema is up to date"
+fi
+
+# Which containers actually change. A docs-only commit, or a web-only change
+# for the backend, rebuilds to the identical image and is left running.
 RECREATE=()
 for svc in "${SERVICES[@]}"; do
   if (( FORCE_RECREATE )) || ! is_current "$svc"; then
@@ -406,7 +426,8 @@ for svc in "${SERVICES[@]}"; do
     info "${svc#anticloud-}" "unchanged, left running"
   fi
 done
-if (( ${#RECREATE[@]} == 0 )) && [[ "$SCHEMA" == none ]]; then
+if (( ${#RECREATE[@]} == 0 )); then
+  compose up -d --no-deps "$GATEWAY_SVC" >/dev/null
   end_step
   trap - ERR
   printf '\n%salready up to date @ %s%s in %ss\n' "$GRN$B" "$TAG" "$R" "$(( $(date +%s) - DEPLOY_T0 ))"
@@ -416,7 +437,15 @@ if (( ${#RECREATE[@]} == 0 )) && [[ "$SCHEMA" == none ]]; then
   exit 0
 fi
 
-# 5. Stop the old worker before anything new touches the queue or schema.
+# 6. The pre-R13 TS worker would keep consuming the shared queue with old code.
+#    Stop it once; its container is kept for a rollback (RUST_MIGRATION.md R13 §3).
+if [[ "$(docker inspect -f '{{.State.Running}}' "$LEGACY_WORKER" 2>/dev/null)" == true ]]; then
+  step "Stopping the legacy TS worker"
+  docker stop "$LEGACY_WORKER" >/dev/null
+  note "kept as a stopped container; remove it with: docker rm $LEGACY_WORKER"
+fi
+
+# Stop the old Rust worker before a new API can enqueue jobs it does not know.
 if will_recreate "$WORKER_SVC" && docker inspect "$WORKER_SVC" >/dev/null 2>&1; then
   step "Stopping the worker"
   compose stop "$WORKER_SVC"
@@ -424,54 +453,45 @@ if will_recreate "$WORKER_SVC" && docker inspect "$WORKER_SVC" >/dev/null 2>&1; 
   note "queued jobs wait in Redis; an in-flight job is re-queued when the new worker boots"
 fi
 
-# 6. Schema sync (opt-in), from the new worker image, before the app swap.
-if [[ "$SCHEMA" != none ]]; then
-  step "Schema sync ($SCHEMA)"
-  if [[ "$SCHEMA" == migrate ]]; then
-    schema_cmd=(bunx prisma migrate deploy)
-  else
-    schema_cmd=(bunx prisma db push)
+# Wait for a container's compose healthcheck: GET / for the app, /readyz for the API.
+wait_healthy() {
+  local svc="$1" label="$2" deadline started status state health restarts next_report=15
+  step "Waiting for the $label to turn healthy (timeout ${HEALTH_TIMEOUT}s)"
+  deadline=$(( SECONDS + HEALTH_TIMEOUT ))
+  started=$SECONDS
+  status="starting"
+  while (( SECONDS < deadline )); do
+    IFS='|' read -r state health restarts < <(docker inspect \
+      -f '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.RestartCount}}' \
+      "$svc" 2>/dev/null || echo "missing||0")
+    status="${health:-$state}"
+    [[ "$state" =~ ^(exited|dead|missing)$ ]] && status="$state"
+    (( restarts > 0 )) && status="crash-looping"
+    [[ "$status" =~ ^(healthy|unhealthy|exited|dead|missing|crash-looping)$ ]] && break
+    if (( SECONDS - started >= next_report )); then
+      note "$status after $(( SECONDS - started ))s"
+      next_report=$(( next_report + 15 ))
+    fi
+    sleep 3
+  done
+  if [[ "$status" != healthy ]]; then
+    printf '\n    %slast 80 log lines%s\n' "$RED" "$R"
+    compose logs --tail=80 --no-log-prefix "$svc" || true
+    die "the $label is '$status', not healthy after $(( SECONDS - started ))s"
   fi
-  compose run --rm --no-deps -T "$WORKER_SVC" "${schema_cmd[@]}" \
-    || die "schema sync failed; the app was not swapped" \
-      "if prisma refused a data-losing change, review it and apply it by hand:" \
-      "  docker compose run --rm --no-deps $WORKER_SVC bunx prisma db push --accept-data-loss"
-  ok "schema is in sync"
-  [[ "$ONLY" == app ]] && warn "the running worker keeps its old code; redeploy it if the change affects jobs" || true
-fi
+  ok "the $label is healthy after $(( SECONDS - started ))s"
+}
 
-# 7. App swap + health gate (compose healthcheck: GET / inside the container).
+# 7. API swap + health gate, then the app, so new pages never call a missing endpoint.
+if will_recreate "$API_SVC"; then
+  step "Recreating the API"
+  compose up -d --no-deps --force-recreate "$API_SVC"
+  (( DO_HEALTH )) && wait_healthy "$API_SVC" "API" || true
+fi
 if will_recreate "$APP_SVC"; then
   step "Recreating the app"
   compose up -d --no-deps --force-recreate "$APP_SVC"
-
-  if (( DO_HEALTH )); then
-    step "Waiting for the app to turn healthy (timeout ${HEALTH_TIMEOUT}s)"
-    deadline=$(( SECONDS + HEALTH_TIMEOUT ))
-    started=$SECONDS
-    status="starting"
-    next_report=15
-    while (( SECONDS < deadline )); do
-      IFS='|' read -r state health restarts < <(docker inspect \
-        -f '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.RestartCount}}' \
-        "$APP_SVC" 2>/dev/null || echo "missing||0")
-      status="${health:-$state}"
-      [[ "$state" =~ ^(exited|dead|missing)$ ]] && status="$state"
-      (( restarts > 0 )) && status="crash-looping"
-      [[ "$status" =~ ^(healthy|unhealthy|exited|dead|missing|crash-looping)$ ]] && break
-      if (( SECONDS - started >= next_report )); then
-        note "$status after $(( SECONDS - started ))s"
-        next_report=$(( next_report + 15 ))
-      fi
-      sleep 3
-    done
-    if [[ "$status" != healthy ]]; then
-      printf '\n    %slast 80 log lines%s\n' "$RED" "$R"
-      compose logs --tail=80 --no-log-prefix "$APP_SVC" || true
-      die "the app is '$status', not healthy after $(( SECONDS - started ))s"
-    fi
-    ok "the app is healthy after $(( SECONDS - started ))s"
-  fi
+  (( DO_HEALTH )) && wait_healthy "$APP_SVC" "app" || true
 fi
 
 # 8. Worker swap + stability gate. It has no healthcheck or port, so "stable"
@@ -501,6 +521,13 @@ if will_recreate "$WORKER_SVC"; then
     ok "the worker is running and consuming the queue"
   fi
 fi
+
+# Gateway: a stock Caddy image, never built here. `up` creates it on the first
+# deploy (once the app has dropped its port) and recreates it only when its
+# config (Caddyfile mount, APP_PORT) changed.
+step "Gateway ($GATEWAY_SVC)"
+compose up -d --no-deps "$GATEWAY_SVC"
+ok "the gateway serves :$APP_PORT"
 
 # 9. Keep the newest KEEP commit-tagged images per service, never the one just
 #    deployed or the one it replaced (the rollback target).
@@ -533,6 +560,7 @@ done
 printf '\n'
 info "url" "${APP_URL:-http://<host>:$APP_PORT}"
 has_svc "$APP_SVC" && info "app logs" "docker logs -f $APP_SVC" || true
+has_svc "$API_SVC" && info "api logs" "docker logs -f $API_SVC" || true
 has_svc "$WORKER_SVC" && info "worker logs" "docker logs -f $WORKER_SVC" || true
 if [[ -n "$PREV_TAG" && "$PREV_TAG" != "$TAG" ]]; then
   info "rollback" "bash deploy.sh -y --only $ONLY --sha $PREV_TAG"
