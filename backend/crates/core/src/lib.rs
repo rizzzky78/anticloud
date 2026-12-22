@@ -8,6 +8,7 @@ pub mod access;
 pub mod admin;
 pub mod audit;
 pub mod auth_bridge;
+pub mod bulk_download;
 pub mod cache;
 pub mod checksum;
 pub mod clamav;

@@ -1,5 +1,5 @@
 //! Byte routes that serve stored content (R4.3): file content with `Range`, historical
-//! versions, public permanent links, bulk-archive downloads and avatars. Same paths, statuses
+//! versions, public permanent links, bulk downloads, bulk-archive downloads and avatars. Same paths, statuses
 //! and headers as the TS route handlers; bodies stream from storage and are never buffered.
 //!
 //! Every "may not see it" outcome is an empty `404` (empty `401` where TS answered that), so
@@ -8,6 +8,7 @@
 
 use anticloud_core::access::AccessUser;
 use anticloud_core::audit::{AuditAction, AuditEntry, AuditTarget, record};
+use anticloud_core::bulk_download::{BulkDownload, start as start_bulk_download};
 use anticloud_core::content::{
     PREVIEW_ORIGINAL_MAX_BYTES, avatar_key, job_archive, permanent_file, readable_file, readable_version,
 };
@@ -16,23 +17,26 @@ use anticloud_core::crypto::unlock_cookie_name;
 use anticloud_core::model::File;
 use anticloud_core::scan::{ScanPolicy, ScannedContent, assert_servable, scan_block};
 use anticloud_core::storage::{ByteRange, ByteStream};
+use axum::Json;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use serde::Deserialize;
+use axum::routing::{get, post};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use validator::Validate;
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::MaybeUser;
+use crate::extract::{CurrentUser, MaybeUser, ValidJson};
 
 /// Content routes.
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/files/{id}", get(file_content))
+        .route("/api/files/bulk-download", post(bulk_download))
         .route("/api/files/{id}/versions/{version_id}", get(version_content))
         .route("/api/files/p/{token}", get(permanent_content))
         .route("/api/jobs/{id}/download", get(job_download))
@@ -41,7 +45,7 @@ pub fn router() -> Router<AppState> {
 
 /// OpenAPI paths of this module (merged by `crate::openapi`).
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(file_content, version_content, permanent_content, job_download, avatar))]
+#[openapi(paths(file_content, version_content, permanent_content, bulk_download, job_download, avatar))]
 pub(crate) struct ApiDoc;
 
 /// `?preview=1` (list thumbnail) and `?download=1` (force attachment).
@@ -353,6 +357,77 @@ pub async fn permanent_content(
     pairs.push(("Cache-Control", cache.to_owned()));
     let body = ctx.storage.get_stream(&file.object_key, None).await?;
     Ok(respond(StatusCode::OK, &pairs, stream_body(body)))
+}
+
+/// `POST /api/files/bulk-download` body (`bulkDownloadSchema`).
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkDownloadBody {
+    /// Files to archive, at most 1000; duplicates are dropped.
+    #[validate(length(max = 1000, message = "Select at most 1000 files to download at once"))]
+    file_ids: Vec<String>,
+}
+
+/// The answer for more than 50 files: the archive is built by a `BULK_ARCHIVE` job.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkDownloadQueued {
+    /// Always `true`: the archive is built in the background.
+    #[serde(rename = "async")]
+    queued: bool,
+    /// The job to poll; its ZIP is then served by `GET /api/jobs/{id}/download`.
+    job_id: String,
+    /// Text for the client.
+    message: &'static str,
+}
+
+/// Download a selection of files as one ZIP (`POST /api/files/bulk-download`).
+///
+/// Up to 50 files stream back at once as `archive.zip`; more are queued as a `BULK_ARCHIVE`
+/// job (JSON answer). Files the caller may not read, flagged or unscanned content and missing
+/// objects are listed as EXCLUDED in the archive's `manifest.txt`; password-protected files
+/// this browser has not unlocked are left out up front.
+#[utoipa::path(
+    post,
+    path = "/api/files/bulk-download",
+    security(("session_cookie" = [])),
+    request_body = BulkDownloadBody,
+    responses(
+        (status = 200, description = "archive.zip (up to 50 files) or this JSON", body = BulkDownloadQueued),
+        (status = 400, description = "No files, too many, or all password protected"),
+        (status = 401, description = "Not signed in"),
+    ),
+    tag = "files"
+)]
+pub async fn bulk_download(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    headers: HeaderMap,
+    ValidJson(body): ValidJson<BulkDownloadBody>,
+) -> ApiResult<Response> {
+    let caller = AccessUser {
+        id: &user.id,
+        role: user.role,
+    };
+    let unlock = |file_id: &str| cookie(&headers, &unlock_cookie_name(file_id)).map(str::to_owned);
+    match start_bulk_download(&state.0, caller, body.file_ids, &unlock).await? {
+        BulkDownload::Queued { job_id } => Ok(Json(BulkDownloadQueued {
+            queued: true,
+            job_id,
+            message: "Archive job queued. Please poll status.",
+        })
+        .into_response()),
+        BulkDownload::Stream(zip) => {
+            let pairs = [
+                ("Content-Type", "application/zip".to_owned()),
+                (
+                    "Content-Disposition",
+                    "attachment; filename=\"archive.zip\"".to_owned(),
+                ),
+            ];
+            Ok(respond(StatusCode::OK, &pairs, Body::from_stream(zip)))
+        }
+    }
 }
 
 /// The ZIP of a finished bulk download (`GET /api/jobs/[id]/download`), for its requester or

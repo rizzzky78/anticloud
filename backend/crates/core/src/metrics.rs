@@ -215,9 +215,33 @@ mod tests {
         out
     }
 
+    /// The `# HELP` / `# TYPE` pairs of the deleted `app/api/metrics/route.ts`, in its order.
+    const TS_ROUTE: &str = "\
+# HELP anticloud_http_requests_total Total number of HTTP requests processed
+# TYPE anticloud_http_requests_total counter
+# HELP anticloud_http_errors_total Total number of HTTP errors (status >= 400)
+# TYPE anticloud_http_errors_total counter
+# HELP anticloud_cache_hits_total Total number of cache hits
+# TYPE anticloud_cache_hits_total counter
+# HELP anticloud_cache_misses_total Total number of cache misses
+# TYPE anticloud_cache_misses_total counter
+# HELP anticloud_job_failures_total Total number of background job execution failures
+# TYPE anticloud_job_failures_total counter
+# HELP anticloud_job_queue_depth Current number of jobs in the Redis queue
+# TYPE anticloud_job_queue_depth gauge
+# HELP anticloud_files_scan_pending Files whose current content awaits an antivirus verdict
+# TYPE anticloud_files_scan_pending gauge
+# HELP anticloud_files_infected Files whose current content was flagged by the antivirus scanner
+# TYPE anticloud_files_infected gauge
+# HELP anticloud_files_scan_failed Files whose last antivirus scan failed
+# TYPE anticloud_files_scan_failed gauge
+# HELP anticloud_clamav_up Whether clamd answered a PING (1) or not (0)
+# TYPE anticloud_clamav_up gauge
+";
+
     #[test]
     fn names_types_and_help_match_the_typescript_route() {
-        let ts = declared(include_str!("../../../../app/api/metrics/route.ts"));
+        let ts = declared(TS_ROUTE);
         let rust = declared(&exposition(&MetricsSnapshot {
             clamav_up: Some(true),
             ..MetricsSnapshot::default()

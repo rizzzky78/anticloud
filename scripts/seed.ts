@@ -30,8 +30,8 @@
  *   bun run scripts/seed.ts --reset    # WIPES every table, the bucket and the
  *                                      # Redis DB, then seeds
  *
- * Start the worker afterwards (`bun run worker.ts`) to render thumbnails, build
- * the gzip derivatives and the queued ZIP archive.
+ * Start the Rust worker afterwards (`anticloud-worker`) to render thumbnails,
+ * build the gzip derivatives and the queued ZIP archive.
  */
 
 import { createHash, createHmac, randomBytes } from "node:crypto";

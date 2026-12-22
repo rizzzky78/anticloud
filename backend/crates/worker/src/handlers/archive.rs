@@ -1,50 +1,25 @@
 //! `BULK_ARCHIVE` jobs (R10.2; port of `worker.ts#buildBulkArchive`).
 //!
 //! A ZIP of the requested files the requester may still read is streamed straight into an
-//! `archives/` object through an in-memory pipe: the ZIP writer fills one end while the
-//! multipart upload drains the other. Entries are stored (level 0, like archiver's
-//! `zlib.level = 0`: stored blobs are usually compressed already), names are de-duplicated with
-//! `ZipNamer`, and `manifest.txt` lists every requested file as INCLUDED or EXCLUDED with the
-//! TS reasons. Each attempt writes a fresh key and removes it on failure, so retries stay
-//! idempotent; a worker killed mid-archive leaves only an unfinished multipart upload, which
-//! never becomes an object.
+//! `archives/` object through an in-memory pipe: [`core::bulk_download::write_archive`] fills one
+//! end while the multipart upload drains the other. The archive (stored entries, `ZipNamer`
+//! names, `manifest.txt` with the TS reasons) is the same one the synchronous
+//! `POST /api/files/bulk-download` streams. Each attempt writes a fresh key and removes it on
+//! failure, so retries stay idempotent; a worker killed mid-archive leaves only an unfinished
+//! multipart upload, which never becomes an object.
+//!
+//! [`core::bulk_download::write_archive`]: anticloud_core::bulk_download::write_archive
 
-use std::collections::{HashMap, HashSet};
-use std::fmt::Write as _;
-
-use anticloud_core::access::{AccessUser, filter_accessible};
+use anticloud_core::access::AccessUser;
+use anticloud_core::bulk_download::{Selection, write_archive};
 use anticloud_core::ctx::Ctx;
-use anticloud_core::model::{ScanStatus, User};
+use anticloud_core::model::User;
 use anticloud_core::notify::{NotificationKind, NotifyInput, notify};
-use anticloud_core::scan::{ScanBlock, ScanPolicy, ScannedContent, scan_block};
 use anticloud_core::storage::{KeyPrefix, build_object_key};
-use anticloud_core::zip::ZipNamer;
-use async_zip::base::write::ZipFileWriter;
-use async_zip::{Compression, ZipDateTime, ZipDateTimeBuilder, ZipEntryBuilder};
-use chrono::{Datelike, Timelike, Utc};
 use serde_json::json;
-use tokio::io::{AsyncWriteExt, DuplexStream};
-use tokio_util::compat::FuturesAsyncWriteCompatExt;
 
 /// Buffer of the pipe between the ZIP writer and the upload.
 const PIPE_BUFFER: usize = 256 * 1024;
-
-/// The facts the archive needs about one requested file.
-struct ArchiveFile {
-    display_name: String,
-    object_key: String,
-    scan_status: Option<ScanStatus>,
-    uploader_id: Option<String>,
-}
-
-/// Inputs of one archive run.
-struct Request<'a> {
-    file_ids: &'a [String],
-    user_id: &'a str,
-    files: HashMap<String, ArchiveFile>,
-    permitted: HashSet<String>,
-    policy: ScanPolicy,
-}
 
 /// Build the archive and return `{ success, archiveKey, downloadUrl }`.
 pub async fn build_bulk_archive(
@@ -54,55 +29,30 @@ pub async fn build_bulk_archive(
     user_id: &str,
 ) -> anyhow::Result<serde_json::Value> {
     let requester = User::find(&ctx.db, user_id).await?;
-    let permitted = match &requester {
-        Some(user) => {
-            let access = AccessUser {
-                id: &user.id,
-                role: user.role,
-            };
-            filter_accessible(&ctx.db, Some(access), file_ids).await?
-        }
-        None => HashSet::new(),
-    };
-    let files = sqlx::query!(
-        r#"SELECT id, "displayName" AS display_name, "objectKey" AS object_key,
-            "scanStatus" AS "scan_status: ScanStatus", "contentUploadedById" AS content_uploaded_by_id,
-            "ownerId" AS owner_id
-        FROM file WHERE id = ANY($1)"#,
-        file_ids,
-    )
-    .fetch_all(&ctx.db)
-    .await?
-    .into_iter()
-    .map(|row| {
-        let file = ArchiveFile {
-            display_name: row.display_name,
-            object_key: row.object_key,
-            scan_status: row.scan_status,
-            uploader_id: row.content_uploaded_by_id.or(row.owner_id),
-        };
-        (row.id, file)
-    })
-    .collect();
-    let request = Request {
-        file_ids,
-        user_id,
-        files,
-        permitted,
-        policy: ScanPolicy::from(ctx.config.as_ref()),
-    };
+    let access = requester.as_ref().map(|user| AccessUser {
+        id: &user.id,
+        role: user.role,
+    });
+    let selection = Selection::load(ctx, file_ids.to_vec(), user_id, access).await?;
 
     let target = build_object_key(None, KeyPrefix::Archive, None);
     let (zip_end, upload_end) = tokio::io::duplex(PIPE_BUFFER);
     // The first error drops the other side: a failed upload breaks the pipe, and a failed ZIP
     // drops the unfinished upload (which aborts its multipart upload).
     // Boxed: the ZIP writer state is large and would bloat every caller's future.
-    let built = tokio::try_join!(Box::pin(write_archive(ctx, zip_end, &request)), async {
-        ctx.storage
-            .put_stream(&target.key, upload_end, None, "application/zip")
-            .await
-            .map_err(anyhow::Error::from)
-    },);
+    let built = tokio::try_join!(
+        Box::pin(async {
+            write_archive(&ctx.storage, zip_end, &selection)
+                .await
+                .map_err(anyhow::Error::from)
+        }),
+        async {
+            ctx.storage
+                .put_stream(&target.key, upload_end, None, "application/zip")
+                .await
+                .map_err(anyhow::Error::from)
+        },
+    );
     let included = match built {
         Ok((included, _stored)) => included,
         Err(err) => {
@@ -130,80 +80,6 @@ pub async fn build_bulk_archive(
         "archiveKey": target.key,
         "downloadUrl": format!("/api/jobs/{job_id}/download"),
     }))
-}
-
-/// Write every permitted, servable file plus `manifest.txt` into `sink`; returns how many files
-/// were included. Only opening an object is forgiven ("Storage error"); a failure mid-copy
-/// fails the archive, as in TS.
-async fn write_archive(ctx: &Ctx, sink: DuplexStream, request: &Request<'_>) -> anyhow::Result<usize> {
-    let mut zip = ZipFileWriter::with_tokio(sink);
-    let mut names = ZipNamer::new();
-    let modified = zip_now();
-    let mut manifest = String::from("Bulk Download Manifest\n\n");
-    let mut included = 0;
-
-    for id in request.file_ids {
-        let Some(file) = request.files.get(id) else {
-            writeln!(manifest, "[EXCLUDED] ID {id}: File not found")?;
-            continue;
-        };
-        let name = &file.display_name;
-        if !request.permitted.contains(id) {
-            writeln!(manifest, "[EXCLUDED] {name}: Access denied")?;
-            continue;
-        }
-        let content = ScannedContent {
-            scan_status: file.scan_status,
-            uploader_id: file.uploader_id.as_deref(),
-        };
-        match scan_block(request.policy, content, Some(request.user_id)) {
-            Some(ScanBlock::Infected) => {
-                writeln!(manifest, "[EXCLUDED] {name}: Blocked by antivirus")?;
-                continue;
-            }
-            Some(ScanBlock::ScanPending) => {
-                writeln!(manifest, "[EXCLUDED] {name}: Awaiting virus scan")?;
-                continue;
-            }
-            None => {}
-        }
-        let body = match ctx.storage.get_stream(&file.object_key, None).await {
-            Ok(body) => body,
-            Err(err) => {
-                tracing::error!(file_id = %id, error = %err, "failed to read a file for an archive");
-                writeln!(manifest, "[EXCLUDED] {name}: Storage error")?;
-                continue;
-            }
-        };
-
-        let entry = ZipEntryBuilder::new(names.entry_name(name).into(), Compression::Stored)
-            .last_modification_date(modified);
-        let mut writer = zip.write_entry_stream(entry).await?.compat_write();
-        tokio::io::copy(&mut body.into_async_read(), &mut writer).await?;
-        writer.into_inner().close().await?;
-        writeln!(manifest, "[INCLUDED] {name}")?;
-        included += 1;
-    }
-
-    let entry = ZipEntryBuilder::new("manifest.txt".to_owned().into(), Compression::Stored)
-        .last_modification_date(modified);
-    zip.write_entry_whole(entry, manifest.as_bytes()).await?;
-    let mut sink = zip.close().await?.into_inner();
-    sink.shutdown().await?;
-    Ok(included)
-}
-
-/// Modification time of every entry: now, in UTC (the worker container's local time).
-fn zip_now() -> ZipDateTime {
-    let now = Utc::now();
-    ZipDateTimeBuilder::new()
-        .year(now.year())
-        .month(now.month())
-        .day(now.day())
-        .hour(now.hour())
-        .minute(now.minute())
-        .second(now.second())
-        .build()
 }
 
 #[cfg(test)]
