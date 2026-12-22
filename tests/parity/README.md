@@ -31,6 +31,30 @@ That is about 420 requests: 35 reads × 5 roles, the shared HTTP routes, validat
 
 `out/coverage.md` lists every Rust operation in `backend/openapi.json` that the set does not exercise. Those are mostly RSC page-data endpoints and Rust-only health/ops routes, since pages are covered by the E2E gate (G5).
 
+## Local run
+
+`stack.ts` does everything below on one machine, with the containers in `docker-compose.yml` (project `anticloud-parity`): a seeded snapshot, two slots with their own database, Redis and MinIO, and the action manifests. No worker runs on either side, so jobs stay queued on both.
+
+Build the images once: the TypeScript build from its commit, and the Rust stack from the current checkout.
+
+```
+git archive e2aeced | docker build --target runner -t anticloud-parity-ts -
+```
+```
+docker compose --env-file .env.test -f docker-compose.test.yml --profile e2e build
+```
+
+Then:
+
+| Command | Does |
+|---|---|
+| `bun tests/parity/stack.ts snapshot` | Seeds a fresh database and bucket, keeps them as the snapshot, records the request set |
+| `bun tests/parity/stack.ts self-check` | Restores the snapshot, replays TS against TS, expects 0 diffs |
+| `bun tests/parity/stack.ts replay` | Restores the snapshot, replays TS against Rust, expects 0 unexplained diffs |
+| `bun tests/parity/stack.ts down` | Removes the containers and their volumes |
+
+The seed downloads its media into `.seed-cache/` on the first run. The secrets are random and live in `.env.parity` (gitignored). The two sections below describe the same steps for deployments you manage yourself.
+
 ## Prerequisites
 
 1. **Snapshot:** one `pg_dump` of a seeded database (`bun run scripts/seed.ts --reset` with a known `SEED_PASSWORD`) and one copy of its bucket. Restore them twice: DB A + bucket A, DB B + bucket B. Each target also needs its own Redis, because sessions and throttles must not be shared.

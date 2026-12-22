@@ -1,0 +1,152 @@
+# Local stack of the parity gate G4 (tests/parity/README.md). Driven by stack.ts; not for deployment.
+#
+# Two slots, `a` and `b`, each with its own database, Redis and MinIO:
+#   a  the last pre-R12 TypeScript build        http://localhost:3201
+#   b  profile `self`: the same build again     http://localhost:3202
+#      profile `rust`: the Rust stack (gateway) http://localhost:3202
+#
+# No worker runs on either side, so jobs stay queued and both targets answer alike.
+name: anticloud-parity
+
+x-app-env: &app-env
+  NODE_ENV: production
+  MINIO_PORT: "9000"
+  RUST_API_URL: http://anticloud-api:8080
+  WEB_INTERNAL_URL: http://anticloud-production:3000
+
+x-slot-a: &slot-a
+  <<: *app-env
+  DATABASE_URL: postgresql://parity:${PARITY_DB_PASSWORD}@postgres:5432/${PARITY_A_DB:-parity_a}
+  REDIS_URL: redis://redis-a:6379/0
+  MINIO_ENDPOINT: minio-a
+  APP_URL: http://localhost:3201
+  BETTER_AUTH_URL: http://localhost:3201
+
+x-slot-b: &slot-b
+  <<: *app-env
+  DATABASE_URL: postgresql://parity:${PARITY_DB_PASSWORD}@postgres:5432/parity_b
+  REDIS_URL: redis://redis-b:6379/0
+  MINIO_ENDPOINT: minio-b
+  APP_URL: http://localhost:3202
+  BETTER_AUTH_URL: http://localhost:3202
+
+x-web-health: &web-health
+  test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/sign-in"]
+  interval: 2s
+  timeout: 5s
+  retries: 45
+
+x-redis: &redis
+  image: redis:7.4-alpine
+  command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+x-minio: &minio
+  image: cgr.dev/chainguard/minio:latest
+  # Root: the data lives on a named volume, which Docker creates owned by root.
+  user: "0:0"
+  command: ["server", "/data"]
+  environment:
+    MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+    MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: parity
+      POSTGRES_PASSWORD: ${PARITY_DB_PASSWORD}
+      POSTGRES_DB: postgres
+    ports: ["127.0.0.1:55450:5432"]
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parity -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis-a:
+    <<: *redis
+    ports: ["127.0.0.1:56391:6379"]
+  redis-b:
+    <<: *redis
+
+  minio-a:
+    <<: *minio
+    ports: ["127.0.0.1:59021:9000"]
+    volumes: ["minio-a:/data"]
+  minio-b:
+    <<: *minio
+    volumes: ["minio-b:/data"]
+
+  # Copies object storage between the snapshot and the two slots.
+  volumes-copy:
+    image: redis:7.4-alpine
+    profiles: ["tools"]
+    entrypoint: ["sh", "-ec"]
+    volumes:
+      - minio-snapshot:/snapshot
+      - minio-a:/a
+      - minio-b:/b
+
+  migrate:
+    image: anticloud-e2e-migrate:latest
+    profiles: ["tools"]
+    env_file: [.env.parity]
+    environment:
+      <<: *slot-a
+      DATABASE_URL: postgresql://parity:${PARITY_DB_PASSWORD}@postgres:5432/parity_snapshot
+    command: ["db", "migrate"]
+
+  a-ts:
+    image: anticloud-parity-ts:latest
+    env_file: [.env.parity]
+    environment: *slot-a
+    ports: ["127.0.0.1:3201:3000"]
+    healthcheck: *web-health
+
+  b-ts:
+    image: anticloud-parity-ts:latest
+    profiles: ["self"]
+    env_file: [.env.parity]
+    environment: *slot-b
+    ports: ["127.0.0.1:3202:3000"]
+    healthcheck: *web-health
+
+  # Rust stack: service names are the upstream names in docker/caddy/Caddyfile.
+  anticloud-production:
+    image: anticloud-e2e-web:latest
+    profiles: ["rust"]
+    env_file: [.env.parity]
+    environment: *slot-b
+    healthcheck: *web-health
+
+  anticloud-api:
+    image: anticloud-e2e-api:latest
+    profiles: ["rust"]
+    env_file: [.env.parity]
+    environment: *slot-b
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/anticloud-api", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+
+  anticloud-gateway:
+    image: caddy:2-alpine
+    profiles: ["rust"]
+    volumes: ["../../docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro"]
+    ports: ["127.0.0.1:3202:3070"]
+    depends_on:
+      anticloud-production: { condition: service_healthy }
+      anticloud-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3070/sign-in"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pg:
+  minio-a:
+  minio-b:
+  minio-snapshot:
