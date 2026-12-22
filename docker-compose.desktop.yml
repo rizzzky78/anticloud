@@ -1,21 +1,28 @@
-# Run the app + worker containers on THIS Windows machine (Docker Desktop),
-# against the backing services from docker-compose.local.yml.
+# Run the full stack on THIS Windows machine (Docker Desktop), against the
+# backing services from docker-compose.local.yml.
 #
 #   docker compose -f docker-compose.yml -f docker-compose.desktop.yml --env-file .env up -d --build
 #
 # `.env` points at localhost:15432/16379/19000 for running the app on the host.
 # Inside a container those live on host.docker.internal, so the endpoints are
-# rewritten here (Postgres credentials come from the LOCAL_PG_* vars in .env).
-# MinIO is only ever reached by the server — downloads stream through the app.
+# rewritten here for every service that reads them (Postgres credentials come
+# from the LOCAL_PG_* vars in .env). Ports come from docker-compose.yml: only
+# anticloud-gateway publishes APP_PORT (3070). MinIO is only ever reached by the
+# server: downloads stream through the API.
+x-local-endpoints: &local-endpoints
+  DATABASE_URL: postgresql://${LOCAL_PG_USER}:${LOCAL_PG_PASSWORD}@host.docker.internal:15432/${LOCAL_PG_DB:-anticloud}
+  REDIS_URL: redis://host.docker.internal:16379/0
+  MINIO_ENDPOINT: host.docker.internal
+
 services:
   anticloud-production:
-    environment:
-      - DATABASE_URL=postgresql://${LOCAL_PG_USER}:${LOCAL_PG_PASSWORD}@host.docker.internal:15432/${LOCAL_PG_DB:-anticloud}
-      - REDIS_URL=redis://host.docker.internal:16379/0
-      - MINIO_ENDPOINT=host.docker.internal
+    environment: *local-endpoints
 
-  anticloud-worker:
-    environment:
-      - DATABASE_URL=postgresql://${LOCAL_PG_USER}:${LOCAL_PG_PASSWORD}@host.docker.internal:15432/${LOCAL_PG_DB:-anticloud}
-      - REDIS_URL=redis://host.docker.internal:16379/0
-      - MINIO_ENDPOINT=host.docker.internal
+  anticloud-api:
+    environment: *local-endpoints
+
+  anticloud-worker-rs:
+    environment: *local-endpoints
+
+  anticloud-migrate:
+    environment: *local-endpoints
