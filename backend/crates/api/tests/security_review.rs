@@ -253,3 +253,76 @@ async fn a_failed_prune_never_removes_the_new_content(db: PgPool) {
     assert_eq!(body_bytes(served).await, b"new");
     drop_bucket(&ctx).await;
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn parallel_uploads_cannot_exceed_the_quota(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (_, cookie) = sign_in(&ctx, "VIEWER", Some(10)).await;
+    // Both bodies start only after both requests passed the check on the declared size.
+    let barrier = Arc::new(Barrier::new(2));
+    let upload = || {
+        let barrier = Arc::clone(&barrier);
+        let body = Body::from_stream(futures::stream::once(async move {
+            barrier.wait().await;
+            Ok::<_, std::io::Error>(Bytes::from_static(b"six by"))
+        }));
+        let request = request("POST", "/api/files/upload", Some(&cookie))
+            .header("content-length", 6)
+            .header("content-type", "text/plain")
+            .header("x-display-name", "a.txt")
+            .body(body)
+            .unwrap();
+        send(&app, request)
+    };
+    let (a, b) = tokio::join!(upload(), upload());
+    let mut statuses = [a.status(), b.status()];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::CREATED, StatusCode::BAD_REQUEST]);
+    assert_eq!(object_keys(&ctx).await.len(), 1, "the refused body is removed");
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_upload_never_lands_outside_the_folder_that_accepted_it(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    folder(&ctx, "/vault", &owner, true).await;
+    folder(&ctx, "/bin", &owner, true).await;
+
+    // The folder goes away while the body is on its way: at the old path the file would have
+    // lost the isolation it was uploaded under.
+    for (path, uri, body) in [
+        (
+            "/vault",
+            "/api/v1/folders/rename",
+            json!({ "path": "/vault", "name": "safe" }),
+        ),
+        (
+            "/bin",
+            "/api/v1/folders/move",
+            json!({ "path": "/bin", "newParentPath": "/safe" }),
+        ),
+    ] {
+        let (inner, by) = (app.clone(), cookie.clone());
+        let stream = Body::from_stream(futures::stream::once(async move {
+            assert_eq!(status(&inner, "POST", uri, &by, &body).await, StatusCode::OK);
+            Ok::<_, std::io::Error>(Bytes::from_static(b"secret"))
+        }));
+        let upload = request("POST", "/api/files/upload", Some(&cookie))
+            .header("content-length", 6)
+            .header("content-type", "text/plain")
+            .header("x-display-name", "a.txt")
+            .header("x-folder-path", path)
+            .header("x-visibility", "PUBLIC")
+            .body(stream)
+            .unwrap();
+        assert_eq!(send(&app, upload).await.status(), StatusCode::CONFLICT, "{path}");
+    }
+    assert!(
+        object_keys(&ctx).await.is_empty(),
+        "the refused bodies are removed"
+    );
+    drop_bucket(&ctx).await;
+}
