@@ -20,10 +20,13 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
 const STATEMENT_TIMEOUT_MS: &str = "30000";
 
 /// Build the pool. No connection is opened until the first query.
+///
+/// JIT is off: the access predicates have many subplans and a high cost estimate, so Postgres
+/// spent 1.6 s compiling a listing query that runs in 1 ms.
 pub fn connect(database_url: &SecretString, max_connections: u32) -> AppResult<PgPool> {
     let options = PgConnectOptions::from_str(database_url.expose_secret())
         .map_err(AppError::internal)?
-        .options([("statement_timeout", STATEMENT_TIMEOUT_MS)]);
+        .options([("statement_timeout", STATEMENT_TIMEOUT_MS), ("jit", "off")]);
     Ok(PgPoolOptions::new()
         .max_connections(max_connections)
         .acquire_timeout(ACQUIRE_TIMEOUT)
@@ -34,4 +37,20 @@ pub fn connect(database_url: &SecretString, max_connections: u32) -> AppResult<P
 pub async fn ping(pool: &PgPool) -> AppResult<()> {
     sqlx::query("SELECT 1").execute(pool).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn connections_run_with_a_statement_timeout_and_without_jit() {
+        let url = SecretString::from(std::env::var("DATABASE_URL").expect("DATABASE_URL"));
+        let pool = connect(&url, 1).expect("pool");
+        let show = async |sql: &'static str| -> String {
+            sqlx::query_scalar(sql).fetch_one(&pool).await.expect("setting")
+        };
+        assert_eq!(show("SHOW jit").await, "off");
+        assert_eq!(show("SHOW statement_timeout").await, "30s");
+    }
 }
