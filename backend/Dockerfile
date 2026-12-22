@@ -20,12 +20,16 @@ RUN apt-get update \
 RUN cargo install cargo-chef --locked
 WORKDIR /app
 ENV SQLX_OFFLINE=true
+# Optional cap on parallel rustc processes (`--build-arg CARGO_BUILD_JOBS=4`) for
+# machines that share their memory with other work; unset = one per CPU.
+ARG CARGO_BUILD_JOBS
 
 FROM chef AS planner
 COPY . .
 RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
+ARG CARGO_BUILD_JOBS
 COPY --from=planner /app/recipe.json recipe.json
 RUN cargo chef cook --release --locked --recipe-path recipe.json
 COPY . .

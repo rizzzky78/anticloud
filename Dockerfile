@@ -82,6 +82,7 @@ ENV BETTER_AUTH_SECRET="build_placeholder_secret_at_least_32_chars_long"
 ENV BETTER_AUTH_URL="http://localhost:3000"
 ENV APP_URL="http://localhost:3000"
 ENV CRON_SECRET="build-cron-secret"
+ENV INTERNAL_API_SECRET="build_placeholder_secret_at_least_32_chars_long"
 ENV MINIO_ENDPOINT="localhost"
 ENV MINIO_PORT="9000"
 ENV MINIO_USE_SSL="false"
@@ -105,7 +106,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-# Internal app port. nginx terminates TLS and proxies to this port over the
+# Internal app port. The Caddy gateway proxies to this port over the
 # private docker network; this port is NOT published to the host.
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
@@ -120,16 +121,6 @@ RUN addgroup --system --gid 1001 nextjs && \
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
-
-# --- Prisma CLI + schema for `prisma migrate deploy` at container startup ---
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
-COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder /app/node_modules/.bin/prisma ./node_modules/.bin/prisma
-COPY --from=builder /app/node_modules/dotenv ./node_modules/dotenv
 
 USER nextjs
 
