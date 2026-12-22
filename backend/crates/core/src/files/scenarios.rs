@@ -1,7 +1,5 @@
 //! R5 acceptance scenarios on a fresh `#[sqlx::test]` database, the dev Redis and MinIO.
 
-use std::time::Instant;
-
 use ::redis::AsyncCommands;
 use sqlx::PgPool;
 
@@ -275,13 +273,23 @@ async fn folder_rename_rewrites_a_large_subtree_in_one_transaction(db: PgPool) {
     .unwrap();
     let me = actor(&owner, Role::Viewer);
 
-    let started = Instant::now();
+    // One statement for all 10,000 rows is what keeps a rename fast (R5.3 allows 2 s). Counting
+    // statements proves it on any machine; a stopwatch only measured how busy the host was.
+    for sql in [
+        "CREATE TABLE statements (at timestamptz DEFAULT now())",
+        "CREATE FUNCTION count_statement() RETURNS trigger LANGUAGE plpgsql
+            AS $$ BEGIN INSERT INTO statements DEFAULT VALUES; RETURN NULL; END $$",
+        "CREATE TRIGGER count_statement AFTER UPDATE ON file
+            FOR EACH STATEMENT EXECUTE FUNCTION count_statement()",
+    ] {
+        sqlx::query(sql).execute(&db).await.unwrap();
+    }
     let result = folders::rename_folder(&ctx, &me, "/📁big", "b").await.unwrap();
-    assert!(
-        started.elapsed().as_secs_f64() < 2.0,
-        "took {:?}",
-        started.elapsed()
-    );
+    let statements: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM statements")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(statements, 1);
     assert_eq!(result.path, "/b");
     let moved: i64 =
         sqlx::query_scalar(r#"SELECT COUNT(*) FROM file WHERE starts_with("folderPath", '/b/d')"#)
