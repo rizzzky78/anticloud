@@ -544,11 +544,13 @@ pub struct PermanentToken {
 }
 
 /// Generate or rotate the permanent URL token (`generatePermanentToken`): 24 random bytes,
-/// base64url. The URL serves only while the file is public.
+/// base64url. The URL serves only while the file is public. `origin` is the configured origin
+/// the caller is on (the route resolves it from the allow-list), so the link works from there.
 pub async fn generate_permanent_token(
     ctx: &Ctx,
     actor: &Actor<'_>,
     file_id: &str,
+    origin: &str,
 ) -> AppResult<PermanentToken> {
     assert_write_access(&ctx.db, &ctx.redis, actor.access(), file_id, false).await?;
     let token = new_token_nonce();
@@ -569,7 +571,7 @@ pub async fn generate_permanent_token(
         None,
     )
     .await;
-    let origin = ctx.config.app_url.as_str().trim_end_matches('/');
+    let origin = origin.trim_end_matches('/');
     Ok(PermanentToken {
         file_id: file_id.to_owned(),
         url: format!("{origin}/api/files/p/{token}"),

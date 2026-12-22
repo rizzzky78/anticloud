@@ -566,12 +566,12 @@ async fn passwords_unlock_and_bulk_delete(db: PgPool) {
     assert!(right.ok);
     assert_eq!(cookie.unwrap().name, format!("ac_file_{file}"));
 
-    let token = lifecycle::generate_permanent_token(&ctx, &me, &file)
+    let token = lifecycle::generate_permanent_token(&ctx, &me, &file, "https://cloud.example.test/")
         .await
         .unwrap();
     assert_eq!(
         token.url,
-        format!("http://localhost:3070/api/files/p/{}", token.token)
+        format!("https://cloud.example.test/api/files/p/{}", token.token)
     );
     assert_eq!(token.token.len(), 32);
 
