@@ -3188,7 +3188,7 @@
         "responses": {
           "200": {
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
                   "type": "boolean"
                 }
@@ -3596,6 +3596,17 @@
         ],
         "summary": "Delete a folder; its live files go to the recycle bin (`deleteFolder`).",
         "operationId": "delete",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Folder path (normalised by the service).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3646,6 +3657,17 @@
         ],
         "summary": "Direct child folders of `path` the caller can see.",
         "operationId": "children",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Folder path (normalised by the service).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3732,6 +3754,17 @@
         ],
         "summary": "What the caller may do with a folder (`getFolderInfo`).",
         "operationId": "info",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Folder path (normalised by the service).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3838,7 +3871,7 @@
         "parameters": [
           {
             "name": "path",
-            "in": "path",
+            "in": "query",
             "description": "Folder path (normalised by the service).",
             "required": true,
             "schema": {
@@ -4948,6 +4981,68 @@
                   "items": {
                     "$ref": "#/components/schemas/UserHit"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{vid}": {
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Delete a version known only by its id (`deleteVersion({ versionId })`).",
+        "operationId": "delete_version_by_id",
+        "parameters": [
+          {
+            "name": "vid",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDeleted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{vid}/restore": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Restore a version known only by its id (`restoreVersion({ versionId })`).",
+        "operationId": "restore_version_by_id",
+        "parameters": [
+          {
+            "name": "vid",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
                 }
               }
             }
@@ -8722,9 +8817,8 @@
             "description": "The file."
           },
           "scanStatus": {
-            "type": "string",
-            "description": "Its status now (`PENDING` after a rescan, `CLEAN` after a release).",
-            "example": "PENDING"
+            "$ref": "#/components/schemas/ScanStatus",
+            "description": "Its status now (`PENDING` after a rescan, `CLEAN` after a release)."
           }
         }
       },
@@ -8744,12 +8838,15 @@
             ]
           },
           "scanStatus": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Verdict; `null` = never scanned.",
-            "example": "PENDING"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanStatus",
+                "description": "Verdict; `null` = never scanned."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
