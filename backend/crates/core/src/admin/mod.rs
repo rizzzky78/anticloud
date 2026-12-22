@@ -28,7 +28,9 @@ use crate::error::{AppError, AppErrorCode, AppResult};
 use crate::model::Role;
 use crate::session::AuthUser;
 
-pub use directory::{AdminUserRow, UserHit, list_users, search_users, set_system_role, set_user_quota};
+pub use directory::{
+    AdminUserRow, UserHit, list_users, search_users, set_system_role, set_user_quota, user_hit,
+};
 pub use lifecycle::{
     AccountDeleted, NewAccount, create_account, delete_account, reset_password, set_disabled,
     sign_out_everywhere,

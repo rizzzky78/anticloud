@@ -92,6 +92,18 @@ pub async fn search_users(ctx: &Ctx, query: Option<&str>) -> AppResult<Vec<UserH
     .await?)
 }
 
+/// One user's directory entry by id (the uploader badge of `/search`), `404` when unknown.
+pub async fn user_hit(ctx: &Ctx, id: &str) -> AppResult<UserHit> {
+    sqlx::query_as!(
+        UserHit,
+        r#"SELECT id, name, username, image FROM "user" WHERE id = $1"#,
+        id
+    )
+    .fetch_optional(&ctx.db)
+    .await?
+    .ok_or_else(|| AppError::not_found("User not found"))
+}
+
 struct UserListRow {
     id: String,
     name: String,
