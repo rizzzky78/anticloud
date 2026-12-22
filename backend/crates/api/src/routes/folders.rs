@@ -52,14 +52,16 @@ pub fn router() -> Router<AppState> {
 pub(crate) struct ApiDoc;
 
 /// `?path=` of folder queries.
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 struct PathQuery {
+    /// Folder path (normalised by the service).
     #[validate(length(max = 2048))]
     path: String,
 }
 
 /// Direct child folders of `path` the caller can see.
-#[utoipa::path(get, path = "/api/v1/folders/children", tag = "folders", responses((status = 200, body = Vec<String>)))]
+#[utoipa::path(get, path = "/api/v1/folders/children", tag = "folders", params(PathQuery), responses((status = 200, body = Vec<String>)))]
 async fn children(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
@@ -80,7 +82,7 @@ async fn paths(State(state): State<AppState>, MaybeUser(user): MaybeUser) -> Api
 }
 
 /// What the caller may do with a folder (`getFolderInfo`).
-#[utoipa::path(get, path = "/api/v1/folders/info", tag = "folders", responses((status = 200, body = FolderAccess)))]
+#[utoipa::path(get, path = "/api/v1/folders/info", tag = "folders", params(PathQuery), responses((status = 200, body = FolderAccess)))]
 async fn info(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -239,7 +241,7 @@ async fn move_folder(
 }
 
 /// Delete a folder; its live files go to the recycle bin (`deleteFolder`).
-#[utoipa::path(delete, path = "/api/v1/folders", tag = "folders", responses((status = 200, body = FolderDeleted)))]
+#[utoipa::path(delete, path = "/api/v1/folders", tag = "folders", params(PathQuery), responses((status = 200, body = FolderDeleted)))]
 async fn delete(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,

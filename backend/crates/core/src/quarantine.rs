@@ -33,7 +33,6 @@ const MAX_ROWS: i64 = 500;
 #[serde(rename_all = "camelCase")]
 pub struct ScanStatusView {
     /// Verdict; `null` = never scanned.
-    #[schema(value_type = Option<String>, example = "PENDING")]
     pub scan_status: Option<ScanStatus>,
     /// Where a `PENDING` scan stands; `null` for any other status.
     pub phase: Option<ScanPhase>,
@@ -46,7 +45,6 @@ pub struct ScanStatusChange {
     /// The file.
     pub file_id: String,
     /// Its status now (`PENDING` after a rescan, `CLEAN` after a release).
-    #[schema(value_type = String, example = "PENDING")]
     pub scan_status: ScanStatus,
 }
 
