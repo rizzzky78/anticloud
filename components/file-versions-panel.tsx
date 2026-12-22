@@ -19,7 +19,7 @@ import {
 import { formatBytes, formatRelativeDate } from "@/lib/format";
 import { deleteVersion, getFileVersions, restoreVersion } from "@/actions/versions";
 import { unwrap } from "@/lib/result";
-import type { FileVersionEntry } from "@/lib/versions";
+import type { FileVersionEntry } from "@/lib/api/types";
 import {
   ScanBlockedAction,
   ScanStatusBadge,

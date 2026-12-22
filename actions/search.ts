@@ -3,12 +3,12 @@
 import { z } from "zod";
 import { api, call } from "@/lib/api/client";
 import { safeAction } from "@/lib/result";
-import type { SearchPage } from "@/lib/search";
+import { toSearchPage, type SearchPage } from "@/lib/api/types";
 
 /**
  * Search action: a thin wrapper over the Rust API (RUST_MIGRATION.md R12.2). Zod is a cheap
  * first pass; Rust ranks, filters by access, pages and caches, and its error is returned as-is.
- * The result is typed against `SearchPage`, so the shape the components see cannot drift.
+ * The result is mapped once by `toSearchPage` (nullables present, gate reason narrowed).
  */
 
 const searchSchema = z.object({
@@ -43,34 +43,5 @@ export const search = safeAction(async (payload: unknown): Promise<SearchPage> =
       },
     }),
   );
-  return {
-    results: page.results.map((r) => ({
-      id: r.id,
-      ownerId: r.ownerId ?? null,
-      displayName: r.displayName,
-      mimeType: r.mimeType,
-      size: r.size,
-      version: r.version,
-      contentUpdatedAt: r.contentUpdatedAt,
-      hasThumbnail: r.hasThumbnail,
-      scanStatus: r.scanStatus ?? null,
-      contentBlocked:
-        r.contentBlocked === "INFECTED" || r.contentBlocked === "SCAN_PENDING" ? r.contentBlocked : null,
-      owner: r.owner
-        ? { id: r.owner.id, name: r.owner.name, username: r.owner.username ?? null }
-        : null,
-      tags: r.tags,
-      visibility: r.visibility,
-      folderPath: r.folderPath,
-      guestAccess: r.guestAccess,
-      isReadOnly: r.isReadOnly,
-      isMentionRestricted: r.isMentionRestricted,
-      hasPassword: r.hasPassword,
-      expiresAt: r.expiresAt ?? null,
-      deletedAt: r.deletedAt ?? null,
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-    })),
-    nextCursor: page.nextCursor ?? null,
-  };
+  return toSearchPage(page);
 });

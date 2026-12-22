@@ -80,8 +80,7 @@ import { softDeleteFile, recoverFile } from "@/actions/file-config";
 import { compress, promoteDerivative } from "@/actions/compress";
 import { unwrap } from "@/lib/result";
 import { useJobs } from "@/components/jobs-context";
-import { FileMetaRecord } from "@/lib/file-meta";
-import type { ScanBlock } from "@/lib/scan";
+import type { FileMetaRecord, ScanBlock } from "@/lib/api/types";
 import { getScanStatus } from "@/actions/scan-status";
 import {
   ScanBlockedAction,

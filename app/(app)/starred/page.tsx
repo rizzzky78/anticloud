@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { StarIcon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
+import { toFilePage } from "@/lib/api/types";
 import { FileList } from "@/components/file-list";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
@@ -19,7 +20,7 @@ export default async function StarredPage() {
   ]);
   /** The starred view always answers with buckets; the `{ files }` shape is the trash view's. */
   if (!("buckets" in page)) throw new Error("GET /api/files answered without buckets");
-  const { buckets, nextCursor } = page;
+  const { buckets, nextCursor } = toFilePage(page);
 
   return (
     <div className="flex flex-1 flex-col gap-6">

@@ -2,7 +2,7 @@ import type { ScanStatus } from "@prisma/client";
 import { Loader2, ShieldAlert, ShieldOff, ShieldQuestion } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { ScanBlock } from "@/lib/scan";
+import type { ScanBlock } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 /** Badge text for every status that shows one; CLEAN and null show nothing. */

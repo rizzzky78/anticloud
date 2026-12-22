@@ -13,7 +13,7 @@ import { FileSharingPanel } from "@/components/file-sharing-panel";
 import { ShareLinksPanel } from "@/components/share-links-panel";
 import { ShareEmailPanel } from "@/components/share-email-panel";
 import { canManage } from "@/lib/ui-access";
-import { FileMetaRecord } from "@/lib/file-meta";
+import type { FileMetaRecord } from "@/lib/api/types";
 
 type ShareFile = Pick<
   FileMetaRecord,

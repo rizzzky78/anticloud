@@ -21,13 +21,9 @@ import { getFileIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate, formatRelativeDate } from "@/lib/format";
 import { leaveShare } from "@/actions/roles";
 import { unwrap } from "@/lib/result";
-import type { components } from "@/lib/api/schema";
+import type { SharedByMeEntry, SharedFolderEntry, SharedWithMeEntry } from "@/lib/api/types";
 import { LoadMore } from "@/components/load-more";
 import { AppFileViewer, usePreviewParam, viewerLinkClick } from "@/components/file-viewer";
-
-type SharedWithMeEntry = components["schemas"]["SharedWithMeEntry"];
-type SharedByMeEntry = components["schemas"]["SharedByMeEntry"];
-type SharedFolderEntry = components["schemas"]["SharedFolderEntry"];
 
 /** Rows rendered per step; the rest mount as the user scrolls. */
 const RENDER_STEP = 50;

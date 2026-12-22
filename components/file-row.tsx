@@ -44,7 +44,7 @@ import {
   Share2,
   KeyRound,
 } from "lucide-react";
-import { FileListEntry } from "@/lib/file-list";
+import type { FileListEntry } from "@/lib/api/types";
 import { formatBytes } from "@/lib/format";
 import { RelativeDate } from "@/components/relative-date";
 import { canManage } from "@/lib/ui-access";

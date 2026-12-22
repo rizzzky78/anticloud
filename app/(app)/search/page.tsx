@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
+import { toSearchPage } from "@/lib/api/types";
 import { FileList } from "@/components/file-list";
 import { SearchFilters } from "@/components/search-filters";
 import { SearchInput } from "@/components/search-input";
@@ -59,7 +60,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
       api.GET("/api/v1/search", {
         params: { query: { q, tags, uploaderId, mimeType, start, end } },
       }),
-    ),
+    ).then(toSearchPage),
     call(api.GET("/api/v1/folders/paths")),
     uploaderId
       ? call(api.GET("/api/v1/users/{id}", { params: { path: { id: uploaderId } } })).catch(

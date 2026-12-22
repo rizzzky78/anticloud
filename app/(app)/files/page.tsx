@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
+import { toFilePage } from "@/lib/api/types";
 import { FileList } from "@/components/file-list";
 import { FolderToolbar } from "@/components/folder-toolbar";
 import { FolderDropZone } from "@/components/folder-drop-zone";
@@ -63,7 +64,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
   ]);
   /** The folder view always answers with buckets; the `{ files }` shape is the trash view's. */
   if (!("buckets" in page)) throw new Error("GET /api/files answered without buckets");
-  const { buckets, nextCursor } = page;
+  const { buckets, nextCursor } = toFilePage(page);
 
   // Build breadcrumbs
   const segments = folderPath.split("/").filter(Boolean);
