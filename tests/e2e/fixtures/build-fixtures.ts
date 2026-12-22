@@ -18,7 +18,7 @@ import { join } from "node:path";
 import JSZip from "jszip";
 import { solidPng } from "./png";
 
-const OUT = import.meta.dir;
+const OUT = import.meta.dirname;
 
 // --------------------------------------------------------------- DOCX ------
 

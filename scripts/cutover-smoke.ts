@@ -29,6 +29,9 @@
  * Usage: bun scripts/cutover-smoke.ts
  */
 
+/** A module, so its top-level names do not clash with the DOM globals (`origin`). */
+export {};
+
 const UPLOAD_BYTES = 10 * 1024 * 1024;
 const RANGE_BYTES = 1024;
 /** The bulk-download route streams up to 50 files synchronously; more becomes a job. */
