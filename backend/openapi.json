@@ -7075,8 +7075,8 @@
             "description": "Current content version."
           },
           "visibility": {
-            "type": "string",
-            "description": "`PUBLIC` or `PRIVATE`."
+            "$ref": "#/components/schemas/Visibility",
+            "description": "Visibility."
           }
         }
       },
