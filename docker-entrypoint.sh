@@ -2,18 +2,12 @@
 # =============================================================================
 # docker-entrypoint.sh — web server startup wrapper
 #
-# When RUN_MIGRATIONS=true (the docker-compose default) this applies any
-# pending Prisma migrations before the Next.js server accepts traffic, so the
-# database schema is always in sync on deploy. Set RUN_MIGRATIONS=false to skip
-# (e.g. when migrations are applied out-of-band).
+# The web server no longer applies schema migrations: the one-shot
+# anticloud-migrate service (`anticloud-cli db migrate`) owns the schema, and
+# anticloud-api waits for it (RUST_MIGRATION.md R13.3). RUN_MIGRATIONS is
+# ignored.
 # =============================================================================
 set -e
-
-if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-  echo "[entrypoint] Applying database migrations (prisma migrate deploy)..."
-  bunx prisma migrate deploy
-  echo "[entrypoint] Migrations applied."
-fi
 
 echo "[entrypoint] Starting: $*"
 exec "$@"
