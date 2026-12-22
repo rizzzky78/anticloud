@@ -11,6 +11,7 @@
  * any replay has run against it, since replays mutate.
  */
 
+import { fileURLToPath } from "node:url";
 import { mkdir, writeFile } from "node:fs/promises";
 
 import { buildCatalog } from "./lib/catalog";
@@ -30,8 +31,7 @@ await mkdir(OUT_DIR, { recursive: true });
 await writeFile(REQUEST_SET_PATH, JSON.stringify(set, null, 2));
 await writeFile(new URL("coverage.md", OUT_DIR), renderCoverage(entries, ops, skipped));
 
-const missingTokens = Object.keys(fixtures).some((k) => k.startsWith("link.") && !k.endsWith(".token"))
-  && !config.betterAuthSecret;
+const missingTokens = Object.keys(fixtures).some((k) => /^link\.\w+$/.test(k) && !fixtures[`${k}.token`]);
 console.log(`${entries.length} entries recorded, ${Object.keys(skipped).length} skipped for missing fixtures`);
 if (missingTokens) console.log("PARITY_BETTER_AUTH_SECRET unset: share links with a nonce token were skipped");
-console.log(`set: ${REQUEST_SET_PATH.pathname}\ncoverage: ${new URL("coverage.md", OUT_DIR).pathname}`);
+console.log(`set: ${fileURLToPath(REQUEST_SET_PATH)}\ncoverage: ${fileURLToPath(new URL("coverage.md", OUT_DIR))}`);

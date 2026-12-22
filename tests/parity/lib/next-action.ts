@@ -61,7 +61,8 @@ export async function loadActionManifest(path: string): Promise<Map<string, Acti
       const filename = entry.filename ?? fromWorker?.filename;
       const exportedName = entry.exportedName ?? fromWorker?.exportedName;
       if (!filename || !exportedName || workers.length === 0) continue;
-      const key = `${filename.replace(/^\.\//, "")}#${exportedName}`;
+      /** Webpack writes `actions/x.ts`; other builds may prefix `[project]/` or an absolute path. */
+      const key = `${filename.replace(/\\/g, "/").replace(/^.*?(?=actions\/)/, "")}#${exportedName}`;
       if (!map.has(key)) map.set(key, { id, path: workerToPath(pickWorker(workers)) });
     }
   }

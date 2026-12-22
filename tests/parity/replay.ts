@@ -10,6 +10,7 @@
  * `--self-check`: when there is any diff, accepted-diffs.json is not consulted).
  */
 
+import { fileURLToPath } from "node:url";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 import { Target } from "./lib/client";
@@ -46,7 +47,7 @@ for (const [i, entry] of entries.entries()) {
   const cb = await b.send(entry);
   captures.push({ a: ca, b: cb });
   if ((i + 1) % 25 === 0) console.log(`  ${i + 1}/${entries.length}`);
-  if (config.delayMs) await Bun.sleep(config.delayMs);
+  if (config.delayMs) await new Promise((resolve) => setTimeout(resolve, config.delayMs));
 }
 const windowEnd = Date.now();
 
@@ -70,7 +71,7 @@ console.log(
   `${entries.length} entries, ${diffs.length} diffs (${diffs.length - unexplained.length} accepted, ${unexplained.length} unexplained)` +
     (selfCheck ? " [self-check: every diff fails]" : ""),
 );
-console.log(`report: ${new URL("report.md", OUT_DIR).pathname}`);
+console.log(`report: ${fileURLToPath(new URL("report.md", OUT_DIR))}`);
 process.exit(failing.length === 0 ? 0 : 1);
 
 function cell(v: unknown): string {
