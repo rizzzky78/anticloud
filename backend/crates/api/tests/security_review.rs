@@ -358,6 +358,31 @@ async fn a_one_time_code_works_once_under_concurrency(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn the_unlock_cookie_is_secure_on_an_https_origin(db: PgPool) {
+    let ctx = ctx(db, &[("TRUSTED_ORIGINS", "https://cloud.example.com")]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (_, visitor) = sign_in(&ctx, "VIEWER", None).await;
+    let (id, _) = file(&ctx, &owner, "/", "locked.txt", b"locked").await;
+    exec(&ctx, "UPDATE file SET visibility = 'PUBLIC' WHERE id = $1", &id).await;
+    let body = json!({ "password": "correct horse" });
+    let uri = format!("/api/v1/files/{id}/password");
+    assert_eq!(status(&app, "PUT", &uri, &cookie, &body).await, StatusCode::OK);
+
+    for (host, secure) in [("cloud.example.com", true), ("localhost:3070", false)] {
+        let unlock = request("POST", &format!("/api/v1/files/{id}/unlock"), Some(&visitor))
+            .header("content-type", "application/json")
+            .header("host", host)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = send(&app, unlock).await;
+        let set = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        assert_eq!(set.contains("; Secure"), secure, "{host}: {set}");
+    }
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn an_upload_never_lands_outside_the_folder_that_accepted_it(db: PgPool) {
     let ctx = ctx(db, &[]).await;
     let app = anticloud_api::app(ctx.clone());
