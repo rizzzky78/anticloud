@@ -147,6 +147,7 @@ async fn send(
     let mut request = Request::builder()
         .method(method.clone())
         .uri(uri)
+        .header("sec-fetch-site", "same-origin")
         .header(header::COOKIE, cookie);
     if method != Method::GET {
         request = request.header(header::ORIGIN, APP_URL);
@@ -597,12 +598,15 @@ async fn search_pages_by_keyset_and_never_leaks_denied_files(db: PgPool) {
     let public = file(&w, Some(&other), "quarterly report public.pdf", "PUBLIC").await;
     file(&w, Some(&other), "quarterly report private.pdf", "PRIVATE").await;
 
+    // The page renders its first results from one address and scrolls on through the other.
+    let mut addresses = ["/api/v1/search?", "/api/files?view=search&"].into_iter().cycle();
     let mut ids = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
+        let address = addresses.next().unwrap();
         let uri = match &cursor {
-            Some(c) => format!("/api/v1/search?q=quarterly%20reports&cursor={c}"),
-            None => "/api/v1/search?q=quarterly%20reports".to_owned(),
+            Some(c) => format!("{address}q=quarterly%20reports&cursor={c}"),
+            None => format!("{address}q=quarterly%20reports"),
         };
         let (status, page) = get(&w, &uri, &cookie).await;
         assert_eq!(status, StatusCode::OK);
@@ -633,10 +637,10 @@ async fn search_pages_by_keyset_and_never_leaks_denied_files(db: PgPool) {
     .unwrap();
     assert_eq!(allowed.len(), ids.len(), "every hit is readable by the caller");
 
-    let filtered = get(&w, &format!("/api/v1/search?q=&uploaderId={other}"), &cookie)
-        .await
-        .1;
-    assert_eq!(filtered["results"].as_array().unwrap().len(), 1);
+    for address in ["/api/v1/search?q=&", "/api/files?view=search&"] {
+        let (_, filtered) = get(&w, &format!("{address}uploaderId={other}"), &cookie).await;
+        assert_eq!(filtered["results"].as_array().unwrap().len(), 1, "{address}");
+    }
     w.hub.shutdown();
 }
 

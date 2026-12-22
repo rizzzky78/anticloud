@@ -257,12 +257,14 @@ async fn scan_status_reports_the_phase_of_a_pending_scan(db: PgPool) {
     let app = anticloud_api::app(ctx.clone());
     let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
     let (id, _) = file(&ctx, &owner, Some("PENDING")).await;
+    let uri = format!("/api/v1/files/{id}/scan-status");
+    // Signed out is 401 for a private file too, not the 403 of the access check.
+    assert_eq!(get(&app, &uri, None).await.status(), StatusCode::UNAUTHORIZED);
     sqlx::query("UPDATE file SET visibility = 'PUBLIC' WHERE id = $1")
         .bind(&id)
         .execute(&ctx.db)
         .await
         .unwrap();
-    let uri = format!("/api/v1/files/{id}/scan-status");
 
     assert_eq!(get(&app, &uri, None).await.status(), StatusCode::UNAUTHORIZED);
     let response = get(&app, &uri, Some(&cookie)).await;

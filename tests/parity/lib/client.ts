@@ -40,6 +40,7 @@ class CookieJar {
 export class Target {
   readonly saved = new Map<string, string>();
   private jars = new Map<RoleKey, CookieJar>();
+  private signIns = 0;
 
   private constructor(
     readonly config: TargetConfig,
@@ -64,10 +65,19 @@ export class Target {
     }
   }
 
+  /**
+   * Better-Auth allows 5 sign-ins per minute and address, fewer than one run makes, so each one
+   * comes from its own documentation address (RFC 5737). Both deployments read the last hop.
+   */
   private async signIn(username: string, password: string, jar: CookieJar): Promise<Response> {
+    this.signIns += 1;
     const res = await fetch(`${this.config.baseUrl}/api/auth/sign-in/username`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: new URL(this.config.baseUrl).origin },
+      headers: {
+        "content-type": "application/json",
+        origin: new URL(this.config.baseUrl).origin,
+        "x-forwarded-for": `203.0.113.${this.signIns}`,
+      },
       body: JSON.stringify({ username, password }),
       redirect: "manual",
       signal: AbortSignal.timeout(this.replay.timeoutMs),
@@ -161,8 +171,9 @@ export class Target {
     }
   }
 
+  /** Same-origin like the app's own pages: file bytes and listings refuse anything else. */
   private headers(jar: CookieJar, origin: string, extra: Record<string, string>): Record<string, string> {
-    const h: Record<string, string> = { origin, ...extra };
+    const h: Record<string, string> = { origin, "sec-fetch-site": "same-origin", ...extra };
     const cookie = jar.header();
     if (cookie) h.cookie = cookie;
     return h;
@@ -188,11 +199,39 @@ function collectHeaders(res: Response): Capture["headers"] {
   return out;
 }
 
+/**
+ * The files of a ZIP (name, size, CRC-32) from its central directory. The raw bytes hold the time
+ * the archive was built, so two identical servers already differ in them.
+ */
+function zipEntries(bytes: Uint8Array): { name: string; size: number; crc: number }[] {
+  const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (end < 0) throw new Error("ZIP without an end record");
+  let at = buf.readUInt32LE(end + 16);
+  return Array.from({ length: buf.readUInt16LE(end + 10) }, () => {
+    if (buf.readUInt32LE(at) !== 0x02014b50) throw new Error("ZIP with a broken central directory");
+    const nameLength = buf.readUInt16LE(at + 28);
+    const size = buf.readUInt32LE(at + 24);
+    /** 0xffffffff: the real size is the first value of the ZIP64 extra field, after its header. */
+    const zip64 = at + 46 + nameLength + 4;
+    const entry = {
+      name: buf.toString("utf8", at + 46, at + 46 + nameLength),
+      size: size === 0xffffffff ? Number(buf.readBigUInt64LE(zip64)) : size,
+      crc: buf.readUInt32LE(at + 16),
+    };
+    at += 46 + nameLength + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
+    return entry;
+  });
+}
+
 async function readBody(res: Response): Promise<CapturedBody> {
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.length === 0) return { type: "empty" };
   const type = (res.headers.get("content-type") ?? "").toLowerCase();
   if (type.includes("text/x-component")) return { type: "action", value: decodeActionResult(bytes) };
+  if (type.includes("application/zip") && res.status === 200 && bytes[0] === 0x50) {
+    return { type: "json", value: zipEntries(bytes) };
+  }
   const text = () => new TextDecoder().decode(bytes);
   if (type.includes("json")) {
     try {
@@ -204,5 +243,13 @@ async function readBody(res: Response): Promise<CapturedBody> {
   /** Rendered pages carry build ids and nonces; status and headers are their contract here. */
   if (type.includes("text/html")) return { type: "text", value: "<html document>" };
   if (type.startsWith("text/")) return { type: "text", value: text() };
+  if (!type) {
+    /** A body without a type is compared as text when it is text, so a type added by the other side cannot hide a change. */
+    try {
+      return { type: "text", value: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch {
+      /** Not UTF-8: compared by digest below. */
+    }
+  }
   return { type: "binary", sha256: createHash("sha256").update(bytes).digest("hex"), length: bytes.length };
 }

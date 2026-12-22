@@ -80,6 +80,110 @@
       "b": "INTERNAL",
       "reason": "Same bridge-failure change; only when the auth bridge is down during the run.",
       "source": "w4a-admin-users.md bridge ordering, w5d-actions-share-admin.md difference 4"
+    },
+    {
+      "entry": "**",
+      "field": "header:content-type",
+      "a": "application/json;charset=utf-8",
+      "b": "application/json",
+      "reason": "axum sends JSON as application/json without a charset parameter. JSON is always UTF-8 (RFC 8259), so clients read it the same way.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "**",
+      "field": "header:cache-control",
+      "a": "<absent>",
+      "b": "no-store",
+      "reason": "Rust marks every API answer without its own caching rule as no-store. The TS routes sent no Cache-Control; stricter, never looser.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "events.stream#anon",
+      "field": "header:content-type",
+      "a": "<absent>",
+      "b": "application/json",
+      "reason": "The signed-out answer carries the usual JSON error body instead of an empty 401.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "metrics.*-bearer#anon",
+      "field": "header:content-type",
+      "a": "<absent>",
+      "b": "text/plain;charset=utf-8",
+      "reason": "The plain-text 401 body now names its type; the bytes are the same.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "cron.expire.*-bearer#anon",
+      "field": "header:content-type",
+      "a": "<absent>",
+      "b": "text/plain;charset=utf-8",
+      "reason": "The plain-text 401 body now names its type; the bytes are the same.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "share.**",
+      "field": "header:referrer-policy",
+      "a": "strict-origin-when-cross-origin",
+      "b": "no-referrer",
+      "reason": "The TS share routes set no-referrer, but the global header of next.config.ts overrode it. Rust sends the intended value, so a share token never leaks through Referer.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "list.bad-view#viewer",
+      "field": "body",
+      "path": "$.message",
+      "b": "Invalid query parameters",
+      "reason": "A query that cannot be parsed gets one generic message instead of the zod text. Same status and code; the app never sends such a query.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "tags.autocomplete.no-query#viewer",
+      "field": "body",
+      "path": "$.message",
+      "b": "Invalid query parameters",
+      "reason": "A query that cannot be parsed gets one generic message instead of the zod text. Same status and code; the app never sends such a query.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "share-links.email.no-recipients#viewer",
+      "field": "body",
+      "path": "$.error.message",
+      "a": "Email is not configured on this server",
+      "b": "Add at least one email address",
+      "reason": "Validation runs before the check that email is configured, so the first of two problems named differs. Same status and code.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "avatar.upload#guest",
+      "field": "status",
+      "a": 500,
+      "b": 200,
+      "reason": "The old web image lacks libvips, so sharp cannot load and every avatar upload answers 500 there. Rust stores the picture and answers { image } as the TS route does when sharp works.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "avatar.upload#guest",
+      "field": "code",
+      "a": "INTERNAL",
+      "b": null,
+      "reason": "The old web image lacks libvips, so sharp cannot load and every avatar upload answers 500 there. Rust stores the picture and answers { image } as the TS route does when sharp works.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "avatar.upload#guest",
+      "field": "body",
+      "path": "$.*",
+      "reason": "The old web image lacks libvips, so sharp cannot load and every avatar upload answers 500 there. Rust stores the picture and answers { image } as the TS route does when sharp works.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "**#anon",
+      "field": "header:content-type",
+      "a": "<absent>",
+      "b": "text/plain;charset=utf-8",
+      "reason": "Next.js sends the short body of the 307 to /sign-in without a type. The Caddy gateway, which the TS build did not have, guesses text/plain for about 2% of them (3 of 150; 0 of 150 without the gateway). The body itself is still compared.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
     }
   ]
 }

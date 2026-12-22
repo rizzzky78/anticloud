@@ -61,8 +61,8 @@ function compose(args: string[], extra: Record<string, string> = {}): void {
 const APPS = ["a-ts", "b-ts", "anticloud-gateway", "anticloud-production", "anticloud-api"];
 const ALL_PROFILES = ["--profile", "self", "--profile", "rust", "--profile", "tools"];
 
-function sql(...statements: string[]): void {
-  compose(["exec", "-T", "postgres", "psql", "-U", "parity", "-d", "postgres", "-qv", "ON_ERROR_STOP=1", ...statements.flatMap((s) => ["-c", s])]);
+function sql(database: string, ...statements: string[]): void {
+  compose(["exec", "-T", "postgres", "psql", "-U", "parity", "-d", database, "-qv", "ON_ERROR_STOP=1", ...statements.flatMap((s) => ["-c", s])]);
 }
 
 function copyVolumes(script: string): void {
@@ -73,11 +73,26 @@ function hostUrl(database: string): string {
   return `postgresql://parity:${parityEnv.PARITY_DB_PASSWORD}@localhost:55450/${database}`;
 }
 
+/**
+ * Rows the demo seed does not create: a finished archive job of the viewer (its object is an
+ * existing upload), a quarantined file and a compression derivative.
+ */
+const EXTRA_FIXTURES = [
+  `INSERT INTO job (id, type, status, payload, result, attempts, "completedAt", "createdAt", "updatedAt")
+   SELECT 'parity-archive', 'BULK_ARCHIVE', 'COMPLETED', jsonb_build_object('userId', u.id, 'fileIds', jsonb_build_array(f.id)),
+          jsonb_build_object('archiveKey', f."objectKey"), 1, now(), now(), now()
+   FROM "user" u, file f WHERE u.username = 'nadia.rahman' AND f."displayName" = 'legacy-build-notes.txt'`,
+  `UPDATE file SET "scanStatus" = 'INFECTED', "scanSignature" = 'Parity.Test', "scannedAt" = now()
+   WHERE "displayName" = 'Event wristband proofs.jpg'`,
+  `UPDATE file SET "derivedFromId" = (SELECT id FROM file WHERE "displayName" = 'desk-flatlay.jpg' LIMIT 1)
+   WHERE "displayName" = 'workspace-laptop.jpg'`,
+];
+
 /** Seed a fresh database and bucket through slot `a`, keep them as the snapshot, record the set. */
 function snapshot(): void {
   compose([...ALL_PROFILES, "down", "--volumes"]);
   compose(["up", "-d", "--wait", "postgres", "redis-a", "minio-a"]);
-  sql(`CREATE DATABASE ${SNAPSHOT_DB}`);
+  sql("postgres", `CREATE DATABASE ${SNAPSHOT_DB}`);
   compose(["run", "--rm", "migrate"]);
   /** The web server creates the bucket when it boots. */
   compose(["up", "-d", "--wait", "a-ts"], { PARITY_A_DB: SNAPSHOT_DB });
@@ -92,6 +107,7 @@ function snapshot(): void {
     BETTER_AUTH_URL: "http://localhost:3201",
     CLAMAV_HOST: "",
   });
+  sql(SNAPSHOT_DB, ...EXTRA_FIXTURES);
   compose(["stop", "a-ts", "minio-a"]);
   copyVolumes("cp -a /a/. /snapshot/");
   run("bun", ["tests/parity/record.ts"], {
@@ -105,6 +121,7 @@ function restore(): void {
   compose([...ALL_PROFILES, "rm", "--stop", "--force", ...APPS, "minio-a", "minio-b", "redis-a", "redis-b"]);
   compose(["up", "-d", "--wait", "postgres"]);
   sql(
+    "postgres",
     "DROP DATABASE IF EXISTS parity_a WITH (FORCE)",
     "DROP DATABASE IF EXISTS parity_b WITH (FORCE)",
     `CREATE DATABASE parity_a TEMPLATE ${SNAPSHOT_DB}`,

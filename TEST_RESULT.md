@@ -2,13 +2,58 @@
 
 | Field | Value |
 |---|---|
-| Report ID | TR-2026-12-07-01, revision 4 |
+| Report ID | TR-2026-12-07-01, revision 5 (revision 5 adds the Rust backend run below; sections 1 to 12 describe the TypeScript backend of revision 4) |
 | System under test | anticloud `0.1.0`, branch `main` at `bab2c65` (all changes committed and pushed, see §8) |
 | Test campaign | Phase A: regression after 20 feature commits (`926a84c`…`59ca753`) landed since the last green run (2026-12-05). Phase B: closing the coverage gaps found in phase A (§7.1). Phase C: browser tests with real document fixtures (`.docx`, Markdown with embedded images). Phase D: an asserted Playwright snapshot of every page route, tab and dialog (§12) |
 | Execution date | 2026-12-07, 09:43 – 14:56 UTC (16:43 – 21:56 WIB) |
 | Entry point | `bun run test` → `scripts/test-runner.ts` (single command, all suites) |
 | Execution host | Local workstation, disposable Docker services |
 | **Final verdict** | **PASSED — 2,398 / 2,398 tests, 0 failed, 0 skipped, 0 flaky (iteration 18)** |
+
+---
+
+## Revision 5: Rust backend, 2026-12-22
+
+System under test: the Rust API and worker behind the Caddy gateway, with Next.js for pages and Better-Auth (`RUST_MIGRATION.md`), on a local stack built from branch `claude/w7c-e2e-topology-71202f`. **Verdict: every suite passed. The load test (G6) and the production steps have not been run.**
+
+| Suite | Tests | Passed | Failed | Skipped |
+|---|---:|---:|---:|---:|
+| Rust workspace (`cargo test --workspace`) | 373 | 373 | 0 | 0 |
+| Unit (Vitest, node) | 360 | 360 | 0 | 0 |
+| Integration (Vitest) | 52 | 52 | 0 | 0 |
+| Components (Vitest, jsdom) | 843 | 843 | 0 | 0 |
+| End-to-end (Playwright, full topology, no retries) | 106 | 106 | 0 | 0 |
+| **Total** | **1,734** | **1,734** | **0** | **0** |
+
+The suites ran as separate commands on the same code, not as one `bun run test`. The unit and integration suites are smaller than in revision 4 because the tests of the deleted TypeScript backend went with it; the Rust tests, the parity replay and the e2e suite cover that behaviour now.
+
+Also passed: `cargo fmt --check`, `cargo clippy -D warnings`, `tsc` for the app and the tests, and `scripts/cutover-smoke.ts` (12 of 12 steps). ESLint reports 5 errors, none in migration code: 2 in stock shadcn components (`calendar.tsx:90`, `carousel.tsx:98`) and 3 false positives on Playwright's `use` callback (`tests/e2e/support/fixtures.ts`).
+
+### Gates (`RUST_MIGRATION.md` R13)
+
+| Gate | Status | Evidence |
+|---|---|---|
+| G1 Rust tests | Pass | 373 of 373 |
+| G2 Cross-stack contracts | Pass | Part of the Rust suite |
+| G3 Resolver parity | Pass | Part of the Rust suite |
+| G4 HTTP parity | Pass, on a local stack | 418 requests, 0 unexplained differences: [`backend/docs/g4-parity.md`](backend/docs/g4-parity.md) |
+| G5 E2E | Pass, on a local stack | 106 of 106 |
+| G6 Load | **Not run** | Needs the staging server |
+| G7 Security review | Pass | No open high finding: [`backend/docs/g7-audit.md`](backend/docs/g7-audit.md) |
+
+### Defects found in this run
+
+| Defect | Severity | Fix |
+|---|---|---|
+| Scrolling search results past the first page failed (`/api/files?view=search` answered 400) | High | `routes/files.rs`; Rust test and new e2e test |
+| Scan status answered 403 instead of 401 to signed-out callers | Low | `routes/scan.rs`; Rust test |
+| Short database queries were slowed by Postgres JIT compilation | Medium | JIT is off on application connections (`3feb7ad`) |
+
+### Still open
+
+- G6 load test, rollback rehearsal (R13.4) and production cutover (R13.5).
+- The target of 2 seconds for renaming a large folder is not confirmed. It has to be measured on the real server.
+- Live checks against a Google Drive project and an SMTP server.
 
 ---
 

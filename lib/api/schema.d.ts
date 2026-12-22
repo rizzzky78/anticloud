@@ -76,7 +76,8 @@ export interface paths {
          * Keyset-paginated listings. `folder`/`public`/`starred`/`recent` → `{buckets, nextCursor,
          *     prevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder and public
          *     views; `public` ignores the session.
-         *     `view=search` is answered by the search port (R6.6) once it is wired in.
+         *     `view=search` takes the query parameters of `GET /api/v1/search` and answers like it
+         *     (`{results, nextCursor}`): the search page loads its further pages here.
          */
         get: operations["list_files"];
         put?: never;
@@ -2726,8 +2727,11 @@ export interface components {
             /** @description Visibility. */
             visibility: components["schemas"]["Visibility"];
         };
-        /** @description Body of `GET /api/files`: a bucketed page, or a recycle-bin page for `view=trash`. */
-        FileListing: components["schemas"]["FilePage"] | components["schemas"]["DeletedFilePage"];
+        /**
+         * @description Body of `GET /api/files`: a bucketed page, a recycle-bin page for `view=trash`, or a result
+         *     page for `view=search`.
+         */
+        FileListing: components["schemas"]["FilePage"] | components["schemas"]["DeletedFilePage"] | components["schemas"]["SearchPage"];
         /**
          * @description Serialisable snapshot of a file row (`FileMetaRecord`); the password hash never leaves
          *     the server, only `hasPassword` does.
