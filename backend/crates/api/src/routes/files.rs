@@ -521,10 +521,12 @@ async fn generate_token(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     ip: ClientIp,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> ApiResult<Json<PermanentToken>> {
+    let origin = super::share_links::request_origin(&state, &headers);
     Ok(Json(
-        lifecycle::generate_permanent_token(&state.0, &actor(&user, &ip), &id).await?,
+        lifecycle::generate_permanent_token(&state.0, &actor(&user, &ip), &id, &origin).await?,
     ))
 }
 
