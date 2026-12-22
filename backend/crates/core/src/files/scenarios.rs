@@ -91,6 +91,17 @@ async fn listing_pages_walk_forward_and_back(db: PgPool) {
             .all(|b| b.key == "today" && b.label == "Today")
     );
 
+    let skipped = ListOptions {
+        cursor: None,
+        offset: Some(5),
+        ..options.clone()
+    };
+    assert_eq!(
+        ids(&list::list_files_page(&db, POLICY, user, &skipped).await.unwrap()),
+        ids(&second),
+        "offset paging matches the keyset walk"
+    );
+
     let back = ListOptions {
         cursor: None,
         before: second.prev_cursor.clone(),

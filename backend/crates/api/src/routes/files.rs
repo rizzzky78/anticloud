@@ -14,7 +14,7 @@ use anticloud_core::files::lifecycle::{
     self, BulkDeleteResult, FileFlag, PasswordResult, PermanentToken, UnlockResult,
 };
 use anticloud_core::files::list::{self, DeletedFilePage, ListOptions};
-use anticloud_core::files::meta::{FileDetail, file_detail};
+use anticloud_core::files::meta::{FileDetail, PublicFileView, file_detail, public_file_view};
 use anticloud_core::files::usage::{StorageSummary, storage_summary};
 use anticloud_core::files::{Actor, FileIdResult, FilePage, FileSort, SortDir, mutate};
 use anticloud_core::model::Visibility;
@@ -29,7 +29,8 @@ use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
 use validator::Validate;
 
 use crate::AppState;
@@ -41,6 +42,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/files", get(list_files))
         .route("/api/v1/files/bulk-delete", post(bulk_delete))
+        .route("/api/v1/public/files/{id}", get(public_view))
         .route(
             "/api/v1/files/{id}",
             get(detail).patch(rename).delete(soft_delete),
@@ -83,6 +85,7 @@ pub fn router() -> Router<AppState> {
 #[openapi(paths(
     list_files,
     detail,
+    public_view,
     rename,
     move_file,
     set_visibility,
@@ -129,7 +132,7 @@ pub(super) fn actor<'a>(user: &'a AuthUser, ip: &'a ClientIp) -> Actor<'a> {
 }
 
 /// Which listing `GET /api/files` returns.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 enum View {
     #[default]
@@ -138,63 +141,93 @@ enum View {
     Recent,
     Trash,
     Search,
+    /// The folder view as an anonymous visitor sees it, whoever asks (the `/public` browser).
+    Public,
 }
 
 /// `GET /api/files` query (same contract as the TS route).
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, IntoParams)]
 #[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
 struct ListQuery {
+    /// Listing (default `folder`; `folder` and `public` are open to guests).
     #[serde(default)]
+    #[param(inline)]
     view: View,
+    /// Folder of the `folder`/`public` view; omitted = every visible file.
     folder_path: Option<String>,
+    /// Rows per page, 1–200 (default 50).
     #[validate(range(min = 1, max = 200, message = "pageSize must be between 1 and 200"))]
     page_size: Option<i64>,
+    /// Rows to skip in the `folder`/`public` view (ignored with a cursor).
+    #[validate(range(min = 0, message = "offset must not be negative"))]
+    offset: Option<i64>,
+    /// Sort of the `folder` view (default `date`).
+    #[param(inline)]
     sort: Option<FileSort>,
+    /// Sort direction of the `folder` view.
+    #[param(inline)]
     dir: Option<SortDir>,
+    /// `nextCursor` of the previous page.
     #[validate(length(max = 2048))]
     cursor: Option<String>,
+    /// `prevCursor` of the following page (`folder` view).
     #[validate(length(max = 2048))]
     before: Option<String>,
 }
 
-/// Keyset-paginated listings. `folder`/`starred`/`recent` → `{buckets, nextCursor,
-/// prevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder view.
+/// Body of `GET /api/files`: a bucketed page, or a recycle-bin page for `view=trash`.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(untagged)]
+enum FileListing {
+    /// `folder`, `starred` and `recent`.
+    Files(FilePage),
+    /// `trash`.
+    Trash(DeletedFilePage),
+}
+
+/// Keyset-paginated listings. `folder`/`public`/`starred`/`recent` → `{buckets, nextCursor,
+/// prevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder and public
+/// views; `public` ignores the session.
 /// `view=search` is answered by the search port (R6.6) once it is wired in.
-#[utoipa::path(get, path = "/api/files", tag = "files",
-    responses((status = 200, body = FilePage), (status = 200, body = DeletedFilePage)))]
+#[utoipa::path(get, path = "/api/files", tag = "files", security((), ("session_cookie" = [])),
+    params(ListQuery), responses((status = 200, body = FileListing)))]
 async fn list_files(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
     ValidQuery(q): ValidQuery<ListQuery>,
-) -> ApiResult<Response> {
+) -> ApiResult<Json<FileListing>> {
     let ctx = &state.0;
     let policy = ScanPolicy::from(&*ctx.config);
     let caller = user.as_ref().map(access_user);
-    if q.view == View::Folder {
+    if matches!(q.view, View::Folder | View::Public) {
+        let caller = caller.filter(|_| q.view == View::Folder);
         let options = ListOptions {
             folder_path: q.folder_path.as_deref().map(folder_path_param).transpose()?,
             page_size: q.page_size,
+            offset: q.offset,
             cursor: q.cursor,
             before: q.before,
             sort: q.sort.unwrap_or_default(),
             dir: q.dir,
         };
-        return Ok(Json(list::list_files_page(&ctx.db, policy, caller, &options).await?).into_response());
+        let page = list::list_files_page(&ctx.db, policy, caller, &options).await?;
+        return Ok(Json(FileListing::Files(page)));
     }
     let user = caller.ok_or_else(AppError::unauthorized)?;
     let (cursor, size) = (q.cursor.as_deref(), q.page_size);
-    Ok(match q.view {
+    Ok(Json(match q.view {
         View::Starred => {
-            Json(list::list_starred_page(&ctx.db, policy, user, cursor, size).await?).into_response()
+            FileListing::Files(list::list_starred_page(&ctx.db, policy, user, cursor, size).await?)
         }
         View::Recent => {
-            Json(list::list_recent_page(&ctx.db, policy, user, cursor, size).await?).into_response()
+            FileListing::Files(list::list_recent_page(&ctx.db, policy, user, cursor, size).await?)
         }
-        View::Trash => Json(list::list_deleted_page(&ctx.db, user, cursor, size).await?).into_response(),
-        View::Search | View::Folder => {
+        View::Trash => FileListing::Trash(list::list_deleted_page(&ctx.db, user, cursor, size).await?),
+        View::Search | View::Folder | View::Public => {
             return Err(AppError::bad_request("Search is served by the search endpoint").into());
         }
-    })
+    }))
 }
 
 /// Value of one request cookie.
@@ -219,6 +252,20 @@ async fn detail(
     Ok(Json(
         file_detail(&state.0, access_user(&user), &id, unlock).await?,
     ))
+}
+
+/// The guest-capable viewer of `/public/[id]`; `404` when missing, gone or unreadable.
+#[utoipa::path(get, path = "/api/v1/public/files/{id}", tag = "files", security((), ("session_cookie" = [])),
+    params(("id" = String, Path)), responses((status = 200, body = PublicFileView), (status = 404)))]
+async fn public_view(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ApiResult<Json<PublicFileView>> {
+    let unlock = cookie(&headers, &anticloud_core::file_password::unlock_cookie_name(&id));
+    let viewer = user.as_ref().map(access_user);
+    Ok(Json(public_file_view(&state.0, viewer, &id, unlock).await?))
 }
 
 /// `PATCH /api/v1/files/:id` body.
