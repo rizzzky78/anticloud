@@ -243,5 +243,13 @@ async function readBody(res: Response): Promise<CapturedBody> {
   /** Rendered pages carry build ids and nonces; status and headers are their contract here. */
   if (type.includes("text/html")) return { type: "text", value: "<html document>" };
   if (type.startsWith("text/")) return { type: "text", value: text() };
+  if (!type) {
+    /** A body without a type is compared as text when it is text, so a type added by the other side cannot hide a change. */
+    try {
+      return { type: "text", value: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch {
+      /** Not UTF-8: compared by digest below. */
+    }
+  }
   return { type: "binary", sha256: createHash("sha256").update(bytes).digest("hex"), length: bytes.length };
 }

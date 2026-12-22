@@ -128,6 +128,10 @@ Masks only apply when the two raw values differ, and only hide spans where both 
   - `Set-Cookie` compares the name and attributes; the value and `Expires` are masked.
 - `/api/metrics` is compared by metric names, types and labels, not sample values.
 - Rendered HTML (a page redirect target) is compared by status and headers only.
+- ZIP downloads are compared by entry name, size and CRC-32. The raw bytes hold the time the archive was built.
+- A body without `Content-Type` is compared as text when it is UTF-8, otherwise by digest.
+- Lists the TypeScript build returned without a defined order (tags of search results, user search) are sorted first.
+- A request that fails to send on both targets is a diff, not a match.
 
 Compared headers: `content-type`, `content-disposition`, `content-range`, `accept-ranges`, `cache-control`, `x-content-type-options`, `content-security-policy`, `referrer-policy`, `x-robots-tag`, `x-frame-options`, `cross-origin-resource-policy`, `cross-origin-opener-policy`, `strict-transport-security`, `permissions-policy`, `location`, `retry-after`, `www-authenticate` and `set-cookie`.
 

@@ -114,29 +114,11 @@
       "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
     },
     {
-      "entry": "metrics.*-bearer#anon",
-      "field": "body",
-      "path": "$<type>",
-      "a": "binary",
-      "b": "text",
-      "reason": "Same bytes: without a Content-Type the harness reads the TS body as binary.",
-      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
-    },
-    {
       "entry": "cron.expire.*-bearer#anon",
       "field": "header:content-type",
       "a": "<absent>",
       "b": "text/plain;charset=utf-8",
       "reason": "The plain-text 401 body now names its type; the bytes are the same.",
-      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
-    },
-    {
-      "entry": "cron.expire.*-bearer#anon",
-      "field": "body",
-      "path": "$<type>",
-      "a": "binary",
-      "b": "text",
-      "reason": "Same bytes: without a Content-Type the harness reads the TS body as binary.",
       "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
     },
     {
@@ -193,6 +175,14 @@
       "field": "body",
       "path": "$.*",
       "reason": "The old web image lacks libvips, so sharp cannot load and every avatar upload answers 500 there. Rust stores the picture and answers { image } as the TS route does when sharp works.",
+      "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
+    },
+    {
+      "entry": "**#anon",
+      "field": "header:content-type",
+      "a": "<absent>",
+      "b": "text/plain;charset=utf-8",
+      "reason": "Next.js sends the short body of the 307 to /sign-in without a type. The Caddy gateway, which the TS build did not have, guesses text/plain for about 2% of them (3 of 150; 0 of 150 without the gateway). The body itself is still compared.",
       "source": "R13.2 G4 run (backend/docs/g4-parity.md)"
     }
   ]
