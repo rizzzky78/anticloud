@@ -162,6 +162,7 @@ struct ListQuery {
     #[param(inline)]
     view: View,
     /// Folder of the `folder`/`public` view; omitted = every visible file.
+    #[validate(length(max = 4096, message = "Input is too long"))]
     folder_path: Option<String>,
     /// Rows per page, 1–200 (default 50).
     #[validate(range(min = 1, max = 200, message = "pageSize must be between 1 and 200"))]
@@ -280,6 +281,7 @@ async fn public_view(
 #[serde(rename_all = "camelCase")]
 #[schema(as = FileRenameBody)]
 struct RenameBody {
+    #[validate(length(max = 2048, message = "Input is too long"))]
     display_name: String,
 }
 
@@ -303,6 +305,7 @@ async fn rename(
 #[serde(rename_all = "camelCase")]
 #[schema(as = FileMoveBody)]
 struct MoveBody {
+    #[validate(length(max = 4096, message = "Input is too long"))]
     folder_path: String,
 }
 
@@ -378,6 +381,7 @@ async fn is_starred(
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct TtlBody {
+    #[validate(length(max = 64, message = "Input is too long"))]
     expires_at: Option<String>,
 }
 
@@ -413,6 +417,7 @@ async fn soft_delete(
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct BulkBody {
+    #[validate(length(max = 1000, message = "Input is too long"))]
     file_ids: Vec<String>,
 }
 
@@ -515,6 +520,7 @@ async fn set_mention_restricted(
 /// Password body: the new password, or `null` to clear.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct PasswordBody {
+    #[validate(length(max = 1024, message = "Input is too long"))]
     password: Option<String>,
 }
 
@@ -536,6 +542,7 @@ async fn set_password(
 /// Unlock body.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct UnlockBody {
+    #[validate(length(max = 1024, message = "Input is too long"))]
     password: String,
 }
 

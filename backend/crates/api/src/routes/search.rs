@@ -41,14 +41,19 @@ pub struct SearchQuery {
     #[validate(length(max = 256, message = "Search text is too long"))]
     q: String,
     /// Comma-separated tags that must all be on the file.
+    #[validate(length(max = 2048, message = "Input is too long"))]
     tags: Option<String>,
     /// Owner id.
+    #[validate(length(max = 256, message = "Input is too long"))]
     uploader_id: Option<String>,
     /// Exact MIME type (`all` for any).
+    #[validate(length(max = 256, message = "Input is too long"))]
     mime_type: Option<String>,
     /// Created at or after (ISO-8601 or `YYYY-MM-DD`).
+    #[validate(length(max = 64, message = "Input is too long"))]
     start: Option<String>,
     /// Created at or before (ISO-8601 or `YYYY-MM-DD`).
+    #[validate(length(max = 64, message = "Input is too long"))]
     end: Option<String>,
     /// `nextCursor` of the previous page.
     #[validate(length(max = 1024, message = "Invalid cursor"))]

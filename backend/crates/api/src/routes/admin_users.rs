@@ -62,12 +62,16 @@ pub(crate) struct ApiDoc;
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct CreateUserBody {
     /// Display name, 1-100 characters after trimming.
+    #[validate(length(max = 2048, message = "Input is too long"))]
     pub name: String,
     /// Email address, stored lower-cased.
+    #[validate(length(max = 1024, message = "Input is too long"))]
     pub email: String,
     /// Optional username: 3-30 of `a-z 0-9 _ .`, lower-cased.
+    #[validate(length(max = 256, message = "Input is too long"))]
     pub username: Option<String>,
     /// Initial password, 12-128 characters.
+    #[validate(length(max = 1024, message = "Input is too long"))]
     pub password: String,
     /// System role, `VIEWER` when absent.
     pub role: Option<SystemRole>,
@@ -79,6 +83,7 @@ pub struct DisabledBody {
     /// Disable (`true`) or re-enable.
     pub disabled: bool,
     /// Optional reason, at most 280 characters after trimming.
+    #[validate(length(max = 1000, message = "Input is too long"))]
     pub reason: Option<String>,
 }
 
@@ -86,6 +91,7 @@ pub struct DisabledBody {
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct ResetPasswordBody {
     /// New password, 12-128 characters.
+    #[validate(length(max = 1024, message = "Input is too long"))]
     pub password: String,
 }
 
@@ -111,6 +117,7 @@ pub struct QuotaBody {
 #[into_params(parameter_in = Query)]
 pub struct DeleteQuery {
     /// Hand files and folders to this user; absent leaves them unowned.
+    #[validate(length(max = 256, message = "Input is too long"))]
     pub transfer_to_user_id: Option<String>,
 }
 

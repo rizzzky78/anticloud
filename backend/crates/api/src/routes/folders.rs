@@ -111,7 +111,9 @@ async fn targets(
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct CheckUploadBody {
+    #[validate(length(max = 4096, message = "Input is too long"))]
     path: String,
+    #[validate(length(max = 2048, message = "Input is too long"))]
     new_name: Option<String>,
 }
 
@@ -153,7 +155,9 @@ async fn conflicts(
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct CreateFolderBody {
+    #[validate(length(max = 4096, message = "Input is too long"))]
     parent_path: String,
+    #[validate(length(max = 2048, message = "Input is too long"))]
     name: String,
     dedication: Option<DedicationInput>,
 }
@@ -177,6 +181,7 @@ async fn create(
 /// Configure body: the path plus the dedication settings.
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 struct ConfigureBody {
+    #[validate(length(max = 4096, message = "Input is too long"))]
     path: String,
     #[serde(flatten)]
     #[validate(skip)]
@@ -201,7 +206,9 @@ async fn configure(
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[schema(as = FolderRenameBody)]
 struct RenameBody {
+    #[validate(length(max = 4096, message = "Input is too long"))]
     path: String,
+    #[validate(length(max = 2048, message = "Input is too long"))]
     name: String,
 }
 
@@ -224,7 +231,9 @@ async fn rename(
 #[serde(rename_all = "camelCase")]
 #[schema(as = FolderMoveBody)]
 struct MoveBody {
+    #[validate(length(max = 4096, message = "Input is too long"))]
     path: String,
+    #[validate(length(max = 4096, message = "Input is too long"))]
     new_parent_path: String,
 }
 

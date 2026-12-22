@@ -12,18 +12,19 @@ use anticloud_core::share_links::{
 use anticloud_core::zip::zip_content_disposition;
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
+use validator::Validate;
 use tokio_util::io::ReaderStream;
 
 use super::share_links::request_origin;
 use super::uploads::{body_reader, decoded, header_str};
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::ClientIp;
+use crate::extract::{ClientIp, ValidQuery};
 
 /// Public share routes that answer quickly (under the request deadline).
 pub fn router() -> Router<AppState> {
@@ -63,16 +64,20 @@ fn user_agent(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// `?dir=` / `?file=` of the landing page and the ZIP route.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Validate)]
 struct PageParams {
+    #[validate(length(max = 4096, message = "Input is too long"))]
     dir: Option<String>,
+    #[validate(length(max = 256, message = "Input is too long"))]
     file: Option<String>,
 }
 
 /// `?file=` / `?preview=1` of the content route.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Validate)]
 struct ContentParams {
+    #[validate(length(max = 256, message = "Input is too long"))]
     file: Option<String>,
+    #[validate(length(max = 8, message = "Input is too long"))]
     preview: Option<String>,
 }
 
@@ -85,7 +90,7 @@ async fn landing(
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Path(token): Path<String>,
-    Query(params): Query<PageParams>,
+    ValidQuery(params): ValidQuery<PageParams>,
 ) -> ApiResult<axum::Json<PublicShareView>> {
     let cookies = cookie_header(&headers);
     let visitor = Visitor {
@@ -226,7 +231,7 @@ async fn content(
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Path(token): Path<String>,
-    Query(params): Query<ContentParams>,
+    ValidQuery(params): ValidQuery<ContentParams>,
 ) -> ApiResult<Response> {
     let cookies = cookie_header(&headers);
     let visitor = Visitor {
@@ -261,7 +266,7 @@ async fn zip(
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Path(token): Path<String>,
-    Query(params): Query<PageParams>,
+    ValidQuery(params): ValidQuery<PageParams>,
 ) -> ApiResult<Response> {
     let cookies = cookie_header(&headers);
     let visitor = Visitor {

@@ -32,6 +32,7 @@ pub(crate) struct ApiDoc;
 #[into_params(parameter_in = Query)]
 pub struct SearchQuery {
     /// Name, email or username fragment: at most 200 characters, under 2 (trimmed) finds nothing.
+    #[validate(length(max = 1024, message = "Input is too long"))]
     q: Option<String>,
 }
 

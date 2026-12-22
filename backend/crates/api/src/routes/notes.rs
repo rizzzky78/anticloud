@@ -52,6 +52,7 @@ pub async fn current_note(
 #[serde(rename_all = "camelCase")]
 pub struct SaveNoteBody {
     /// New note body (at most 100 000 characters; empty clears the note).
+    #[validate(length(max = 200000, message = "Input is too long"))]
     body: String,
     /// Version the editor started from (0 for a new note). When set, a save against a newer
     /// note is refused with `409 CONFLICT`; omitted, the save always appends.
