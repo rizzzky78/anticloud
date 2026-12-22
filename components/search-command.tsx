@@ -13,7 +13,7 @@ import {
 import { search } from "@/actions/search";
 import { unwrap } from "@/lib/result";
 import { getFileIcon } from "@/components/file-list-types";
-import type { SearchResult } from "@/lib/search";
+import type { SearchResult } from "@/lib/api/types";
 import { Search, Loader2, ArrowRight } from "lucide-react";
 import { formatBytes } from "@/lib/format";
 

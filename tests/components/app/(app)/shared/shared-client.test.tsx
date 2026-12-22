@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { leaveShare } from "@/actions/roles";
 import { SharedClient } from "@/app/(app)/shared/shared-client";
 import { formatDate } from "@/lib/format";
-import type { SharedByMeEntry, SharedFolderEntry, SharedWithMeEntry } from "@/lib/shares";
+import type { SharedByMeEntry, SharedFolderEntry, SharedWithMeEntry } from "@/lib/api/types";
 import { deferred, fail, ok, setup } from "../../../../helpers/components-render";
 
 vi.mock("sonner", () => import("../../../../helpers/components-sonner"));

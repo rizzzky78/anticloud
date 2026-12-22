@@ -1,5 +1,4 @@
-import type { FileMetaRecord } from "@/lib/file-meta";
-import type { FileListEntry } from "@/lib/file-list";
+import type { FileListEntry, FileMetaRecord } from "@/lib/api/types";
 
 /**
  * A file record in the exact shape server actions return to components.

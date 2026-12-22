@@ -41,7 +41,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { FileMetaRecord } from "@/lib/file-meta";
+import type { FileMetaRecord } from "@/lib/api/types";
 
 interface FileConfigPanelProps {
   file: Pick<

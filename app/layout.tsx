@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { paletteInitScript } from "@/lib/theme-palettes";
-import { getRequestOrigin } from "@/lib/request-origin";
+import { appOrigins } from "@/lib/env";
 
 const roboto = {
   variable: "font-sans",
@@ -20,11 +20,21 @@ const geistMono = {
   variable: "font-geist-mono",
 };
 
+/**
+ * The configured origin (APP_URL or a TRUSTED_ORIGINS entry) the current request arrived on.
+ * Unknown hosts fall back to APP_URL: the Host header is never echoed back unvalidated.
+ */
+async function requestOrigin(): Promise<string> {
+  const h = await headers();
+  const host = (h.get("x-forwarded-host")?.split(",")[0] ?? h.get("host"))?.trim().toLowerCase();
+  return appOrigins.find((o) => new URL(o).host === host) ?? appOrigins[0];
+}
+
 export async function generateMetadata(): Promise<Metadata> {
   return {
     // OG/Twitter image URLs follow the address the visitor used (APP_URL or a
     // TRUSTED_ORIGINS entry), so previews load on LAN, tailnet and tunnel alike.
-    metadataBase: new URL(await getRequestOrigin()),
+    metadataBase: new URL(await requestOrigin()),
     title: "Anticloud",
     description: "Secure file management platform",
     applicationName: "Anticloud",

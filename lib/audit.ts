@@ -12,7 +12,7 @@ export interface AuditOptions {
 /**
  * Record an immutable audit log entry.
  * Safely extracts actorId and IP from request context dynamically if not specified,
- * which prevents import crashes in non-Next.js contexts like worker.ts.
+ * which prevents import crashes in non-Next.js contexts like scripts/seed.ts.
  */
 export async function recordAudit(options: AuditOptions) {
   let finalActorId = options.actorId;

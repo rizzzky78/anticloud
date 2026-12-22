@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { api, call } from "@/lib/api/client";
 import { safeAction } from "@/lib/result";
+import { toFileVersionEntry } from "@/lib/api/types";
 
 /**
  * Version history (R12.2): thin wrappers over the Rust API. Rust checks access (VIEWER to
@@ -16,7 +17,10 @@ const versionIdSchema = z.object({ versionId: z.string().min(1) });
 /** Version history of a file, newest first. Requires read access. */
 export const getFileVersions = safeAction(async (payload: unknown) => {
   const { fileId } = fileIdSchema.parse(payload);
-  return call(api.GET("/api/v1/files/{id}/versions", { params: { path: { id: fileId } } }));
+  const versions = await call(
+    api.GET("/api/v1/files/{id}/versions", { params: { path: { id: fileId } } }),
+  );
+  return versions.map(toFileVersionEntry);
 });
 
 /**

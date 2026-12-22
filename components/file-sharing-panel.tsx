@@ -58,7 +58,7 @@ import {
   Settings,
 } from "lucide-react";
 import { toast } from "sonner";
-import { FileMetaRecord } from "@/lib/file-meta";
+import type { FileMetaRecord } from "@/lib/api/types";
 
 interface ShareGrantUser {
   id: string;

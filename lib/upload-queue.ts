@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { ScanStatus } from "@prisma/client";
 import { getScanStatus } from "@/actions/scan-status";
 import { unwrap } from "@/lib/result";
-import type { ScanPhase } from "@/lib/scan";
+import type { ScanPhase } from "@/lib/api/types";
 
 /**
  * Background upload engine. Lives at module scope (not in a component), so

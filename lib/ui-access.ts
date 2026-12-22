@@ -1,4 +1,4 @@
-import type { FileMetaRecord } from "@/lib/file-meta";
+import type { FileMetaRecord } from "@/lib/api/types";
 
 export function isAdminOrAbove(role: string): boolean {
   return role === "SUPERADMIN" || role === "ADMIN";

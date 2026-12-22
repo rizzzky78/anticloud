@@ -20,7 +20,7 @@ import {
   Loader2,
   Keyboard,
 } from "lucide-react";
-import { FileBucket, FileListEntry } from "@/lib/file-list";
+import type { FileBucket, FileListEntry } from "@/lib/api/types";
 import { FileRow } from "@/components/file-row";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
