@@ -324,9 +324,11 @@ docker compose -f backend/docker-compose.dev.yml run --rm cargo cargo sqlx prepa
 | 4 | W4-C | `rust/w4c-openapi-client` | R12.1 (`api/src/openapi.rs`, OpenAPI completeness for all routes so far, `lib/api` client, deploy guard) | W3-A…E |
 | 4 | W4-D | `rust/w4d-drive` | R11.4 (Drive jobs and endpoints) | W3-B, W3-E |
 | 4 | W4-E | `rust/w4e-ops-consoles` | R8.3 jobs console and admin recycle bin, `GET /api/metrics` (R8.4) | W3-B, W3-E |
-| 5 | W5-A | `rust/w5a-actions-files` | R12.2 for `actions/files, folders, file-config, stars, versions, duplicates, compress, scan, scan-status, jobs` | wave 4 |
-| 5 | W5-B | `rust/w5b-actions-collab-share` | R12.2 for `actions/tags, mentions, notes, notifications, search, share-links, groups, roles, users, admin-users, audit, google-drive` | wave 4 |
-| 5 | W5-C | `rust/w5c-pages` | R12.3 (RSC pages/layouts off `lib/*`), R12.4 (`proxy.ts` slimming) | wave 4 |
+| 5 | W5-A | `rust/w5a-actions-files` | R12.2 for `actions/files, folders, stars, versions, duplicates, compress, jobs, scan, scan-status` | wave 4 |
+| 5 | W5-B | `rust/w5b-actions-collab` | R12.2 for `actions/file-config, tags, mentions, notes, notifications, search, audit` | wave 4 |
+| 5 | W5-C | `rust/w5c-pages` | R12.3 for every page/layout outside `app/(app)/admin/**` (`app/(app)/**`, `app/(auth)/layout.tsx`, `app/public/**`, `app/view/**`, `app/s/**`) | wave 4 |
+| 5 | W5-D | `rust/w5d-actions-share-admin` | R12.2 for `actions/share-links, groups, roles, users, admin-users` | wave 4 |
+| 5 | W5-E | `rust/w5e-admin-proxy-drive` | R12.3 for `app/(app)/admin/**`, R12.4 (`proxy.ts` slimming), R12.2 for `actions/google-drive` | wave 4 |
 | 6 | W6-A | `rust/w6a-ts-removal` | R12.5 | wave 5 |
 | 6 | W6-B | `rust/w6b-parity-compose` | R13.1, R13.3 | wave 5 |
 | 7 | W7-A | `rust/w7a-docs` | R14.1, R14.2 | wave 6 |
