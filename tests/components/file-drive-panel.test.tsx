@@ -120,7 +120,7 @@ describe("<FileDrivePanel>", () => {
       const { user } = await renderWith(state());
       await user.click(screen.getByRole("button", { name: "Link to Google Drive" }));
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Google Drive is not connected"));
-      expect(screen.getByRole("button", { name: "Link to Google Drive" })).toBeEnabled();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Link to Google Drive" })).toBeEnabled());
     });
   });
 

@@ -1,6 +1,8 @@
 # Anticloud — Implementation Plan (Index)
 
-A Nextcloud-style file platform on **Next.js 16 (App Router) · TypeScript · PostgreSQL · Redis · MinIO · Prisma · Better-Auth · shadcn/ui**.
+A Nextcloud-style file platform on **Next.js 16 (App Router) · TypeScript · Better-Auth · shadcn/ui** with a **Rust (axum · tokio · sqlx)** backend on **PostgreSQL · Redis · MinIO**.
+
+> **Read this first:** phases 0–26 were written for, and first built on, a TypeScript backend. They remain the spec of *what* each feature does. Where they name server modules, route handlers, `worker.ts` or Prisma queries, that code now lives in [`backend/`](../backend). See [`RUST_MIGRATION.md`](../RUST_MIGRATION.md) for *how* it is built.
 
 This plan is split into **phases**. Each phase is a self-contained file with ordered, agent-executable steps, deliverables, and acceptance criteria. Work phases **in order** — later phases assume the contracts built earlier.
 
@@ -39,9 +41,9 @@ This plan is split into **phases**. Each phase is a self-contained file with ord
 | 25 | Antivirus Scanning (ClamAV) | [phase-25-antivirus.md](phase-25-antivirus.md) | 12, 13, 21, 23, 24 | — |
 | 26 | Previews for All File Types | [phase-26-file-previews.md](phase-26-file-previews.md) | 12, 18 (integrates with 25) | — |
 
-## Rust Backend Migration
+## Rust Backend
 
-The backend and worker are being rebuilt in Rust, with Next.js kept as the app client and Better-Auth host. That plan lives in [`RUST_MIGRATION.md`](../RUST_MIGRATION.md) (phases `R0`…`R14`). The phases above remain the functional spec.
+The backend and worker were rebuilt in Rust, with Next.js kept as the web client and Better-Auth host. The plan, architecture decisions and engineering rules live in [`RUST_MIGRATION.md`](../RUST_MIGRATION.md) (phases `R0`…`R14`), and its open steps are tracked under *Rust Migration* in [`PROGRESS.md`](../PROGRESS.md).
 
 ## UI Plan
 
@@ -55,14 +57,14 @@ Frontend is planned separately in [`plan/ui/`](ui/README.md) — phased screens 
 
 ## Hard Rules (every phase)
 
-- **Secrets**: `process.env` only — never hardcode. Validate env at boot (Phase 0).
+- **Secrets**: environment only — never hardcode. Validate env at boot (`lib/env.ts` for the web, `backend/crates/core/src/config.rs` for Rust).
 - **Auth**: Better-Auth only. No custom auth.
-- **DB**: Prisma only. No raw string-built SQL.
-- **Inputs**: validate with Zod at every server boundary (client + server).
+- **DB**: sqlx with bound parameters in Rust; Prisma only as Better-Auth's adapter. No string-built SQL. Schema changes are new additive files in `backend/migrations/`.
+- **Inputs**: validate every request in Rust (`validator`). Zod in forms and server actions is for early feedback.
 - **Errors**: graceful; never leak stack traces or private metadata.
 - **Next.js 16**: APIs differ from training data. **Read `node_modules/next/dist/docs/` for the relevant guide before writing code.**
 - **UI**: use existing shadcn/ui components + current color scheme. Do not modify `components/ui/*`.
-- **Naming**: files `kebab-case`, components `PascalCase`, server actions in `actions/`, utils in `lib/`, API in `app/api/`.
+- **Naming**: files `kebab-case`, components `PascalCase`, server actions in `actions/`, web utils in `lib/`, API routes in `backend/crates/api/src/routes/` (Rust modules are `snake_case`).
 
 ## Working Agreement (per agent action)
 

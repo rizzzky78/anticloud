@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /** Keys typed here belong to the element (text entry, menus, open dialogs). */
 const OWNS_KEYS =
@@ -42,7 +42,9 @@ export function useFileSelection(options: FileSelectionOptions) {
   const anchorRef = useRef<string | null>(null);
   // The document listener is registered once and reads the latest values here.
   const latest = useRef({ options, selectedIds, focusedId });
-  latest.current = { options, selectedIds, focusedId };
+  useLayoutEffect(() => {
+    latest.current = { options, selectedIds, focusedId };
+  });
 
   const itemEl = (id: string) =>
     latest.current.options.containerRef.current?.querySelector<HTMLElement>(

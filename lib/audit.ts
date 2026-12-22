@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 
 export interface AuditOptions {
@@ -6,7 +7,7 @@ export interface AuditOptions {
   targetType?: string | null;
   targetId?: string | null;
   ip?: string | null;
-  metadata?: any;
+  metadata?: Prisma.InputJsonValue;
 }
 
 /**

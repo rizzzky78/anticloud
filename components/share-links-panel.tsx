@@ -62,7 +62,7 @@ import {
   type ShareActivityItem,
   type ShareLinkItem,
 } from "@/actions/share-links";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import {
   LinkControlsFields,
   controlsToPayload,
@@ -192,24 +192,24 @@ export function ShareLinksPanel({ target, refreshKey = 0, copyBlockedReason = nu
   const [isPending, startTransition] = useTransition();
 
   const targetKey = target.kind === "FILE" ? target.fileId : `${target.kind}:${target.folderPath}`;
-  const load = useCallback(async () => {
-    try {
-      setLinks(
-        unwrap(await listShareLinks(
-          target.kind === "FILE"
-            ? { fileId: target.fileId }
-            : { folderPath: target.folderPath, kind: target.kind },
-        )),
-      );
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load links");
-      setLinks([]);
-    }
+  const load = useCallback(
+    () =>
+      listShareLinks(
+        target.kind === "FILE"
+          ? { fileId: target.fileId }
+          : { folderPath: target.folderPath, kind: target.kind },
+      )
+        .then((result) => setLinks(unwrap(result)))
+        .catch((err: unknown) => {
+          toast.error(errorMessage(err, "Failed to load links"));
+          setLinks([]);
+        }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetKey]);
+    [targetKey],
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load, refreshKey]);
 
   const replace = (link: ShareLinkItem) =>

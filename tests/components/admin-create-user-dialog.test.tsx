@@ -132,7 +132,7 @@ describe("<AdminCreateUserDialog>", () => {
     expect(routerMock.refresh).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Add user" })).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("taken@example.com");
-    expect(within(dialog).getByRole("button", { name: "Create account" })).toBeEnabled();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Create account" })).toBeEnabled());
   });
 
   it("Cancel closes the dialog without calling the server", async () => {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
@@ -46,6 +46,7 @@ import {
   readPalette,
   type ThemeMode,
 } from "@/lib/theme-palettes"
+import { useChanged } from "@/hooks/use-changed"
 
 interface NavUserProps {
   user: {
@@ -73,9 +74,7 @@ export function NavUser({ user }: NavUserProps) {
   const paletteMode: ThemeMode = resolvedTheme === "dark" ? "dark" : "light"
   const [palette, setPalette] = useState(DEFAULT_PALETTE)
   const [menuOpen, setMenuOpen] = useState(false)
-  useEffect(() => {
-    if (menuOpen) setPalette(readPalette(paletteMode))
-  }, [menuOpen, paletteMode])
+  if (useChanged(menuOpen, paletteMode) && menuOpen) setPalette(readPalette(paletteMode))
 
   const handleSignOut = async () => {
     await signOut()

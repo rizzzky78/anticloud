@@ -9,6 +9,7 @@ import {
   type NoteSnapshot,
 } from "@/actions/notes";
 import { unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import {
   Card,
   CardContent,
@@ -122,9 +123,9 @@ export function FileNotePanel({
   const isDirty = draftBody !== (currentNote?.body ?? "");
 
   // ── Load current note on mount ─────────────────────────────────────────────
+  if (useChanged(fileId)) setLoading(true);
   React.useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     getCurrentNote({ fileId }).then(unwrap)
       .then((note) => {
         if (cancelled) return;
@@ -141,10 +142,11 @@ export function FileNotePanel({
   }, [fileId]);
 
   // ── Load history when tab switches ────────────────────────────────────────
+  const needsHistory = tab === "history" && !historyLoaded;
+  if (useChanged(needsHistory, fileId) && needsHistory) setHistoryLoading(true);
   React.useEffect(() => {
-    if (tab !== "history" || historyLoaded) return;
+    if (!needsHistory) return;
     let cancelled = false;
-    setHistoryLoading(true);
     getNoteHistory({ fileId }).then(unwrap)
       .then((rows) => {
         if (cancelled) return;
@@ -158,7 +160,7 @@ export function FileNotePanel({
     return () => {
       cancelled = true;
     };
-  }, [tab, fileId, historyLoaded]);
+  }, [needsHistory, fileId]);
 
   // ── Save handler ──────────────────────────────────────────────────────────
   async function handleSave() {

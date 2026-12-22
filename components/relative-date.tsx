@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMounted } from "@/hooks/use-client-value";
 import { formatDate, formatRelativeDate } from "@/lib/format";
 
 interface RelativeDateProps {
@@ -17,11 +17,7 @@ interface RelativeDateProps {
  * string after mount.
  */
 export function RelativeDate({ iso, className }: RelativeDateProps) {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useMounted();
 
   return (
     <span className={className} title={formatDate(iso)} suppressHydrationWarning>

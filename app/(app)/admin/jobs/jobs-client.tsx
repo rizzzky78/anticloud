@@ -45,10 +45,10 @@ interface JobItem {
   id: string;
   type: JobType;
   status: JobStatus;
-  payload: any;
+  payload: unknown;
   attempts: number;
   maxAttempts: number;
-  result: any;
+  result: object | null;
   error: string | null;
   startedAt: string | null;
   completedAt: string | null;

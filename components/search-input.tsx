@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, X } from "lucide-react";
+import { useChanged } from "@/hooks/use-changed";
 
 interface SearchInputProps {
   placeholder?: string;
@@ -17,9 +18,7 @@ export function SearchInput({ placeholder = "Search files...", className }: Sear
   const [value, setValue] = useState(searchParams.get("q") || "");
 
   // Update input value if query param changes
-  useEffect(() => {
-    setValue(searchParams.get("q") || "");
-  }, [searchParams]);
+  if (useChanged(searchParams)) setValue(searchParams.get("q") || "");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

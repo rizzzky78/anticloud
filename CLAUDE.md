@@ -6,16 +6,16 @@
 
 1. **Never Hardcode Secrets**: Process.env ONLY. No hardcoded values. All secrets must be environment variables.
 2. **Authentication**: Use Better-Auth for all authentication. Do not implement custom auth.
-3. **Database Security**: Use prepared statements/Prisma. No SQL injection vulnerabilities.
+3. **Database Security**: Use prepared statements (sqlx macros in Rust; Prisma only through Better-Auth). No SQL injection vulnerabilities.
 4. **Sanitization**: Sanitize all user inputs (client-side + server-side).
 5. **Error Handling**: Graceful error handling. Never expose stack traces to users.
 
 ## STACK & CONVENTIONS
 
-- **Framework**: Next.js (App Router)
-- **Language**: TypeScript
+- **Framework**: Next.js (App Router) for pages and Better-Auth; Rust (axum) in `backend/` for the API and worker, see the Rust Backend section of `AGENTS.md`
+- **Language**: TypeScript (web), Rust (backend)
 - **Styling**: Tailwind CSS + shadcn/ui components, never modify, use existing color scheme UIs
-- **ORM**: Prisma (for PostgreSQL)
+- **Database**: PostgreSQL through sqlx, in Rust. Prisma is only Better-Auth's adapter
 - **Auth**: Better-Auth
 - **Storage**: MinIO (S3-compatible)
 
@@ -25,7 +25,7 @@
 - **Components**: PascalCase (e.g., `UserProfile`)
 - **Server Actions**: `actions/` directory
 - **Utils**: `lib/` directory
-- **API Routes**: `app/api/` directory
+- **API Routes**: `backend/crates/api/src/routes/` (`app/api/` holds only Better-Auth and the internal auth bridge)
 
 ## Things
 
@@ -34,14 +34,14 @@
 - Track work in [`PROGRESS.md`](PROGRESS.md): tick a step when its acceptance criteria pass. Don't start a phase whose deps are unchecked.
 - No need do verification/validation, type check, lint or build after changes
 - No need to run dev server
-- Let user do cmd like `bunx prisma migrate/generate`
+- Let user do cmd like `bunx prisma generate` or `anticloud-cli db migrate` (`prisma migrate` is no longer used)
 - always use Bun to install npm packages
 - always aim for production ready code, never use mockup/placeholder data
 
 # Stack
 
-- Runtime: Bun
-- Language: TypeScript
+- Runtime: Bun (web), native Rust binaries (backend)
+- Language: TypeScript (web), Rust (backend)
 
 ## Rules
 

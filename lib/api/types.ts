@@ -8,7 +8,8 @@ import type { components } from "./schema";
  * Two gaps between the generated types and what components expect are closed here, once:
  * 1. utoipa marks every Rust `Option<T>` as optional (`x?: T | null`), but serde always emits
  *    `null` for `None`, so the field is present on the wire. `Present<T>` states that.
- * 2. Rust declares the antivirus gate reason as a plain string; `ScanBlock` is its union.
+ * 2. Rust declares the antivirus gate reason and a listing row's visibility as plain strings;
+ *    `ScanBlock` and `Visibility` are their unions.
  * Data reaching a component goes through a `to*` mapper below at its boundary (page, action
  * or JSON page parser) instead of casts in every component.
  */
@@ -29,10 +30,15 @@ export type ScanBlock = "INFECTED" | "SCAN_PENDING" | null;
 export type FileMetaRecord = Present<Schemas["FileMetaRecord"]>;
 /**
  * One file of a listing. `starred` stays optional, as components read "unknown" from it (no
- * star button); Rust always sends it.
+ * star button); Rust always sends it. `bucket` is absent on search hits, which list the same way.
  */
-export type FileListEntry = Omit<Present<Schemas["FileListEntry"]>, "contentBlocked" | "starred"> & {
+export type FileListEntry = Omit<
+  Present<Schemas["FileListEntry"]>,
+  "bucket" | "contentBlocked" | "starred" | "visibility"
+> & {
+  bucket?: string;
   contentBlocked: ScanBlock;
+  visibility: Schemas["Visibility"];
   starred?: boolean;
 };
 /** A labelled group of listing entries (`today`, `2024-03`, `all`, …). */
@@ -85,9 +91,13 @@ export function toScanBlock(value: string | null | undefined): ScanBlock {
   return value === "INFECTED" || value === "SCAN_PENDING" ? value : null;
 }
 
-/** A listing row with its gate reason narrowed. */
+/** A listing row with its gate reason and visibility narrowed; anything but PUBLIC is private. */
 export function toFileListEntry(entry: Schemas["FileListEntry"]): FileListEntry {
-  return { ...present(entry), contentBlocked: toScanBlock(entry.contentBlocked) };
+  return {
+    ...present(entry),
+    contentBlocked: toScanBlock(entry.contentBlocked),
+    visibility: entry.visibility === "PUBLIC" ? "PUBLIC" : "PRIVATE",
+  };
 }
 
 /** A listing bucket with its rows mapped. */

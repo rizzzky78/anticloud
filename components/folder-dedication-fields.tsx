@@ -24,6 +24,7 @@ import {
 import { searchUsers } from "@/actions/users";
 import { listGroups, type GroupSummary } from "@/actions/groups";
 import { unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { cn } from "@/lib/utils";
 
 export type DedicationRole = "VIEWER" | "EDITOR" | "ADMIN";
@@ -84,14 +85,15 @@ function TargetPicker({
       .catch(() => setGroups([]));
   }, [open, groups]);
 
+  const searchesPeople = query.trim().length >= 2;
+  if (useChanged(query)) {
+    setSearching(searchesPeople);
+    if (!searchesPeople) setPeople([]);
+  }
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) {
-      setPeople([]);
-      return;
-    }
+    if (q.length < 2) return;
     let cancelled = false;
-    setSearching(true);
     const t = setTimeout(() => {
       searchUsers(q)
         .then(unwrap)

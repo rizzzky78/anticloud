@@ -25,7 +25,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { recoverFile } from "@/actions/file-config";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { formatBytes, formatDate } from "@/lib/format";
 
@@ -42,6 +42,35 @@ interface RecycleBinClientProps {
   initialFiles: DeletedFileItem[];
 }
 
+/** Time left in the 30-day recycle window. */
+function getRemainingTime(deletedAtStr: string) {
+  const GRACE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+  const deletedTime = new Date(deletedAtStr).getTime();
+  const remainingMs = GRACE_WINDOW_MS - (Date.now() - deletedTime);
+
+  if (remainingMs <= 0) {
+    return { text: "Expired", variant: "destructive" as const };
+  }
+
+  const days = Math.floor(remainingMs / (1000 * 60 * 60 * 24));
+  if (days > 0) {
+    return {
+      text: `${days} ${days === 1 ? "day" : "days"} left`,
+      variant: days < 7 ? ("destructive" as const) : ("secondary" as const),
+    };
+  }
+
+  const hours = Math.floor(remainingMs / (1000 * 60 * 60));
+  if (hours > 0) {
+    return {
+      text: `${hours} ${hours === 1 ? "hour" : "hours"} left`,
+      variant: "destructive" as const,
+    };
+  }
+
+  return { text: "< 1 hour left", variant: "destructive" as const };
+}
+
 export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
   const router = useRouter();
   const [files, setFiles] = useState<DeletedFileItem[]>(initialFiles);
@@ -53,34 +82,6 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
     f.displayName.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
-  const getRemainingTime = (deletedAtStr: string) => {
-    const GRACE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-    const deletedTime = new Date(deletedAtStr).getTime();
-    const remainingMs = GRACE_WINDOW_MS - (Date.now() - deletedTime);
-
-    if (remainingMs <= 0) {
-      return { text: "Expired", variant: "destructive" as const };
-    }
-
-    const days = Math.floor(remainingMs / (1000 * 60 * 60 * 24));
-    if (days > 0) {
-      return {
-        text: `${days} ${days === 1 ? "day" : "days"} left`,
-        variant: days < 7 ? ("destructive" as const) : ("secondary" as const),
-      };
-    }
-
-    const hours = Math.floor(remainingMs / (1000 * 60 * 60));
-    if (hours > 0) {
-      return {
-        text: `${hours} ${hours === 1 ? "hour" : "hours"} left`,
-        variant: "destructive" as const,
-      };
-    }
-
-    return { text: "< 1 hour left", variant: "destructive" as const };
-  };
-
   const handleRestore = (fileId: string, displayName: string) => {
     startTransition(async () => {
       try {
@@ -91,8 +92,8 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
 
         toast.success(`Successfully restored "${displayName}"`);
         router.refresh();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to restore file");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to restore file"));
       }
     });
   };

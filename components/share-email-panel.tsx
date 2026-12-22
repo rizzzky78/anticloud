@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { getShareEmailEnabled, shareByEmail } from "@/actions/share-links";
 import { unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import {
   LinkControlsFields,
   controlsToPayload,
@@ -46,6 +47,12 @@ interface ShareEmailPanelProps {
   onSent?: () => void;
 }
 
+/** The pre-filled recipient as an address, or null when it is not one. */
+function validEmail(raw: string | null | undefined): string | null {
+  const email = raw?.trim().toLowerCase();
+  return email && EMAIL_RE.test(email) ? email : null;
+}
+
 /**
  * Send personal magic links to any email address: one capped, trackable
  * link per recipient, optionally guarded by a one-time code sent to the
@@ -54,7 +61,8 @@ interface ShareEmailPanelProps {
 export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPanelProps) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [mode, setMode] = useState<LinkKind>(target.kind);
-  const [recipients, setRecipients] = useState<string[]>([]);
+  const prefilled = validEmail(initialEmail);
+  const [recipients, setRecipients] = useState<string[]>(prefilled ? [prefilled] : []);
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState("");
   const [opens, setOpens] = useState("1");
@@ -68,12 +76,9 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
       .catch(() => setEnabled(false));
   }, []);
 
-  useEffect(() => {
-    const email = initialEmail?.trim().toLowerCase();
-    if (email && EMAIL_RE.test(email)) {
-      setRecipients((prev) => (prev.includes(email) ? prev : [...prev, email]));
-    }
-  }, [initialEmail]);
+  if (useChanged(initialEmail) && prefilled && !recipients.includes(prefilled)) {
+    setRecipients([...recipients, prefilled]);
+  }
 
   const addDraft = (raw = draft) => {
     const parts = raw.split(/[\s,;]+/).map((p) => p.trim().toLowerCase()).filter(Boolean);

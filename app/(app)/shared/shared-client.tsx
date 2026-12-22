@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate, formatRelativeDate } from "@/lib/format";
 import { leaveShare } from "@/actions/roles";
 import { unwrap } from "@/lib/result";
@@ -67,7 +67,6 @@ function FileCell({
   /** Secondary line shown only on phones, where the detail columns are hidden. */
   meta?: string;
 }) {
-  const Icon = getFileIcon(mimeType);
   return (
     <Link
       href={`/files/${id}`}
@@ -75,7 +74,7 @@ function FileCell({
       className="group/file flex min-w-0 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <div className="shrink-0 rounded border border-border/40 bg-muted/60 p-2">
-        <Icon className="size-4 text-muted-foreground" />
+        <MimeIcon mimeType={mimeType} className="size-4 text-muted-foreground" />
       </div>
       <span className="flex min-w-0 flex-col">
         <span className="truncate font-medium group-hover/file:underline" title={name}>

@@ -129,7 +129,7 @@ describe("<NotificationsPopover>", () => {
     await user.click(await screen.findByRole("button", { name: /Mark all read/ }));
     expect(markAllRead).toHaveBeenCalled();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("All notifications marked as read"));
-    expect(screen.getByRole("button", { name: /^Notifications$/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Notifications$/ })).toBeInTheDocument());
   });
 
   it("toasts a failed mark-all", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { renameFile } from "@/actions/files";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { toast } from "sonner";
 
 interface RenameDialogProps {
@@ -33,11 +34,7 @@ export function RenameDialog({
   const [name, setName] = useState(currentName);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    if (isOpen) {
-      setName(currentName);
-    }
-  }, [isOpen, currentName]);
+  if (useChanged(isOpen, currentName) && isOpen) setName(currentName);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,8 +46,8 @@ export function RenameDialog({
         toast.success("File renamed successfully");
         onOpenChange(false);
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to rename file");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to rename file"));
       }
     });
   };
