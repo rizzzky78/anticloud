@@ -66,9 +66,12 @@ function compareBodies(a: CapturedBody, b: CapturedBody, ctx: MaskContext, entry
     case "action":
       compareValues(a.value, (b as typeof a).value, "$", ctx, out, entry);
       break;
-    case "text":
-      compareValues(a.value, (b as typeof a).value, "$", ctx, out, entry);
+    case "text": {
+      const bv = (b as typeof a).value;
+      if (isExposition(a.value) && isExposition(bv)) compareValues(metricShape(a.value), metricShape(bv), "$<metrics>", ctx, out, entry);
+      else compareValues(a.value, bv, "$", ctx, out, entry);
       break;
+    }
     case "binary": {
       const bb = b as typeof a;
       if (a.length !== bb.length) out.push({ entry, field: "body", path: "$<length>", a: a.length, b: bb.length });
@@ -79,6 +82,24 @@ function compareBodies(a: CapturedBody, b: CapturedBody, ctx: MaskContext, entry
       break;
   }
   return out;
+}
+
+/** A Prometheus text exposition (`/api/metrics`). */
+function isExposition(text: string): boolean {
+  return text.startsWith("# HELP") || text.startsWith("# TYPE");
+}
+
+/**
+ * Metric names, types and label sets, without sample values: counters are live, and R8.4 diffs
+ * the exposition "by name and type, not by value".
+ */
+function metricShape(text: string): string[] {
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => (l.startsWith("#") ? l.replace(/^(# HELP \S+).*$/, "$1") : l.replace(/\s+\S+(\s+\d+)?$/, "")));
+  return [...new Set(lines)].sort();
 }
 
 /** Every difference between two captures of one entry. */
