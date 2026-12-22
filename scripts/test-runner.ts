@@ -334,7 +334,7 @@ async function main() {
         if (stray.length) {
           return {
             status: "failed",
-            note: `a background worker is consuming the test job queue (${stray.join(", ")}); stop it (e.g. a leftover \`bun run worker.ts\`) and re-run`,
+            note: `a background worker is consuming the test job queue (${stray.join(", ")}); stop it (e.g. a running anticloud-worker on the test Redis) and re-run`,
           };
         }
       }

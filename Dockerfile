@@ -6,14 +6,9 @@
 # ORM      : Prisma 7 (prisma-client-js + @prisma/adapter-pg)
 # Target   : Linux x86-64 (Ubuntu Server 24.04 LTS / Docker Engine)
 #
-# This file builds TWO images from a shared build pipeline:
-#   - target `runner` -> the Next.js web server (minimal, standalone)
-#   - target `worker` -> the background job consumer (worker.ts, full deps)
-#
-# The web app and the worker share the same source and lockfile but run as
-# separate containers (see docker-compose.yml). The worker drains the Redis
-# job queue (file compression + bulk-archive ZIP builds); without it those
-# features enqueue jobs that are never processed.
+# This file builds the Next.js web server image (target `runner`, minimal,
+# standalone). Background jobs run in the Rust worker, built from
+# backend/Dockerfile (RUST_MIGRATION.md R12.5).
 #
 # Build:
 #   docker compose --env-file .env up -d --build
@@ -55,7 +50,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache bun install
 
 # -----------------------------------------------------------------------------
 # 1b. Prisma client — generated from the schema only, so app code changes never
-#     invalidate it. Both the web build and the worker start from this stage.
+#     invalidate it. The web build starts from this stage.
 # -----------------------------------------------------------------------------
 FROM deps AS prisma
 
@@ -141,43 +136,3 @@ USER nextjs
 EXPOSE 3000
 
 CMD ["bun", "run", "server.js"]
-
-# -----------------------------------------------------------------------------
-# 4. Worker — background job consumer (worker.ts).
-#
-# Unlike the web server it is NOT a Next.js build artifact, so it needs the full
-# dependency tree and source. It starts from the `prisma` stage (dependencies +
-# generated client) and copies its sources straight from the context, so it
-# never waits on `next build`, and a change that does not touch its inputs
-# (worker.ts, lib, prisma, scripts, package.json, bun.lock) yields the
-# identical image, which deploy.sh then leaves running.
-# -----------------------------------------------------------------------------
-FROM oven/bun:alpine AS worker
-WORKDIR /app
-
-ENV NODE_ENV=production
-
-# Preview renderers (plan/phase-26): poppler-utils (pdftoppm, PDF page 1),
-# ffmpeg (video frames, audio cover art / waveforms), fonts + fontconfig for
-# librsvg text/SVG rendering. Run as separate processes, never linked.
-RUN apk add --no-cache openssl ca-certificates poppler-utils ffmpeg font-dejavu fontconfig
-
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 --ingroup nodejs nodejs
-
-# Full dependency tree (with generated Prisma client) + application source.
-# Copied files stay root-owned but are world-readable/executable by default,
-# which is all the non-root worker needs — it only READS from /app (job output
-# is streamed straight to MinIO, nothing is written to the working directory).
-# A `RUN chown -R /app` here would recurse over the entire node_modules tree:
-# extremely slow on the overlay filesystem and it duplicates every file into a
-# new layer. Avoid it.
-COPY --from=prisma /app/node_modules ./node_modules
-COPY package.json tsconfig.json prisma.config.ts worker.ts ./
-COPY prisma ./prisma
-COPY lib ./lib
-COPY scripts ./scripts
-
-USER nodejs
-
-CMD ["bun", "run", "worker.ts"]
