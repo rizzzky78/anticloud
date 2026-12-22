@@ -451,6 +451,13 @@ async fn restoring_a_version_snapshots_the_current_content(db: PgPool) {
         .unwrap();
     assert_eq!(history.iter().map(|v| v.version).collect::<Vec<_>>(), [1]);
 
+    assert_eq!(
+        versions::version_file_id(&db, &history[0].id).await.unwrap(),
+        file
+    );
+    let missing = versions::version_file_id(&db, "nope").await.unwrap_err();
+    assert_eq!(missing.message(), "Version not found");
+
     let me = actor(&owner, Role::Viewer);
     let restored = versions::restore_version(&ctx, &me, &file, &history[0].id)
         .await

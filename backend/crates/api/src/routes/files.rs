@@ -72,6 +72,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/files/{id}/versions/{vid}",
             axum::routing::delete(delete_version),
         )
+        .route("/api/v1/versions/{vid}/restore", post(restore_version_by_id))
+        .route(
+            "/api/v1/versions/{vid}",
+            axum::routing::delete(delete_version_by_id),
+        )
         .route("/api/v1/files/{id}/integrity", get(integrity))
         .route("/api/v1/files/{id}/compress", post(compress_file))
         .route("/api/v1/files/{id}/promote-derivative", post(promote_derivative))
@@ -103,6 +108,8 @@ pub fn router() -> Router<AppState> {
     list_versions,
     restore_version,
     delete_version,
+    restore_version_by_id,
+    delete_version_by_id,
     integrity,
     compress_file,
     promote_derivative,
@@ -310,7 +317,8 @@ async fn set_starred(
 }
 
 /// Whether the caller starred a file (`isStarred`).
-#[utoipa::path(get, path = "/api/v1/files/{id}/star", tag = "files", responses((status = 200, body = bool)))]
+#[utoipa::path(get, path = "/api/v1/files/{id}/star", tag = "files",
+    responses((status = 200, body = bool, content_type = "application/json")))]
 async fn is_starred(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -593,6 +601,38 @@ async fn delete_version(
 ) -> ApiResult<Json<VersionDeleted>> {
     Ok(Json(
         versions::delete_version(&state.0, &actor(&user, &ip), &id, &vid).await?,
+    ))
+}
+
+/// Restore a version known only by its id (`restoreVersion({ versionId })`).
+#[utoipa::path(post, path = "/api/v1/versions/{vid}/restore", tag = "files",
+    params(("vid" = String, Path, description = "Version id")),
+    responses((status = 200, body = RestoreResult)))]
+async fn restore_version_by_id(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(vid): Path<String>,
+) -> ApiResult<Json<RestoreResult>> {
+    let file_id = versions::version_file_id(&state.0.db, &vid).await?;
+    Ok(Json(
+        versions::restore_version(&state.0, &actor(&user, &ip), &file_id, &vid).await?,
+    ))
+}
+
+/// Delete a version known only by its id (`deleteVersion({ versionId })`).
+#[utoipa::path(delete, path = "/api/v1/versions/{vid}", tag = "files",
+    params(("vid" = String, Path, description = "Version id")),
+    responses((status = 200, body = VersionDeleted)))]
+async fn delete_version_by_id(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    ip: ClientIp,
+    Path(vid): Path<String>,
+) -> ApiResult<Json<VersionDeleted>> {
+    let file_id = versions::version_file_id(&state.0.db, &vid).await?;
+    Ok(Json(
+        versions::delete_version(&state.0, &actor(&user, &ip), &file_id, &vid).await?,
     ))
 }
 

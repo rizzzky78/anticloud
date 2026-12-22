@@ -234,6 +234,16 @@ async fn find_version(db: &PgPool, file_id: &str, version_id: &str) -> AppResult
     .ok_or_else(|| AppError::not_found("Version not found"))
 }
 
+/// The file a version belongs to, for callers that know only the version id (the
+/// `restoreVersion` / `deleteVersion` actions take `{ versionId }`). `404 Version not found`
+/// when there is no such version, before any access check, as in `loadVersionForWrite`.
+pub async fn version_file_id(db: &PgPool, version_id: &str) -> AppResult<String> {
+    sqlx::query_scalar!(r#"SELECT "fileId" FROM file_version WHERE id = $1"#, version_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| AppError::not_found("Version not found"))
+}
+
 /// Make a historical version live again (`restoreVersion`). EDITOR access, not on read-only
 /// files. The current content is snapshotted first, so a restore is itself undoable.
 pub async fn restore_version(

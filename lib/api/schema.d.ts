@@ -1967,6 +1967,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/versions/{vid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a version known only by its id (`deleteVersion({ versionId })`). */
+        delete: operations["delete_version_by_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/versions/{vid}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a version known only by its id (`restoreVersion({ versionId })`). */
+        post: operations["restore_version_by_id"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -3373,20 +3407,13 @@ export interface components {
         ScanStatusChange: {
             /** @description The file. */
             fileId: string;
-            /**
-             * @description Its status now (`PENDING` after a rescan, `CLEAN` after a release).
-             * @example PENDING
-             */
-            scanStatus: string;
+            /** @description Its status now (`PENDING` after a rescan, `CLEAN` after a release). */
+            scanStatus: components["schemas"]["ScanStatus"];
         };
         /** @description Current antivirus status of a file's content (`getScanStatus`). */
         ScanStatusView: {
             phase?: components["schemas"]["ScanPhase"] | null;
-            /**
-             * @description Verdict; `null` = never scanned.
-             * @example PENDING
-             */
-            scanStatus?: string | null;
+            scanStatus?: components["schemas"]["ScanStatus"] | null;
         };
         /** @description The owner shown on a result. */
         SearchOwner: {
@@ -6504,7 +6531,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": boolean;
+                    "application/json": boolean;
                 };
             };
         };
@@ -6795,7 +6822,10 @@ export interface operations {
     };
     delete: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Folder path (normalised by the service). */
+                path: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6837,7 +6867,10 @@ export interface operations {
     };
     children: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Folder path (normalised by the service). */
+                path: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6902,7 +6935,10 @@ export interface operations {
     };
     info: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Folder path (normalised by the service). */
+                path: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7774,6 +7810,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserHit"][];
+                };
+            };
+        };
+    };
+    delete_version_by_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Version id */
+                vid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDeleted"];
+                };
+            };
+        };
+    };
+    restore_version_by_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Version id */
+                vid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreResult"];
                 };
             };
         };
