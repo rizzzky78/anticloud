@@ -1,0 +1,85 @@
+{
+  "$comment": "Intended TS→Rust contract changes (gate G4). A diff matching a rule is reported as accepted with its reason; anything else is unexplained. Globs: * within a segment, ** across segments, [*] any array index. Optional a/b must equal the two sides exactly. Every rule needs a reason and the source that decided it. --self-check ignores this file.",
+  "rules": [
+    {
+      "entry": "users.search**",
+      "field": "body",
+      "path": "$.data[*].email",
+      "reason": "User search no longer returns email (phase 11.4 data minimisation, R8.2 acceptance); the wrapper keeps email optional and absent.",
+      "source": "w4a-admin-users.md (search output), w5d-actions-share-admin.md difference 1"
+    },
+    {
+      "entry": "users.search**",
+      "field": "body",
+      "path": "$.data[*].role",
+      "reason": "User search no longer returns the system role (phase 11.4 data minimisation).",
+      "source": "w4a-admin-users.md (search output), w5d-actions-share-admin.md difference 1"
+    },
+    {
+      "entry": "admin.sign-out.deleted#admin",
+      "field": "code",
+      "a": "NOT_FOUND",
+      "b": null,
+      "reason": "Sign-out of an already deleted account succeeds: it is the retry path after a delete whose post-commit session revocation failed (TS answered 404).",
+      "source": "w4a-admin-users.md decisions, w5d-actions-share-admin.md difference 3"
+    },
+    {
+      "entry": "admin.sign-out.deleted#admin",
+      "field": "body",
+      "path": "**",
+      "reason": "Same change: { ok: true, data: { userId } } instead of the TS NOT_FOUND error.",
+      "source": "w4a-admin-users.md decisions, w5d-actions-share-admin.md difference 3"
+    },
+    {
+      "entry": "**",
+      "field": "code",
+      "a": "UNAUTHORIZED",
+      "b": "BAD_REQUEST",
+      "reason": "Wrappers run the zod first pass before Rust checks the session, so a signed-out call with an invalid payload is BAD_REQUEST (TS checked the session first).",
+      "source": "w5a-actions-files.md, w5b-actions-collab.md, w5d-actions-share-admin.md difference 6"
+    },
+    {
+      "entry": "**",
+      "field": "body",
+      "path": "$.error.message",
+      "a": "Authentication required",
+      "reason": "Same ordering change: the zod message replaces the TS 'Authentication required' when a signed-out call also has an invalid payload. Only applies together with the UNAUTHORIZED→BAD_REQUEST code rule above.",
+      "source": "w5a-actions-files.md, w5b-actions-collab.md, w5d-actions-share-admin.md difference 6"
+    },
+    {
+      "entry": "drive.status#*",
+      "field": "**",
+      "reason": "Rust answers 404 on every Drive endpoint while Drive is disabled, GET /drive/status included; getDriveStatus maps that back to the TS { enabled: false, … }. No diff is expected at the action level: this rule documents the contract and should stay in 'matched nothing'.",
+      "source": "w4d-drive.md deviations, w5e-admin-proxy-drive.md"
+    },
+    {
+      "entry": "drive.unlink**",
+      "field": "**",
+      "reason": "DELETE /api/v1/files/{id}/drive/link takes ?removeCopy= as a query parameter instead of a body; unlinkFileFromDrive sends it. Wire-level only, so no diff is expected at the action level.",
+      "source": "w4d-drive.md deviations, w5e-admin-proxy-drive.md"
+    },
+    {
+      "entry": "drive.disconnect#*",
+      "field": "body",
+      "path": "$.data.**",
+      "reason": "Disconnect with removeCopies and no usable grant reports the copies as failed (TS counted the skipped deletes as removed). The set disconnects with removeCopies: false, so this should normally match nothing.",
+      "source": "w4d-drive.md deviations"
+    },
+    {
+      "entry": "admin.delete#admin",
+      "field": "body",
+      "path": "$.error.message",
+      "b": "Account deleted; sessions not yet revoked, sign the user out",
+      "reason": "Post-commit bridge failures are a 500 naming the retry (TS swallowed the revocation error on delete). Only when the auth bridge is down during the run.",
+      "source": "w4a-admin-users.md bridge ordering, w5d-actions-share-admin.md difference 4"
+    },
+    {
+      "entry": "admin.delete#admin",
+      "field": "code",
+      "a": null,
+      "b": "INTERNAL",
+      "reason": "Same bridge-failure change; only when the auth bridge is down during the run.",
+      "source": "w4a-admin-users.md bridge ordering, w5d-actions-share-admin.md difference 4"
+    }
+  ]
+}
