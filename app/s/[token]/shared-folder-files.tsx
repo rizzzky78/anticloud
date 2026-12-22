@@ -8,7 +8,6 @@ import { getFileIcon } from "@/components/file-list-types";
 import { AudioPlayer, ImageViewer, VideoPlayer } from "@/components/file-media-viewer";
 import { FileViewer, ViewerFallback, usePreviewParam, viewerLinkClick } from "@/components/file-viewer";
 import { formatBytes, formatDate } from "@/lib/format";
-import type { PreviewKind } from "@/lib/share-links";
 
 export interface SharedFolderFile {
   id: string;
@@ -18,8 +17,8 @@ export interface SharedFolderFile {
   size: string;
   /** ISO timestamp. */
   updatedAt: string;
-  /** Inline preview the share endpoint allows for this type, if any. */
-  kind: PreviewKind | null;
+  /** Inline preview the share endpoint allows for this type (`image`, `video`, `audio`, `pdf` or `text`), if any. */
+  kind: string | null;
 }
 
 interface SharedFolderFilesProps {
