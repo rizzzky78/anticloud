@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { deleteVersion, getFileVersions, restoreVersion } from "@/actions/versions";
 import { FileVersionsPanel } from "@/components/file-versions-panel";
-import type { FileVersionEntry } from "@/lib/versions";
+import type { FileVersionEntry } from "@/lib/api/types";
 import { deferred, fail, ok, setup } from "../helpers/components-render";
 
 vi.mock("sonner", () => import("../helpers/components-sonner"));

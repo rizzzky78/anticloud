@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { softDeleteFile } from "@/actions/file-config";
 import { FileRow } from "@/components/file-row";
-import type { FileListEntry } from "@/lib/file-list";
+import type { FileListEntry } from "@/lib/api/types";
 import { routerMock } from "../helpers/next-runtime";
 import { fail, ok, setup } from "../helpers/components-render";
 import { fileEntry } from "../helpers/components-fixtures";

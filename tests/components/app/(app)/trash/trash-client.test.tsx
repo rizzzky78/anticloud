@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { deleteFilePermanently, restoreFile } from "@/actions/file-config";
 import { TrashClient } from "@/app/(app)/trash/trash-client";
-import type { DeletedFileEntry } from "@/lib/file-list";
+import type { DeletedFileEntry } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
 import { deferred, fail, ok, setup } from "../../../../helpers/components-render";
 import { routerMock } from "../../../../helpers/next-runtime";

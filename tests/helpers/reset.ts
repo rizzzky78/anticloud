@@ -1,11 +1,9 @@
 import { db } from "@/lib/db";
 import { redis } from "@/lib/redis";
-import { storage, BUCKET, ensureBucket } from "@/lib/storage";
 
 /**
- * Wipes every row, Redis key and stored object so a test file starts from an
- * empty, real environment. Guarded by tests/setup/load-env.ts (test database
- * and bucket names only).
+ * Wipes every row and Redis key so a test file starts from an empty, real
+ * environment. Guarded by tests/setup/load-env.ts (test database names only).
  */
 export async function resetDatabase(): Promise<void> {
   const tables = await db.$queryRaw<{ tablename: string }[]>`
@@ -21,21 +19,14 @@ export async function resetRedis(): Promise<void> {
   await redis.flushdb();
 }
 
-export async function resetBucket(): Promise<void> {
-  await ensureBucket();
-  const names: string[] = [];
-  await new Promise<void>((resolve, reject) => {
-    const stream = storage.listObjectsV2(BUCKET, "", true);
-    stream.on("data", (obj) => obj.name && names.push(obj.name));
-    stream.on("error", reject);
-    stream.on("end", () => resolve());
-  });
-  for (let i = 0; i < names.length; i += 1000) {
-    await storage.removeObjects(BUCKET, names.slice(i, i + 1000));
-  }
-}
-
-/** Full reset: database, Redis and object storage. */
+/**
+ * Full reset: database and Redis.
+ *
+ * ponytail: stored objects are left in the test bucket. Keys are unique per upload and the
+ * truncated tables no longer point at them, so they are invisible to the next test. The
+ * bucket is the Rust API's (it creates it at boot); wipe it with `mc rm --recursive` if it
+ * grows.
+ */
 export async function resetState(): Promise<void> {
-  await Promise.all([resetDatabase(), resetRedis(), resetBucket()]);
+  await Promise.all([resetDatabase(), resetRedis()]);
 }

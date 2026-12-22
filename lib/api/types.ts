@@ -27,9 +27,13 @@ export type ScanBlock = "INFECTED" | "SCAN_PENDING" | null;
 
 /** Snapshot of a file row (`objectKey` blanked before it reaches a browser). */
 export type FileMetaRecord = Present<Schemas["FileMetaRecord"]>;
-/** One file of a listing. */
-export type FileListEntry = Omit<Present<Schemas["FileListEntry"]>, "contentBlocked"> & {
+/**
+ * One file of a listing. `starred` stays optional, as components read "unknown" from it (no
+ * star button); Rust always sends it.
+ */
+export type FileListEntry = Omit<Present<Schemas["FileListEntry"]>, "contentBlocked" | "starred"> & {
   contentBlocked: ScanBlock;
+  starred?: boolean;
 };
 /** A labelled group of listing entries (`today`, `2024-03`, `all`, …). */
 export type FileBucket = Omit<Schemas["FileBucket"], "files"> & { files: FileListEntry[] };

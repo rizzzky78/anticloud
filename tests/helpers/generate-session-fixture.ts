@@ -17,7 +17,7 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { twoFactor, username } from "better-auth/plugins";
 
-/** Same non-secret fixture key as `generate-rust-fixtures.ts`. */
+/** Same non-secret fixture key as the other committed Rust fixtures (fixtures/). */
 const SECRET = "anticloud-rust-fixture-secret-0123456789abcdef";
 
 async function main(): Promise<void> {

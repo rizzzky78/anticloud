@@ -13,7 +13,7 @@ import { getFilePermissions } from "@/actions/roles";
 import { getFileGroupPermissions, listGroups } from "@/actions/groups";
 import { getShareEmailEnabled, listShareLinks } from "@/actions/share-links";
 import { FileDetailClient, type DerivedFile } from "@/components/file-detail-client";
-import type { FileMetaRecord } from "@/lib/file-meta";
+import type { FileMetaRecord } from "@/lib/api/types";
 import { deferred, fail, ok } from "../helpers/components-render";
 import { fileMeta } from "../helpers/components-fixtures";
 import { setupWithJobs } from "../helpers/components-providers";
