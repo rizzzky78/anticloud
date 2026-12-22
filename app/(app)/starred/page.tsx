@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { StarIcon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
-import { listStarredFilesPage, listUserFolderPaths } from "@/lib/file-list";
+import { api, call } from "@/lib/api/client";
 import { FileList } from "@/components/file-list";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
@@ -13,10 +13,13 @@ export default async function StarredPage() {
   if (!session) redirect("/sign-in");
 
   const user = { id: session.user.id, role: session.user.role as string };
-  const [{ buckets, nextCursor }, folderPaths] = await Promise.all([
-    listStarredFilesPage(user),
-    listUserFolderPaths(user),
+  const [page, folderPaths] = await Promise.all([
+    call(api.GET("/api/files", { params: { query: { view: "starred" } } })),
+    call(api.GET("/api/v1/folders/paths")),
   ]);
+  /** The starred view always answers with buckets; the `{ files }` shape is the trash view's. */
+  if (!("buckets" in page)) throw new Error("GET /api/files answered without buckets");
+  const { buckets, nextCursor } = page;
 
   return (
     <div className="flex flex-1 flex-col gap-6">
