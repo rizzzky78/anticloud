@@ -75,6 +75,7 @@ import {
   type FolderInfo,
 } from "@/actions/folders";
 import { unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 
 interface FolderToolbarProps {
   currentFolderPath: string;
@@ -117,11 +118,9 @@ export function FolderToolbar({
   const [infoVersion, setInfoVersion] = useState(0);
 
   // Dedication/isolation details for badges and the owner-only settings.
+  if (useChanged(currentFolderPath) && currentFolderPath === "/") setInfo(null);
   useEffect(() => {
-    if (currentFolderPath === "/") {
-      setInfo(null);
-      return;
-    }
+    if (currentFolderPath === "/") return;
     let cancelled = false;
     getFolderInfo({ path: currentFolderPath })
       .then(unwrap)

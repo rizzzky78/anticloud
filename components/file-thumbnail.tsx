@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { Music, Play } from "lucide-react";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { fileExtension } from "@/lib/preview-kind";
 import { cn } from "@/lib/utils";
 
@@ -26,11 +26,10 @@ export function FileTypeIcon({
   displayName: string;
   className?: string;
 }) {
-  const Icon = getFileIcon(mimeType);
   const ext = displayExtension(displayName);
   return (
     <div className={cn("flex flex-col items-center gap-2", className)}>
-      <Icon className="size-12 shrink-0 text-muted-foreground" />
+      <MimeIcon mimeType={mimeType} className="size-12 shrink-0 text-muted-foreground" />
       {ext && (
         <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] leading-none font-semibold tracking-wide text-primary">
           {ext}
@@ -86,7 +85,6 @@ export function FileThumbnail({
   const isImage = mimeType.startsWith("image/");
   const isVideo = mimeType.startsWith("video/");
   const showMedia = (isImage || isVideo) && !errored;
-  const Icon = getFileIcon(mimeType);
 
   const src = `/api/files/${fileId}?preview=1`;
 
@@ -158,7 +156,7 @@ export function FileThumbnail({
       return (
         <div className="flex-1 min-h-[110px] bg-muted/20 flex items-center justify-center border-b border-border relative overflow-hidden">
           {preview}
-          {!previewLoaded && <Icon className="size-12 text-muted-foreground shrink-0" />}
+          {!previewLoaded && <MimeIcon mimeType={mimeType} className="size-12 text-muted-foreground shrink-0" />}
           {overlay}
         </div>
       );
@@ -209,7 +207,7 @@ export function FileThumbnail({
             {media}
             {/* Icon stands in until the media paints */}
             {!loaded && (
-              <Icon className="size-12 text-muted-foreground shrink-0" />
+              <MimeIcon mimeType={mimeType} className="size-12 text-muted-foreground shrink-0" />
             )}
             {isVideo && loaded && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/10">
@@ -242,7 +240,7 @@ export function FileThumbnail({
 
   return (
     <div className="p-2 rounded bg-muted/80 text-muted-foreground group-hover:bg-background group-hover:text-primary transition-colors">
-      <Icon className="size-4 shrink-0" />
+      <MimeIcon mimeType={mimeType} className="size-4 shrink-0" />
     </div>
   );
 }

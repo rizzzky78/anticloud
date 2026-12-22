@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   Dialog,
   DialogContent,
@@ -18,7 +18,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { setVisibility } from "@/actions/files";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { toast } from "sonner";
 
 interface VisibilityDialogProps {
@@ -39,11 +40,7 @@ export function VisibilityDialog({
   const [visibility, setVisibilityState] = useState<"PUBLIC" | "PRIVATE">(currentVisibility);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    if (isOpen) {
-      setVisibilityState(currentVisibility);
-    }
-  }, [isOpen, currentVisibility]);
+  if (useChanged(isOpen, currentVisibility) && isOpen) setVisibilityState(currentVisibility);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,8 +51,8 @@ export function VisibilityDialog({
         toast.success("File visibility updated");
         onOpenChange(false);
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to update visibility");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to update visibility"));
       }
     });
   };

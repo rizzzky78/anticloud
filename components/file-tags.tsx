@@ -13,7 +13,8 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { addTag, removeTag } from "@/actions/tags";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { Tag as TagIcon, Plus, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -39,16 +40,13 @@ export function FileTags({
   const [isPending, startTransition] = useTransition();
 
   // Reset tags when initialTags changes
-  useEffect(() => {
-    setTags(initialTags);
-  }, [initialTags]);
+  if (useChanged(initialTags)) setTags(initialTags);
 
   // Fetch autocomplete suggestions as the user types
+  const hasInput = !!inputValue.trim();
+  if (useChanged(hasInput) && !hasInput) setSuggestions([]);
   useEffect(() => {
-    if (!inputValue.trim()) {
-      setSuggestions([]);
-      return;
-    }
+    if (!inputValue.trim()) return;
 
     const delayDebounce = setTimeout(async () => {
       setLoadingSuggestions(true);
@@ -94,8 +92,8 @@ export function FileTags({
         toast.success(`Tag "${cleanTag}" added`);
         setInputValue("");
         setOpen(false);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to add tag");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to add tag"));
       }
     });
   };
@@ -108,8 +106,8 @@ export function FileTags({
         unwrap(await removeTag({ fileId, value: tagVal }));
         setTags((prev) => prev.filter((t) => t !== tagVal));
         toast.success(`Tag "${tagVal}" removed`);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to remove tag");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to remove tag"));
       }
     });
   };
@@ -195,7 +193,7 @@ export function FileTags({
                         onSelect={() => handleAddTag(inputValue)}
                         className="text-primary font-medium"
                       >
-                        Create "#{inputValue.trim().toLowerCase()}"
+                        Create &quot;#{inputValue.trim().toLowerCase()}&quot;
                       </CommandItem>
                     </CommandGroup>
                   )}

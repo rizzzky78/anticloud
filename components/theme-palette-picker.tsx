@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTheme } from "next-themes";
 import { Check, Laptop, Moon, Sun } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ import {
   type ThemeMode,
   type ThemePalette,
 } from "@/lib/theme-palettes";
+import { useClientValue, useMounted } from "@/hooks/use-client-value";
 
 const MODES = [
   { value: "light", label: "Light", icon: Sun },
@@ -121,21 +122,16 @@ function PaletteGroup({
  */
 export function ThemePalettePicker() {
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const [palettes, setPalettes] = useState<Record<ThemeMode, string>>({
-    light: DEFAULT_PALETTE,
-    dark: DEFAULT_PALETTE,
-  });
-  const [mounted, setMounted] = useState(false);
-
-  // <html> attributes are set pre-hydration; sync state from them on mount.
-  useEffect(() => {
-    setPalettes({ light: readPalette("light"), dark: readPalette("dark") });
-    setMounted(true);
-  }, []);
+  const mounted = useMounted();
+  // <html> attributes are set pre-hydration; a pick made here overrides them.
+  const light = useClientValue(() => readPalette("light"), DEFAULT_PALETTE);
+  const dark = useClientValue(() => readPalette("dark"), DEFAULT_PALETTE);
+  const [picked, setPicked] = useState<Partial<Record<ThemeMode, string>>>({});
+  const palettes: Record<ThemeMode, string> = { light, dark, ...picked };
 
   const select = (mode: ThemeMode, id: string) => {
     applyPalette(mode, id);
-    setPalettes((prev) => ({ ...prev, [mode]: id }));
+    setPicked((prev) => ({ ...prev, [mode]: id }));
   };
 
   const currentMode = mounted ? theme : undefined;

@@ -160,3 +160,9 @@ export function unwrap<T>(result: ActionResult<T>): T {
   if (result.ok) return result.data;
   throw new AppError(result.error.code, result.error.message);
 }
+
+/** Text for a toast: a caught error's own message, or `fallback` when it has none. */
+export function errorMessage(err: unknown, fallback: string): string {
+  const message = (err as { message?: unknown } | null | undefined)?.message;
+  return typeof message === "string" && message ? message : fallback;
+}

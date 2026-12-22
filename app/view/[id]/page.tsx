@@ -5,7 +5,7 @@ import { ArrowLeft, Download } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
 import { AppError } from "@/lib/result";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, isPast } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { FilePreview } from "@/components/file-preview";
 
@@ -42,8 +42,7 @@ export default async function FileViewPage({ params }: PageProps) {
 
   // One response for missing and forbidden, so ids can't be probed. Superadmins get
   // soft-deleted and expired files from the detail endpoint; this viewer never shows them.
-  const expired = !!file.expiresAt && Date.parse(file.expiresAt) <= Date.now();
-  if (file.deletedAt || expired) notFound();
+  if (file.deletedAt || isPast(file.expiresAt)) notFound();
   if (detail.locked) redirect(`/files/${encodeURIComponent(id)}`);
   /** Withheld by the antivirus gate: the detail page explains why. */
   if (detail.scanBlocked) redirect(`/files/${encodeURIComponent(id)}`);

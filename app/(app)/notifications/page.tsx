@@ -34,7 +34,8 @@ import {
   markAllRead,
   getUnreadCount,
 } from "@/actions/notifications";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 
 interface NotificationItem {
   id: string;
@@ -59,37 +60,32 @@ export default function NotificationsPage() {
   const [loadError, setLoadError] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  const loadUnreadCount = useCallback(async () => {
-    try {
-      const count = unwrap(await getUnreadCount());
-      setUnreadCount(count);
-    } catch (err) {
-      console.error("Failed to load unread count", err);
-    }
-  }, []);
-
-  // Fetch initial notifications
-  const fetchNotifications = useCallback(
-    async (tab: "all" | "unread", clearExisting = true) => {
-      if (clearExisting) {
-        setLoading(true);
-      }
-      setLoadError(false);
-      try {
-        const data = unwrap(await getNotifications({
-          unreadOnly: tab === "unread",
-          limit: 20,
-        }));
-        setNotifications(data.notifications as any);
-        setNextCursor(data.nextCursor);
-      } catch {
-        setLoadError(true);
-      } finally {
-        setLoading(false);
-      }
-    },
+  const loadUnreadCount = useCallback(
+    () =>
+      getUnreadCount()
+        .then((result) => setUnreadCount(unwrap(result)))
+        .catch((err: unknown) => console.error("Failed to load unread count", err)),
     [],
   );
+
+  // Fetch the first page of a tab; the caller shows the loading state
+  const fetchNotifications = useCallback(
+    (tab: "all" | "unread") =>
+      getNotifications({ unreadOnly: tab === "unread", limit: 20 })
+        .then((result) => {
+          const data = unwrap(result);
+          setNotifications(data.notifications);
+          setNextCursor(data.nextCursor);
+        })
+        .catch(() => setLoadError(true))
+        .finally(() => setLoading(false)),
+    [],
+  );
+
+  const showLoading = () => {
+    setLoading(true);
+    setLoadError(false);
+  };
 
   // Fetch more notifications for pagination
   const fetchMoreNotifications = async () => {
@@ -101,19 +97,20 @@ export default function NotificationsPage() {
         limit: 20,
         cursor: nextCursor,
       }));
-      setNotifications((prev) => [...prev, ...(data.notifications as any)]);
+      setNotifications((prev) => [...prev, ...data.notifications]);
       setNextCursor(data.nextCursor);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to load more notifications");
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to load more notifications"));
     } finally {
       setLoadingMore(false);
     }
   };
 
   // Sync unread count and fetch notifications when tab changes or on mount
+  if (useChanged(activeTab)) showLoading();
   useEffect(() => {
-    loadUnreadCount();
-    fetchNotifications(activeTab, true);
+    void loadUnreadCount();
+    void fetchNotifications(activeTab);
   }, [activeTab, loadUnreadCount, fetchNotifications]);
 
   const handleMarkAsRead = async (id: string, fileId?: string) => {
@@ -135,8 +132,8 @@ export default function NotificationsPage() {
       if (fileId) {
         router.push(`/files/${fileId}`);
       }
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to mark notification as read");
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to mark notification as read"));
     }
   };
 
@@ -153,8 +150,8 @@ export default function NotificationsPage() {
         setUnreadCount(0);
         toast.success("All notifications marked as read");
         router.refresh();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to mark all notifications as read");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to mark all notifications as read"));
       }
     });
   };
@@ -250,7 +247,10 @@ export default function NotificationsPage() {
                   variant="outline"
                   size="sm"
                   className="max-sm:h-10"
-                  onClick={() => fetchNotifications(activeTab, true)}
+                  onClick={() => {
+                    showLoading();
+                    void fetchNotifications(activeTab);
+                  }}
                 >
                   <RefreshCw className="mr-2 size-3.5" /> Try again
                 </Button>

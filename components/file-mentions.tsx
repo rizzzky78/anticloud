@@ -23,7 +23,8 @@ import {
 } from "@/components/ui/command";
 import { addMention, removeMention } from "@/actions/mentions";
 import { searchUsers, type UserSearchHit } from "@/actions/users";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { AtSign, Plus, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -49,16 +50,13 @@ export function FileMentions({
   const [loading, setLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    setMentions(initialMentions);
-  }, [initialMentions]);
+  if (useChanged(initialMentions)) setMentions(initialMentions);
 
   // Search users as search input changes
+  const hasQuery = !!query.trim();
+  if (useChanged(hasQuery) && !hasQuery) setSearchResults([]);
   useEffect(() => {
-    if (!query.trim()) {
-      setSearchResults([]);
-      return;
-    }
+    if (!query.trim()) return;
 
     const delayDebounce = setTimeout(async () => {
       setLoading(true);
@@ -87,8 +85,8 @@ export function FileMentions({
         toast.success(`Mentioned ${user.name}`);
         setQuery("");
         setOpen(false);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to mention user");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to mention user"));
       }
     });
   };
@@ -99,8 +97,8 @@ export function FileMentions({
         unwrap(await removeMention({ fileId, mentionedUserId: userId }));
         setMentions((prev) => prev.filter((m) => m.id !== userId));
         toast.success(`Removed mention for ${userName}`);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to remove mention");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to remove mention"));
       }
     });
   };

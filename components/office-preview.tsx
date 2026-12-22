@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useChanged } from "@/hooks/use-changed";
 
 /**
  * In-browser renderers for Office formats. The file is fetched once as bytes
@@ -17,9 +18,9 @@ type BufferState =
 
 function useFileBuffer(src: string): BufferState {
   const [state, setState] = useState<BufferState>({ status: "loading" });
+  if (useChanged(src)) setState({ status: "loading" });
   useEffect(() => {
     const controller = new AbortController();
-    setState({ status: "loading" });
     fetch(src, { signal: controller.signal, credentials: "same-origin" })
       .then((res) => {
         if (!res.ok) throw new Error(String(res.status));

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { AppError, errorResponse, isAppError, safeAction, statusFor, toApiError, unwrap } from "@/lib/result";
+import { AppError, errorMessage, errorResponse, isAppError, safeAction, statusFor, toApiError, unwrap } from "@/lib/result";
 
 describe("lib/result", () => {
   describe("AppError", () => {
@@ -213,5 +213,15 @@ describe("lib/result", () => {
         expect((err as AppError).status).toBe(423);
       }
     });
+  });
+
+  it.each([
+    ["an Error", new Error("boom"), "boom"],
+    ["a plain error object, as Better-Auth returns", { message: "boom" }, "boom"],
+    ["an empty message", { message: "" }, "fallback"],
+    ["a non-string message", { message: 42 }, "fallback"],
+    ["no error at all", null, "fallback"],
+  ])("errorMessage reads %s", (_label, err, expected) => {
+    expect(errorMessage(err, "fallback")).toBe(expected);
   });
 });

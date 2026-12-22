@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Download, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { AudioPlayer, ImageViewer, VideoPlayer } from "@/components/file-media-viewer";
 import { FileViewer, ViewerFallback, usePreviewParam, viewerLinkClick } from "@/components/file-viewer";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -40,7 +40,6 @@ export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFil
   return (
     <>
       {files.map((file) => {
-        const Icon = getFileIcon(file.mimeType);
         return (
           <li key={file.id} className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">
             <Link
@@ -48,7 +47,7 @@ export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFil
               onClick={viewerLinkClick(() => viewer.open(file.id))}
               className="flex min-w-0 flex-1 items-center gap-3 hover:underline"
             >
-              <Icon className="size-4 shrink-0 text-muted-foreground" />
+              <MimeIcon mimeType={file.mimeType} className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{file.displayName}</span>
             </Link>
             <span className="hidden whitespace-nowrap text-xs text-muted-foreground sm:inline">

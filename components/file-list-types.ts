@@ -6,7 +6,14 @@ import {
   FileTextIcon,
   FileCode2Icon,
   FileArchiveIcon,
+  type LucideProps,
 } from "lucide-react";
+import { createElement } from "react";
+
+/** The icon of a file type, as one stable component. */
+export function MimeIcon({ mimeType, ...props }: LucideProps & { mimeType: string }) {
+  return createElement(getFileIcon(mimeType), props);
+}
 
 export function getFileIcon(mimeType: string) {
   const mime = mimeType.toLowerCase();

@@ -10,6 +10,7 @@ import {
 } from "@/components/responsive-dialog";
 import { getNoteHistory, type NoteSnapshot } from "@/actions/notes";
 import { unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -31,13 +32,15 @@ export function NoteHistoryDialog({
   canView,
 }: NoteHistoryDialogProps) {
   const [history, setHistory] = useState<NoteSnapshot[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(isOpen && canView);
   const [error, setError] = useState(false);
 
+  if (useChanged(isOpen, fileId, canView) && isOpen && canView) {
+    setLoading(true);
+    setError(false);
+  }
   useEffect(() => {
     if (isOpen && canView) {
-      setLoading(true);
-      setError(false);
       getNoteHistory({ fileId, limit: 50 }).then(unwrap)
         .then((data) => {
           setHistory(data);

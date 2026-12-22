@@ -41,7 +41,7 @@ import {
 } from "@/components/responsive-dialog";
 import { formatRelativeDate } from "@/lib/format";
 import { getAuditLogs } from "@/actions/audit";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import { toast } from "sonner";
 
 interface AuditLogItem {
@@ -58,7 +58,7 @@ interface AuditLogItem {
   targetType: string | null;
   targetId: string | null;
   ip: string | null;
-  metadata: any;
+  metadata: unknown;
   createdAt: string;
 }
 
@@ -103,12 +103,12 @@ export function AuditClient({
           limit: 25,
         }));
 
-        setLogs(result.logs as any);
+        setLogs(result.logs);
         setTotal(result.total);
         setTotalPages(result.totalPages);
         setPage(targetPage);
-      } catch (err: any) {
-        toast.error(err.message || "Failed to search audit logs");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to search audit logs"));
       }
     });
   };
@@ -127,13 +127,13 @@ export function AuditClient({
           page: 1,
           limit: 25,
         }));
-        setLogs(result.logs as any);
+        setLogs(result.logs);
         setTotal(result.total);
         setTotalPages(result.totalPages);
         setPage(1);
         toast.success("Filters cleared");
-      } catch (err: any) {
-        toast.error(err.message || "Failed to clear filters");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to clear filters"));
       }
     });
   };

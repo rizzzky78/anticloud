@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/command";
 import { search } from "@/actions/search";
 import { unwrap } from "@/lib/result";
-import { getFileIcon } from "@/components/file-list-types";
+import { useChanged } from "@/hooks/use-changed";
+import { MimeIcon } from "@/components/file-list-types";
 import type { SearchResult } from "@/lib/api/types";
 import { Search, Loader2, ArrowRight } from "lucide-react";
 import { formatBytes } from "@/lib/format";
@@ -41,11 +42,10 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
   }, [open, onOpenChange]);
 
   // Debounced search query
+  const hasQuery = !!query.trim();
+  if (useChanged(hasQuery) && !hasQuery) setResults([]);
   useEffect(() => {
-    if (!query.trim()) {
-      setResults([]);
-      return;
-    }
+    if (!query.trim()) return;
 
     const delayDebounce = setTimeout(async () => {
       setLoading(true);
@@ -91,7 +91,6 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
         {!loading && results.length > 0 && (
           <CommandGroup heading="Matching Files">
             {results.slice(0, 5).map((file) => {
-              const FileIcon = getFileIcon(file.mimeType);
               return (
                 <CommandItem
                   key={file.id}
@@ -99,7 +98,7 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
                   className="flex items-center gap-2.5 py-2.5 cursor-pointer"
                 >
                   <div className="p-1.5 rounded bg-muted text-muted-foreground group-data-selected/command-item:bg-background transition-colors">
-                    <FileIcon className="size-4 shrink-0" />
+                    <MimeIcon mimeType={file.mimeType} className="size-4 shrink-0" />
                   </div>
                   <div className="flex flex-col min-w-0 flex-1">
                     <span className="text-xs font-semibold truncate leading-none mb-0.5">

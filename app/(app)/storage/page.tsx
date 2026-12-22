@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { formatBytes } from "@/lib/format";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CategoryChart, TopUsersChart, UploadActivityChart, UsageDonut } from "@/components/storage-charts";
@@ -98,14 +98,13 @@ export default async function StoragePage() {
               <ScrollArea className="max-h-96">
               <ul className="divide-y">
                 {largest.map((f) => {
-                  const Icon = getFileIcon(f.mimeType);
                   return (
                     <li key={f.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
                       <Link
                         href={`/files/${f.id}`}
                         className="group/file flex min-w-0 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
-                        <Icon className="size-4 shrink-0 text-muted-foreground" />
+                        <MimeIcon mimeType={f.mimeType} className="size-4 shrink-0 text-muted-foreground" />
                         <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
                           <span className="truncate text-sm font-medium group-hover/file:underline">
                             {f.displayName}

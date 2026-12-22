@@ -39,7 +39,7 @@ import { UploadDialog } from "@/components/upload-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useJobs } from "@/components/jobs-context";
 import { bulkSoftDeleteFiles } from "@/actions/file-config";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import { canManage } from "@/lib/ui-access";
 import { toast } from "sonner";
 import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
@@ -58,7 +58,7 @@ interface FileListProps {
   userId?: string;
   userRole?: string;
   currentFolderPath?: string;
-  files?: any[];
+  files?: FileListEntry[];
   /** Header label override (e.g. "Starred"); defaults to the folder name. */
   title?: string;
   /** Cursor for the page after the server-rendered one; null/undefined = last page. */
@@ -204,8 +204,8 @@ export function FileList({
         toast.success("Download started!", { id: toastId });
         clearSelection();
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to download files", { id: toastId });
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to download files"), { id: toastId });
     } finally {
       setIsDownloading(false);
     }
@@ -252,8 +252,8 @@ export function FileList({
       setIsDeleteOpen(false);
       clearSelection();
       router.refresh();
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to delete files", { id: toastId });
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to delete files"), { id: toastId });
       // Earlier chunks may have succeeded.
       router.refresh();
     } finally {
@@ -512,7 +512,7 @@ export function FileList({
                         <Checkbox
                           checked={
                             bucket.files.length > 0 &&
-                            bucket.files.every((f: any) =>
+                            bucket.files.every((f) =>
                               selectedIds.has(f.id),
                             )
                           }
