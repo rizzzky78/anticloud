@@ -282,7 +282,7 @@ function FolderPeoplePanel({
                   <Select
                     value={s.role}
                     onValueChange={(v: ShareRole) =>
-                      submit({ type: s.kind, id: s.targetId, name: s.name }, v, s.expiresAt)
+                      submit({ type: s.kind, id: s.targetId, name: s.name }, v, s.expiresAt ?? null)
                     }
                     disabled={isPending}
                   >

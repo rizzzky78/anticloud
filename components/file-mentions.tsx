@@ -22,18 +22,12 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { addMention, removeMention } from "@/actions/mentions";
-import { searchUsers } from "@/actions/users";
+import { searchUsers, type UserSearchHit } from "@/actions/users";
 import { unwrap } from "@/lib/result";
 import { AtSign, Plus, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-interface MentionedUser {
-  id: string;
-  name: string;
-  email: string;
-  image: string | null;
-  username: string | null;
-}
+type MentionedUser = UserSearchHit;
 
 interface FileMentionsProps {
   fileId: string;

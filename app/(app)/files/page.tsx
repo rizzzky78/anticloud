@@ -123,7 +123,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
               folderPaths={folderPaths}
               canUpload={folderAccess.canUpload}
               canManage={folderAccess.canManage}
-              ownerName={folderAccess.ownerName}
+              ownerName={folderAccess.ownerName ?? null}
               isOwner={folderAccess.ownerId === user.id}
             />
           </>
