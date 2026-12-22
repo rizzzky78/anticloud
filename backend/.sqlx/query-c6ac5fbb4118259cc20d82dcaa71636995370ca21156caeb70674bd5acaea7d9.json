@@ -1,29 +1,28 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT path FROM folder WHERE starts_with(path, $1 || '/') LIMIT $2",
+  "query": "SELECT id FROM folder WHERE path = ANY($1) ORDER BY char_length(path) DESC LIMIT 1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "path",
+        "name": "id",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "folder",
-            "name": "path"
+            "name": "id"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8"
+        "TextArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "f28239e0c43506bed960a93a2b97b9bf544dd6c87ba511f97617d1c42a7f532d"
+  "hash": "c6ac5fbb4118259cc20d82dcaa71636995370ca21156caeb70674bd5acaea7d9"
 }

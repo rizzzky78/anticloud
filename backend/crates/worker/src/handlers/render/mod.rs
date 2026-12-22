@@ -204,11 +204,12 @@ impl Renderer {
         if status.success() {
             return Ok(Some(out));
         }
-        let detail: String = String::from_utf8_lossy(&err)
-            .trim()
-            .chars()
-            .take(STDERR_QUOTED)
-            .collect();
+        // ffmpeg quotes its input, a presigned storage URL; this text ends up in the job row.
+        let mut detail = String::from_utf8_lossy(&err).into_owned();
+        for url in args.iter().filter(|arg| arg.starts_with("http")) {
+            detail = detail.replace(url.as_str(), "<source>");
+        }
+        let detail: String = detail.trim().chars().take(STDERR_QUOTED).collect();
         if detail.is_empty() {
             bail!("{program} failed");
         }

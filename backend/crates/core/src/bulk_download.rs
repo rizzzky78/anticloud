@@ -119,7 +119,8 @@ where
         };
         let name = &file.display_name;
         if !selection.permitted.contains(id) {
-            let _ = writeln!(manifest, "[EXCLUDED] {name}: Access denied");
+            // The id is all the requester sent; the name would tell them more.
+            let _ = writeln!(manifest, "[EXCLUDED] ID {id}: Access denied");
             continue;
         }
         let content = ScannedContent {

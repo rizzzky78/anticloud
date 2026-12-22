@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT path FROM folder fo WHERE starts_with(path, $1 || '/')\n            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')\n                AND (fo.path = iso.path OR starts_with(fo.path, iso.path || '/')))\n        LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "folder",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "32259cf808e21ee2dd4ab43528e88c25f0596b09356cd65de5d3ff23aed89506"
+}

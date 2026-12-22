@@ -178,9 +178,11 @@ pub(crate) async fn resolve_uncached(
         }
         /* The owner path skipped the grant lookup; isolation still applies. */
         Some(user) if user.role != Role::Superadmin => {
-            folder_grant_for_path(db, user, &file.folder_path, now)
-                .await?
-                .blocked
+            let folder = folder_grant_for_path(db, user, &file.folder_path, now).await?;
+            if let Some(expires_at) = folder.earliest_expiry {
+                ttl = ttl.min(seconds_until(expires_at, now));
+            }
+            folder.blocked
         }
         Some(_) => false,
         None => is_isolated_path(db, &file.folder_path).await?,

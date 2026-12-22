@@ -17,13 +17,14 @@ use crate::duplicates::{DuplicateFile, find_duplicates};
 use crate::error::{AppError, AppErrorCode, AppResult};
 use crate::file_password::{hash_file_password, validate_file_password};
 use crate::files::index::bump_search_epoch;
+use crate::folders::{governing_folder, lock_folder_for_insert};
 use crate::ids::{new_cuid, new_uuid};
 use crate::jobs::JobQueue;
 use crate::model::{File, JobType, Role, ScanStatus, Timestamp, Visibility};
 use crate::notify::{NotificationKind, notify_file_owner};
 use crate::paths::{display_name_param, folder_path_param, mime_type_param};
 use crate::preview_kind::supports_thumbnail;
-use crate::quota::{assert_within_quota, bust_storage_usage};
+use crate::quota::{assert_within_quota, assert_within_quota_locked, bust_storage_usage};
 use crate::rate_limit::{REPLACE_RATE_LIMIT, UPLOAD_RATE_LIMIT, check_rate_limit, replace_key, upload_key};
 use crate::redis::{Namespace, key};
 use crate::scan::{ScanPolicy, initial_scan_status};
@@ -201,6 +202,7 @@ pub async fn ingest_upload<R: AsyncRead + Unpin + Send>(
     let policy = ScanPolicy::from(ctx.config.as_ref());
     let scan_status = initial_scan_status(policy);
     let row_key = object.key.clone();
+    let governed_by = governing_folder(&ctx.db, new.folder_path).await?;
     let stored = ctx
         .storage
         .put_compensated(
@@ -212,6 +214,10 @@ pub async fn ingest_upload<R: AsyncRead + Unpin + Send>(
                 let mime_type = resolve_upload_mime(new.declared_mime, &outcome.head)?.to_owned();
                 let size = i64::try_from(outcome.size).map_err(AppError::internal)?;
                 let at = now();
+                let mut tx = ctx.db.begin().await?;
+                let default_quota = ctx.config.default_storage_quota_mb;
+                lock_folder_for_insert(&mut tx, new.folder_path, governed_by.as_deref()).await?;
+                assert_within_quota_locked(&mut tx, default_quota, new.owner_id, size).await?;
                 sqlx::query!(
                     r#"INSERT INTO file (id, "ownerId", "contentUploadedById", "displayName", "objectKey",
                     "mimeType", size, sha256, "scanStatus", "folderPath", visibility,
@@ -232,8 +238,9 @@ pub async fn ingest_upload<R: AsyncRead + Unpin + Send>(
                     new.expires_at,
                     at,
                 )
-                .execute(&ctx.db)
+                .execute(&mut *tx)
                 .await?;
+                tx.commit().await?;
                 Ok(StoredUpload {
                     id,
                     object_key: row_key,
@@ -504,6 +511,8 @@ pub async fn replace_file_content(ctx: &Ctx, swap: &ContentSwap<'_>) -> AppResul
     let at = now();
 
     let mut tx = ctx.db.begin().await?;
+    let default_quota = ctx.config.default_storage_quota_mb;
+    assert_within_quota_locked(&mut tx, default_quota, file.owner_id.as_deref(), swap.size).await?;
     let updated = sqlx::query!(
         r#"UPDATE file SET "objectKey" = $3, "mimeType" = $4, size = $5, sha256 = $6, "scanStatus" = $7,
             "scanSignature" = NULL, "scannedAt" = NULL, "scanEngine" = NULL, version = $8,
@@ -576,7 +585,7 @@ pub async fn replace_file_content(ctx: &Ctx, swap: &ContentSwap<'_>) -> AppResul
     if let Err(err) = del(&ctx.redis, &[&meta_key]).await {
         tracing::warn!(error = ?err.source_error(), "failed to bust file metadata cache");
     }
-    prune_versions(ctx, &file.id).await?;
+    prune_versions(ctx, &file.id).await;
     Ok(next_version)
 }
 
@@ -591,29 +600,31 @@ async fn existing_user_id(ctx: &Ctx, user_id: Option<&str>) -> AppResult<Option<
 }
 
 /// Delete history beyond `FILE_VERSION_LIMIT` (oldest first) with its objects
-/// (`pruneVersions`). Returns how many versions were removed.
-pub async fn prune_versions(ctx: &Ctx, file_id: &str) -> AppResult<usize> {
+/// (`pruneVersions`). Returns how many versions were removed. Runs after the content swap is
+/// committed, so a failure is logged and never undoes it; the next change prunes again.
+pub async fn prune_versions(ctx: &Ctx, file_id: &str) -> usize {
     let keep = i64::from(ctx.config.file_version_limit);
-    let stale = sqlx::query!(
-        r#"SELECT id, "objectKey" AS object_key FROM file_version
-        WHERE "fileId" = $1 ORDER BY version DESC OFFSET $2"#,
+    // Only the keys this statement deleted: a version restored meanwhile is live content.
+    let pruned = sqlx::query_scalar!(
+        r#"DELETE FROM file_version WHERE id IN (
+            SELECT id FROM file_version WHERE "fileId" = $1 ORDER BY version DESC OFFSET $2
+        ) RETURNING "objectKey""#,
         file_id,
         keep,
     )
     .fetch_all(&ctx.db)
-    .await?;
-    if stale.is_empty() {
-        return Ok(0);
-    }
-    let ids: Vec<String> = stale.iter().map(|v| v.id.clone()).collect();
-    sqlx::query!(r#"DELETE FROM file_version WHERE id = ANY($1)"#, &ids[..])
-        .execute(&ctx.db)
-        .await?;
-    let keys: Vec<String> = stale.into_iter().map(|v| v.object_key).collect();
+    .await;
+    let keys = match pruned {
+        Ok(keys) => keys,
+        Err(err) => {
+            tracing::error!(file_id, error = %err, "failed to prune old versions");
+            return 0;
+        }
+    };
     if let Err(err) = ctx.storage.remove_many(&keys).await {
         tracing::error!(file_id, error = ?err.source_error(), "failed to remove pruned version objects");
     }
-    Ok(ids.len())
+    keys.len()
 }
 
 /// What a thumbnail job needs to decide whether one can be made.

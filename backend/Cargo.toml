@@ -23,18 +23,14 @@ bytes = "1"
 
 # HTTP server
 axum = { version = "0.8.9", features = ["macros"] }
-axum-extra = { version = "0.12", features = ["cookie", "typed-header"] }
 tower = { version = "0.5", features = ["util", "timeout", "limit"] }
 tower-http = { version = "0.7", default-features = false, features = ["trace", "request-id", "set-header", "catch-panic", "timeout", "sensitive-headers", "limit", "util"] }
-http = "1"
 http-body-util = "0.1"
 
 # Data
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate", "chrono", "uuid", "json"] }
 redis = { version = "1.8", features = ["tokio-comp", "connection-manager", "tokio-rustls-comp"] }
 aws-sdk-s3 = "1.166"
-aws-config = { version = "1.15", features = ["behavior-version-latest"] }
-aws-smithy-types = { version = "1.10", features = ["rt-tokio"] }
 
 # Serde, validation, errors
 serde = { version = "1", features = ["derive"] }
@@ -45,7 +41,6 @@ anyhow = "1"
 
 # OpenAPI
 utoipa = { version = "6", features = ["axum_extras", "chrono", "uuid"] }
-utoipa-axum = "0.3"
 
 # Observability
 tracing = "0.1"
@@ -67,7 +62,7 @@ cuid = "2.0"
 uuid = { version = "1.29", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 
-# Archives, images, mime
+# Archives, images
 async_zip = { version = "=0.0.19", features = ["tokio"] }
 async-compression = { version = "0.4", features = ["tokio", "gzip"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "ico"] }
@@ -75,8 +70,6 @@ fast_image_resize = { version = "6", features = ["image"] }
 resvg = "0.51"
 usvg = "0.51"
 webp = "0.3"
-infer = "0.22"
-mime = "0.3"
 
 # Email, HTTP client, CLI, misc
 lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls", "builder", "smtp-transport", "ring", "webpki-roots"] }
@@ -87,7 +80,6 @@ dashmap = "6"
 tempfile = "3"
 percent-encoding = "2"
 url = "2"
-cookie = "0.18"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

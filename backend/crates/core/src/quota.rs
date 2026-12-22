@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgExecutor, PgPool};
 
 use crate::cache::{del, get_json, set_json};
 use crate::error::{AppError, AppResult};
@@ -68,8 +68,11 @@ fn usage_key(user_id: &str) -> String {
     key(Namespace::Usage, &[&user_id])
 }
 
+/// Advisory-lock class of quota checks (`pg_advisory_xact_lock(class, key)`).
+const QUOTA_LOCK_CLASS: i32 = 0x0F02;
+
 /// Aggregate the usage of `user_id` in one round trip.
-async fn compute_storage_usage(db: &PgPool, user_id: &str) -> AppResult<StorageUsage> {
+async fn compute_storage_usage(db: impl PgExecutor<'_>, user_id: &str) -> AppResult<StorageUsage> {
     let row = sqlx::query!(
         r#"SELECT
             (SELECT COALESCE(SUM(f.size), 0) FROM "file" f
@@ -184,11 +187,48 @@ pub async fn assert_within_quota(
         return Ok(());
     };
     let status = get_quota_status(db, redis, default_quota_mb, owner_id).await?;
-    let Some(quota) = status.quota else {
+    check_quota(status.quota, status.usage.total, additional_bytes)
+}
+
+/// The same check inside the transaction that stores the bytes, serialised per owner and on
+/// uncached usage. [`assert_within_quota`] runs before the body is read, so parallel uploads all
+/// pass it; this one lets only those in that still fit.
+pub async fn assert_within_quota_locked(
+    tx: &mut PgConnection,
+    default_quota_mb: u64,
+    owner_id: Option<&str>,
+    additional_bytes: i64,
+) -> AppResult<()> {
+    let Some(owner_id) = owner_id else {
         return Ok(());
     };
-    if status.usage.total.saturating_add(additional_bytes) > quota {
-        let free = (quota - status.usage.total).max(0);
+    let user = sqlx::query!(
+        r#"SELECT role AS "role: Role", "storageQuota" AS storage_quota FROM "user" WHERE id = $1"#,
+        owner_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("User not found"))?;
+    let Some(quota) = effective_quota(user.role, user.storage_quota, default_quota_mb) else {
+        return Ok(());
+    };
+    sqlx::query!(
+        r#"SELECT 1 AS "locked!" FROM pg_advisory_xact_lock($1, hashtext($2))"#,
+        QUOTA_LOCK_CLASS,
+        owner_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let usage = compute_storage_usage(&mut *tx, owner_id).await?;
+    check_quota(Some(quota), usage.total, additional_bytes)
+}
+
+fn check_quota(quota: Option<i64>, used: i64, additional_bytes: i64) -> AppResult<()> {
+    let Some(quota) = quota else {
+        return Ok(());
+    };
+    if used.saturating_add(additional_bytes) > quota {
+        let free = (quota - used).max(0);
         return Err(AppError::bad_request(format!(
             "Storage quota exceeded: {} free of {}. Delete files or empty your recycle bin to free space.",
             format_mib(free),

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id AS link_id, l.\"userId\" AS user_id, l.\"driveFileId\" AS drive_file_id,\n            l.sharing AS \"sharing: DriveSharing\", l.\"syncedObjectKey\" AS synced_object_key,\n            f.\"displayName\" AS display_name, f.\"folderPath\" AS folder_path, f.\"mimeType\" AS mime_type,\n            f.\"objectKey\" AS object_key, f.\"deletedAt\" AS deleted_at,\n            f.\"scanStatus\" AS \"scan_status: ScanStatus\",\n            COALESCE(f.\"contentUploadedById\", f.\"ownerId\") AS uploader_id\n        FROM drive_link l JOIN file f ON f.id = l.\"fileId\" WHERE l.\"fileId\" = $1",
+  "query": "SELECT l.id AS link_id, l.\"userId\" AS user_id, l.\"driveFileId\" AS drive_file_id,\n            l.sharing AS \"sharing: DriveSharing\", l.\"syncedObjectKey\" AS synced_object_key,\n            f.\"displayName\" AS display_name, f.\"folderPath\" AS folder_path, f.\"mimeType\" AS mime_type,\n            f.\"objectKey\" AS object_key, f.\"deletedAt\" AS deleted_at,\n            f.\"scanStatus\" AS \"scan_status: ScanStatus\",\n            COALESCE(f.\"contentUploadedById\", f.\"ownerId\") AS uploader_id,\n            u.role AS \"linker_role: Role\",\n            (f.\"ownerId\" IS NOT DISTINCT FROM l.\"userId\" AND u.\"disabledAt\" IS NULL) AS \"linker_active!\"\n        FROM drive_link l JOIN file f ON f.id = l.\"fileId\" JOIN \"user\" u ON u.id = l.\"userId\"\n        WHERE l.\"fileId\" = $1",
   "describe": {
     "columns": [
       {
@@ -152,6 +152,36 @@
         "name": "uploader_id",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "linker_role: Role",
+        "type_info": {
+          "Custom": {
+            "name": "\"Role\"",
+            "kind": {
+              "Enum": [
+                "SUPERADMIN",
+                "ADMIN",
+                "EDITOR",
+                "VIEWER",
+                "GUEST"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "linker_active!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -171,8 +201,10 @@
       false,
       true,
       true,
+      null,
+      false,
       null
     ]
   },
-  "hash": "9c286307d38df5212bfc06aa1d0774449c044ae97cd372e1efb97b8f664d66c6"
+  "hash": "e98ddbb77f1c33747634e1103ad9bdacbb8bce8a9f3557b11e7c5a9c2dfd6fd2"
 }

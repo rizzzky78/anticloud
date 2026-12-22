@@ -18,7 +18,7 @@ use crate::cache;
 use crate::error::AppResult;
 use crate::files::index::current_search_epoch;
 use crate::files::{iso, parse_iso};
-use crate::model::{Role, ScanStatus, Timestamp};
+use crate::model::{Role, ScanStatus, Timestamp, Visibility};
 use crate::redis::{Namespace, RedisHandle, key};
 use crate::scan::{ScanBlock, ScanPolicy, ScannedContent, scan_block};
 
@@ -131,8 +131,8 @@ pub struct FileListEntry {
     pub mime_type: String,
     /// Size in bytes, as a decimal string.
     pub size: String,
-    /// `PUBLIC` or `PRIVATE`.
-    pub visibility: String,
+    /// Visibility.
+    pub visibility: Visibility,
     /// Folder path.
     pub folder_path: String,
     /// Legacy flag.
@@ -243,7 +243,7 @@ struct Row {
     display_name: String,
     mime_type: String,
     size: i64,
-    visibility: String,
+    visibility: Visibility,
     folder_path: String,
     guest_access: bool,
     is_read_only: bool,
@@ -283,7 +283,7 @@ fn push_select(qb: &mut QueryBuilder<Postgres>, user_id: Option<&str>) {
     }
     qb.push(
         r#" AS is_starred, f.id, f."ownerId" AS owner_id, f."displayName" AS display_name,
-        f."mimeType" AS mime_type, f.size, f.visibility::text AS visibility,
+        f."mimeType" AS mime_type, f.size, f.visibility,
         f."folderPath" AS folder_path, f."guestAccess" AS guest_access,
         f."isReadOnly" AS is_read_only, f."isMentionRestricted" AS is_mention_restricted,
         (f."accessPasswordHash" IS NOT NULL) AS has_password, f.version,

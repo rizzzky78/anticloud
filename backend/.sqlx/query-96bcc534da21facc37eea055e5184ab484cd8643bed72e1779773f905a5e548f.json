@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, \"displayName\" AS display_name, \"mimeType\" AS mime_type, size,\n            \"updatedAt\" AS updated_at\n        FROM file\n        WHERE \"folderPath\" = $1 AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false\n            AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n        ORDER BY \"displayName\" ASC\n        LIMIT $2",
+  "query": "SELECT id, \"displayName\" AS display_name, \"mimeType\" AS mime_type, size,\n            \"updatedAt\" AS updated_at\n        FROM file\n        WHERE \"folderPath\" = $1 AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false\n            AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')\n                AND (\"folderPath\" = iso.path OR starts_with(\"folderPath\", iso.path || '/')))\n        ORDER BY \"displayName\" ASC\n        LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -62,7 +62,8 @@
     "parameters": {
       "Left": [
         "Text",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -73,5 +74,5 @@
       false
     ]
   },
-  "hash": "252b62790d738c89b50a6e63c1f45ea5f416f373633d2c82590d410b4329ee7d"
+  "hash": "96bcc534da21facc37eea055e5184ab484cd8643bed72e1779773f905a5e548f"
 }

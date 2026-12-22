@@ -255,3 +255,14 @@ async fn sources_over_the_kind_cap_are_refused(db: PgPool) {
     assert_eq!(err.to_string(), "Source too large for a preview");
     drop_bucket(&ctx.storage).await;
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn tool_errors_never_quote_the_presigned_url(db: PgPool) {
+    let ctx = test_ctx(db, &[]).await;
+    let renderer = Renderer::with_tools(None, ctx.storage.clone(), "ffmpeg", "pdftoppm").unwrap();
+    let url = "http://minio:9000/b/k?X-Amz-Signature=abc";
+    let args = ["-c", "echo \"$0: Invalid data\" >&2; exit 1", url].map(str::to_owned);
+    let err = renderer.run("sh", &args, RenderKind::Video).await.unwrap_err();
+    assert_eq!(err.to_string(), "sh failed: <source>: Invalid data");
+    drop_bucket(&ctx.storage).await;
+}
