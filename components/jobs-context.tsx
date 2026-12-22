@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { getJob } from "@/actions/jobs";
+import { present } from "@/lib/api/types";
 import { unwrap } from "@/lib/result";
 import { useSession } from "@/lib/auth-client";
 import { toast } from "sonner";
@@ -81,7 +82,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
       idsToFetch.map(async (id) => {
         try {
           const job = unwrap(await getJob({ jobId: id }));
-          fetchedJobs.push(job);
+          fetchedJobs.push(present(job));
         } catch (err) {
           console.error(`Failed to fetch job ${id}`, err);
           // If not found or access denied, don't break the whole loop, just skip

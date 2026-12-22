@@ -102,7 +102,7 @@ function TargetPicker({
               type: "user" as const,
               id: u.id,
               name: u.name,
-              detail: u.username ? `@${u.username}` : u.email,
+              detail: u.username ? `@${u.username}` : (u.email ?? null),
             })),
           );
         })
