@@ -2,20 +2,13 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
-import {
-  listFilesPage,
-  getImmediateSubfolders,
-  listUserFolderPaths,
-  type FileSort,
-} from "@/lib/file-list";
+import { api, call } from "@/lib/api/client";
 import { FileList } from "@/components/file-list";
 import { FolderToolbar } from "@/components/folder-toolbar";
 import { FolderDropZone } from "@/components/folder-drop-zone";
 import { SortSelect } from "@/components/sort-select";
 import { PageHeader } from "@/components/page-header";
-import { getFolderAccess } from "@/lib/folders";
 import { normalizeFolderPath } from "@/lib/paths";
-import type { Role } from "@prisma/client";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -42,7 +35,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const folderPath = normalizeFolderPath(params.folderPath ?? "/") ?? "/";
   const { pageSize = "50" } = params;
-  const sort: FileSort =
+  const sort: "date" | "name" | "size" =
     params.sort === "name" || params.sort === "size" ? params.sort : "date";
   const dir: "asc" | "desc" =
     params.dir === "asc" || params.dir === "desc"
@@ -56,14 +49,21 @@ export default async function FilesPage({ searchParams }: PageProps) {
   const user = { id: session.user.id, role: session.user.role as string };
 
   // Fetch data concurrently
-  // Subfolders derive from the same path list, so it is fetched once.
   // Only the first page renders on the server; FileList pulls the rest from
   // GET /api/files with the keyset cursor as the user scrolls.
-  const [{ buckets, nextCursor }, folderPaths, folderAccess] = await Promise.all([
-    listFilesPage(user, { folderPath, pageSize: limit, sort, dir }),
-    listUserFolderPaths(user),
-    getFolderAccess({ id: user.id, role: user.role as Role }, folderPath),
+  const [page, folderPaths, folderAccess, subfolders] = await Promise.all([
+    call(
+      api.GET("/api/files", {
+        params: { query: { view: "folder", folderPath, pageSize: limit, sort, dir } },
+      }),
+    ),
+    call(api.GET("/api/v1/folders/paths")),
+    call(api.GET("/api/v1/folders/info", { params: { query: { path: folderPath } } })),
+    call(api.GET("/api/v1/folders/children", { params: { query: { path: folderPath } } })),
   ]);
+  /** The folder view always answers with buckets; the `{ files }` shape is the trash view's. */
+  if (!("buckets" in page)) throw new Error("GET /api/files answered without buckets");
+  const { buckets, nextCursor } = page;
 
   // Build breadcrumbs
   const segments = folderPath.split("/").filter(Boolean);
@@ -73,8 +73,6 @@ export default async function FilesPage({ searchParams }: PageProps) {
     runningPath += "/" + segment;
     breadcrumbs.push({ label: segment, path: runningPath });
   }
-
-  const subfolders = getImmediateSubfolders(folderPath, folderPaths);
 
   const pageUrl = `/api/files?${new URLSearchParams({
     view: "folder",
