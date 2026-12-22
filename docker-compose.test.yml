@@ -9,6 +9,16 @@
 #   Postgres  localhost:55432   (db anticloud_test)
 #   Redis     localhost:56379
 #   MinIO     localhost:59000   (console :59001)
+#
+# Rust suite (gate G1, RUST_MIGRATION.md R13 §1): the `rust-tests` service sits
+# behind the `rust` profile, so `bun run test` (which runs `up -d --wait` with no
+# profile) never starts it. Run the whole workspace against these services with
+#
+#   docker compose -f docker-compose.test.yml run --rm rust-tests
+#
+# or one crate: `... run --rm rust-tests cargo test -p anticloud-core`.
+# RUST_TEST_THREADS (default 2) and CARGO_BUILD_JOBS (default 3) keep Postgres
+# connections and build memory bounded.
 # =============================================================================
 name: anticloud-test
 
@@ -54,3 +64,49 @@ services:
       - "59001:9001"
     tmpfs:
       - /data:uid=65532,gid=65532
+
+  rust-tests:
+    profiles: ["rust"]
+    build:
+      context: ./backend
+      dockerfile: dev.Dockerfile
+    image: anticloud-rust-toolbox:1.100
+    working_dir: /work/backend
+    # MinIO has no container healthcheck (distroless image): wait for it here.
+    entrypoint:
+      - sh
+      - -c
+      - until curl -sf http://minio:9000/minio/health/ready >/dev/null; do sleep 1; done; exec "$$@"
+      - rust-tests
+    command: ["cargo", "test", "--workspace", "--no-fail-fast"]
+    volumes:
+      - .:/work
+      - rust-test-cargo-registry:/usr/local/cargo/registry
+      - rust-test-cargo-git:/usr/local/cargo/git
+      - rust-test-target:/target
+    environment:
+      CARGO_TARGET_DIR: /target
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-3}
+      RUST_TEST_THREADS: ${RUST_TEST_THREADS:-2}
+      # Compile the sqlx macros from the committed backend/.sqlx: the test database is
+      # empty at build time (each #[sqlx::test] creates and migrates its own database).
+      SQLX_OFFLINE: "true"
+      DATABASE_URL: postgres://${TEST_PG_USER:-anticloud}:${TEST_PG_PASSWORD:-anticloud_test_only}@postgres:5432/anticloud_test
+      TEST_REDIS_URL: redis://redis:6379
+      TEST_MINIO_ENDPOINT: minio
+      TEST_MINIO_PORT: "9000"
+      TEST_MINIO_ACCESS_KEY: ${TEST_MINIO_ACCESS_KEY:-anticloud-test}
+      TEST_MINIO_SECRET_KEY: ${TEST_MINIO_SECRET_KEY:-anticloud-test-secret}
+      # TEST_SMTP_URL is left unset: the mailpit delivery test skips itself here.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+volumes:
+  rust-test-cargo-registry:
+  rust-test-cargo-git:
+  rust-test-target:
