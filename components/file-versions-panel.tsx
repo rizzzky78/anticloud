@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { formatBytes, formatRelativeDate } from "@/lib/format";
 import { deleteVersion, getFileVersions, restoreVersion } from "@/actions/versions";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import type { FileVersionEntry } from "@/lib/api/types";
 import {
   ScanBlockedAction,
@@ -55,17 +55,19 @@ export function FileVersionsPanel({
   const [pending, setPending] = useState<PendingAction>(null);
   const [isPending, startTransition] = useTransition();
 
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      setVersions(unwrap(await getFileVersions({ fileId })));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load versions");
-    }
-  }, [fileId]);
+  const load = useCallback(
+    () =>
+      getFileVersions({ fileId })
+        .then((result) => {
+          setVersions(unwrap(result));
+          setError(null);
+        })
+        .catch((err: unknown) => setError(errorMessage(err, "Failed to load versions"))),
+    [fileId],
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load, currentVersion]);
 
   const confirm = () => {

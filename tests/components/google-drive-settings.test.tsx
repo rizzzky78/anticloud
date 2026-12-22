@@ -95,7 +95,7 @@ describe("<GoogleDriveSettings>", () => {
     const { user } = await renderWith(status());
     await user.click(screen.getByRole("button", { name: "Connect Google Drive" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Provider not configured"));
-    expect(screen.getByRole("button", { name: "Connect Google Drive" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Connect Google Drive" })).toBeEnabled());
   });
 
   it("falls back to a generic message when the error has none", async () => {
@@ -208,7 +208,7 @@ describe("<GoogleDriveSettings>", () => {
       await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Token revocation failed"));
       expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-      expect(within(dialog).getByRole("button", { name: "Disconnect" })).toBeEnabled();
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Disconnect" })).toBeEnabled());
     });
 
     it("Cancel closes without calling the server", async () => {

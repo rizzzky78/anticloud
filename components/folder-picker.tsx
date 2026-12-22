@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/command";
 import { checkUploadTarget, listFolderTargets, type UploadTargetCheck } from "@/actions/folders";
 import { unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { cn } from "@/lib/utils";
 
 /** An existing folder, optionally with a new subfolder to create inside it. */
@@ -116,9 +117,9 @@ export function FolderPicker({
 
   // Live permission check of the current choice.
   const path = choicePath(value);
+  if (useChanged(value.parent, value.newName)) setStatus({ state: "checking" });
   useEffect(() => {
     let cancelled = false;
-    setStatus({ state: "checking" });
     onValidityChange?.(false);
     const t = setTimeout(() => {
       checkUploadTarget({ path: value.parent, ...(value.newName ? { newName: value.newName } : {}) })

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { UploadTray } from "@/components/upload-tray";
 import {
@@ -130,13 +130,24 @@ describe("upload queue + <UploadTray>", () => {
     expect(FakeXhr.last.body).toHaveProperty("name", "a.txt");
   });
 
-  it("explains rate limiting and network errors", () => {
+  it("explains rate limiting and network errors", async () => {
     renderTray();
     enqueue("a.txt", "b.txt");
-    FakeXhr.instances[0].respond(429, { message: "Too many uploads" });
     FakeXhr.instances[1].fail();
-    expect(within(row("a.txt")).getByText(/rate limit exceeded/)).toBeInTheDocument();
     expect(within(row("b.txt")).getByText("Network error")).toBeInTheDocument();
+
+    // A 429 pauses the queue for Retry-After and resumes on its own, five times per file.
+    const limited = () => FakeXhr.last.respond(429, { message: "Too many uploads" }, { "retry-after": "0.05" });
+    FakeXhr.instances[0].respond(429, { message: "Too many uploads" }, { "retry-after": "0.05" });
+    expect(within(row("a.txt")).getByText("Upload limit reached. Resuming automatically…")).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+    for (let retry = 1; retry <= 5; retry++) {
+      await waitFor(() => expect(FakeXhr.instances).toHaveLength(2 + retry));
+      expect(FakeXhr.last.body).toHaveProperty("name", "a.txt");
+      limited();
+    }
+    expect(within(row("a.txt")).getByText(/rate limit exceeded/)).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith("2 uploads failed", { description: undefined });
   });
 
   it("keeps unfinished uploads (never passwords) and offers retry after a reload", async () => {

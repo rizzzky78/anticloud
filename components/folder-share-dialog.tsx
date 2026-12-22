@@ -28,7 +28,8 @@ import {
   shareFolder,
   type FolderShareItem,
 } from "@/actions/folders";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ShareLinksPanel } from "@/components/share-links-panel";
 import { ShareEmailPanel } from "@/components/share-email-panel";
@@ -86,27 +87,29 @@ function FolderPeoplePanel({
   const [expiry, setExpiry] = useState("never");
   const [isPending, startTransition] = useTransition();
 
-  const load = useCallback(async () => {
-    try {
-      const [s, g] = await Promise.all([listFolderShares({ path }).then(unwrap), listGroups().then(unwrap)]);
-      setShares(s);
-      setGroups(g);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load folder shares");
-      setShares([]);
-    }
-  }, [path]);
+  const load = useCallback(
+    () =>
+      Promise.all([listFolderShares({ path }).then(unwrap), listGroups().then(unwrap)])
+        .then(([s, g]) => {
+          setShares(s);
+          setGroups(g);
+        })
+        .catch((err: unknown) => {
+          toast.error(errorMessage(err, "Failed to load folder shares"));
+          setShares([]);
+        }),
+    [path],
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
+  const searchesPeople = query.trim().length >= 2 && !target;
+  if (useChanged(searchesPeople) && !searchesPeople) setHits([]);
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2 || target) {
-      setHits([]);
-      return;
-    }
+    if (q.length < 2 || target) return;
     const t = setTimeout(async () => {
       try {
         setHits(unwrap(await searchUsers(q)) as UserHit[]);
@@ -282,7 +285,7 @@ function FolderPeoplePanel({
                   <Select
                     value={s.role}
                     onValueChange={(v: ShareRole) =>
-                      submit({ type: s.kind, id: s.targetId, name: s.name }, v, s.expiresAt)
+                      submit({ type: s.kind, id: s.targetId, name: s.name }, v, s.expiresAt ?? null)
                     }
                     disabled={isPending}
                   >
@@ -329,12 +332,10 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
   const [tab, setTab] = useState("people");
   const [inviteEmail, setInviteEmail] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) {
-      setTab("people");
-      setInviteEmail(null);
-    }
-  }, [open]);
+  if (useChanged(open) && !open) {
+    setTab("people");
+    setInviteEmail(null);
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

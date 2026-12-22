@@ -32,7 +32,7 @@ export default async function AdminAuditPage() {
       />
 
       <AuditClient
-        initialLogs={result.logs as any}
+        initialLogs={result.logs}
         initialTotal={result.total}
         initialTotalPages={result.totalPages}
         initialActionTypes={result.actionTypes}

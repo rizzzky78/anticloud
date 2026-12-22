@@ -23,8 +23,9 @@ import {
 } from "@/components/ui/command";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { searchUsers } from "@/actions/users";
+import { searchUsers, type UserSearchHit } from "@/actions/users";
 import { unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import {
   CalendarIcon,
   Tag,
@@ -92,16 +93,15 @@ export function SearchFilters({ className }: SearchFiltersProps) {
 
   // Uploader search state
   const [userQuery, setUserQuery] = useState("");
-  const [userResults, setUserResults] = useState<any[]>([]);
+  const [userResults, setUserResults] = useState<UserSearchHit[]>([]);
   const [searchingUsers, setSearchingUsers] = useState(false);
   const [isUserPopoverOpen, setIsUserPopoverOpen] = useState(false);
 
   // Fetch tag suggestions as user types
+  const hasTagInput = !!tagInput.trim();
+  if (useChanged(hasTagInput) && !hasTagInput) setTagSuggestions([]);
   useEffect(() => {
-    if (!tagInput.trim()) {
-      setTagSuggestions([]);
-      return;
-    }
+    if (!tagInput.trim()) return;
 
     const delayDebounce = setTimeout(async () => {
       setLoadingTags(true);
@@ -122,11 +122,10 @@ export function SearchFilters({ className }: SearchFiltersProps) {
   }, [tagInput]);
 
   // Debounced uploader user search
+  const hasUserQuery = !!userQuery.trim();
+  if (useChanged(hasUserQuery) && !hasUserQuery) setUserResults([]);
   useEffect(() => {
-    if (!userQuery.trim()) {
-      setUserResults([]);
-      return;
-    }
+    if (!userQuery.trim()) return;
 
     const delayDebounce = setTimeout(async () => {
       setSearchingUsers(true);
@@ -144,11 +143,9 @@ export function SearchFilters({ className }: SearchFiltersProps) {
   }, [userQuery]);
 
   // Fetch uploader name if uploaderParam is set
+  if (useChanged(uploaderParam) && !uploaderParam) setUploaderName("");
   useEffect(() => {
-    if (!uploaderParam) {
-      setUploaderName("");
-      return;
-    }
+    if (!uploaderParam) return;
     // We can run a small search or just use a placeholder
     const fetchUploaderName = async () => {
       try {
@@ -422,7 +419,7 @@ export function SearchFilters({ className }: SearchFiltersProps) {
                       onSelect={() => handleAddTag(tagInput)}
                       className="text-primary font-medium cursor-pointer"
                     >
-                      Filter by "#{tagInput.trim().toLowerCase()}"
+                      Filter by &quot;#{tagInput.trim().toLowerCase()}&quot;
                     </CommandItem>
                   </CommandGroup>
                 )}

@@ -17,9 +17,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { restoreFile } from "@/actions/file-config";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate } from "@/lib/format";
 import type { DeletedFileEntry, DeletedFilePage } from "@/lib/api/types";
 import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
@@ -102,8 +102,8 @@ export function TrashClient({ initialFiles, initialCursor }: TrashClientProps) {
         removeFile(fileId);
         toast.success(`Restored "${displayName}"`);
         router.refresh();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to restore file");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to restore file"));
       } finally {
         setRestoringId(null);
       }
@@ -160,14 +160,13 @@ export function TrashClient({ initialFiles, initialCursor }: TrashClientProps) {
               ) : (
                 filteredFiles.map((file) => {
                   const remaining = getRemainingTime(file.deletedAt);
-                  const FileIconComponent = getFileIcon(file.mimeType);
                   const isRestoring = restoringId === file.id;
                   return (
                     <TableRow key={file.id}>
                       <TableCell className="font-medium">
                         <div className="flex min-w-0 items-center gap-3">
                           <div className="hidden shrink-0 rounded border border-border/40 bg-muted/60 p-2 sm:block">
-                            <FileIconComponent className="size-4 text-muted-foreground" />
+                            <MimeIcon mimeType={file.mimeType} className="size-4 text-muted-foreground" />
                           </div>
                           <div className="flex min-w-0 flex-col">
                             <span className="truncate" title={file.displayName}>

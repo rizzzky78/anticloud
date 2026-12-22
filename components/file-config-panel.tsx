@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   Sheet,
   SheetContent,
@@ -26,7 +26,8 @@ import {
   revokePermanentToken,
   setFilePassword,
 } from "@/actions/file-config";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { FILE_PASSWORD_MAX, FILE_PASSWORD_MIN } from "@/lib/password-policy";
 import { Input } from "@/components/ui/input";
 import {
@@ -60,6 +61,27 @@ interface FileConfigPanelProps {
   onSuccess: () => void;
 }
 
+/** Address of a permanent URL token (the generator returns the authoritative one). */
+function permanentUrlFor(token: string | null): string | null {
+  return token && typeof window !== "undefined" ? `${window.location.origin}/api/files/p/${token}` : null;
+}
+
+/** Time left until an expiry, for the badge. */
+function getCountdownText(expiryDate: Date | undefined) {
+  if (!expiryDate) return null;
+  const diff = expiryDate.getTime() - Date.now();
+  if (diff <= 0) return "Expired";
+
+  const days = Math.floor(diff / (24 * 3600 * 1000));
+  if (days > 0) return `expires in ${days}d`;
+
+  const hours = Math.floor(diff / (3600 * 1000));
+  if (hours > 0) return `expires in ${hours}h`;
+
+  const mins = Math.floor(diff / (60 * 1000));
+  return `expires in ${mins}m`;
+}
+
 export function FileConfigPanel({
   file,
   userRole,
@@ -74,7 +96,9 @@ export function FileConfigPanel({
   const [permanentToken, setPermanentToken] = useState<string | null>(
     file.permanentUrlToken,
   );
-  const [permanentUrl, setPermanentUrl] = useState<string | null>(null);
+  const [permanentUrl, setPermanentUrl] = useState<string | null>(() =>
+    permanentUrlFor(file.permanentUrlToken),
+  );
   const [expiryDate, setExpiryDate] = useState<Date | undefined>(
     file.expiresAt ? new Date(file.expiresAt) : undefined,
   );
@@ -87,26 +111,16 @@ export function FileConfigPanel({
   const isSuperadmin = userRole === "SUPERADMIN";
 
   // Re-sync state with file prop when sheet opens
-  useEffect(() => {
-    if (isOpen) {
-      setIsReadOnlyState(file.isReadOnly);
-      setIsMentionRestrictedState(file.isMentionRestricted);
-      setPermanentToken(file.permanentUrlToken);
-      setExpiryDate(file.expiresAt ? new Date(file.expiresAt) : undefined);
-      setCopied(false);
-      setHasPassword(file.hasPassword);
-      setNewPassword("");
-
-      if (file.permanentUrlToken) {
-        // Approximate URL derivation (it will also resolve properly from generator)
-        setPermanentUrl(
-          `${window.location.origin}/api/files/p/${file.permanentUrlToken}`,
-        );
-      } else {
-        setPermanentUrl(null);
-      }
-    }
-  }, [isOpen, file]);
+  if (useChanged(isOpen, file) && isOpen) {
+    setIsReadOnlyState(file.isReadOnly);
+    setIsMentionRestrictedState(file.isMentionRestricted);
+    setPermanentToken(file.permanentUrlToken);
+    setPermanentUrl(permanentUrlFor(file.permanentUrlToken));
+    setExpiryDate(file.expiresAt ? new Date(file.expiresAt) : undefined);
+    setCopied(false);
+    setHasPassword(file.hasPassword);
+    setNewPassword("");
+  }
 
   const handleTTLChange = (date: Date | undefined) => {
     setExpiryDate(date);
@@ -118,8 +132,8 @@ export function FileConfigPanel({
         }));
         toast.success(date ? "Expiration date updated" : "Expiration cleared");
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to set expiration date");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to set expiration date"));
         // Revert
         setExpiryDate(file.expiresAt ? new Date(file.expiresAt) : undefined);
       }
@@ -135,8 +149,8 @@ export function FileConfigPanel({
           checked ? "File set to read-only" : "File read-only flag lifted",
         );
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to toggle read-only");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to toggle read-only"));
         setIsReadOnlyState(file.isReadOnly); // Revert
       }
     });
@@ -156,8 +170,8 @@ export function FileConfigPanel({
             : "File access gating removed",
         );
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to toggle mention restriction");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to toggle mention restriction"));
         setIsMentionRestrictedState(file.isMentionRestricted); // Revert
       }
     });
@@ -175,8 +189,8 @@ export function FileConfigPanel({
         setNewPassword("");
         toast.success(password ? "Access password saved" : "Access password removed");
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to update password");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to update password"));
       }
     });
   };
@@ -189,8 +203,8 @@ export function FileConfigPanel({
         setPermanentUrl(res.url);
         toast.success("Permanent link generated");
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to generate link");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to generate link"));
       }
     });
   };
@@ -203,8 +217,8 @@ export function FileConfigPanel({
         setPermanentUrl(null);
         toast.success("Permanent link revoked");
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to revoke link");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to revoke link"));
       }
     });
   };
@@ -217,23 +231,7 @@ export function FileConfigPanel({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Calculate countdown helper
-  const getCountdownText = () => {
-    if (!expiryDate) return null;
-    const diff = expiryDate.getTime() - Date.now();
-    if (diff <= 0) return "Expired";
-
-    const days = Math.floor(diff / (24 * 3600 * 1000));
-    if (days > 0) return `expires in ${days}d`;
-
-    const hours = Math.floor(diff / (3600 * 1000));
-    if (hours > 0) return `expires in ${hours}h`;
-
-    const mins = Math.floor(diff / (60 * 1000));
-    return `expires in ${mins}m`;
-  };
-
-  const countdownText = getCountdownText();
+  const countdownText = getCountdownText(expiryDate);
 
   return (
     <Sheet open={isOpen} onOpenChange={onOpenChange}>

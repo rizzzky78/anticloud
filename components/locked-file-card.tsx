@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { UnlockForm } from "@/components/unlock-form";
 import { formatBytes } from "@/lib/format";
 
@@ -9,13 +9,12 @@ export function LockedFileCard({
 }: {
   file: { id: string; displayName: string; mimeType: string; size: string };
 }) {
-  const Icon = getFileIcon(file.mimeType);
   return (
     <Card className="w-full max-w-lg mx-auto">
       <CardHeader>
         <div className="flex items-start gap-3">
           <div className="rounded-lg border bg-muted/60 p-3">
-            <Icon className="size-6 text-muted-foreground" />
+            <MimeIcon mimeType={file.mimeType} className="size-6 text-muted-foreground" />
           </div>
           <div className="min-w-0 space-y-1">
             <CardTitle className="break-words text-base leading-snug">

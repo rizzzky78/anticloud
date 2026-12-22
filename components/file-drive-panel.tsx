@@ -36,7 +36,7 @@ import {
   unlinkFileFromDrive,
   type FileDriveState,
 } from "@/actions/google-drive";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 
 const POLL_MS = 3000;
 
@@ -81,8 +81,8 @@ export function FileDrivePanel({ fileId, version, name }: { fileId: string; vers
       await fn();
       if (success) toast.success(success);
       await load();
-    } catch (err: any) {
-      toast.error(err?.message || "Google Drive request failed");
+    } catch (err) {
+      toast.error(errorMessage(err, "Google Drive request failed"));
     } finally {
       setBusy(false);
     }

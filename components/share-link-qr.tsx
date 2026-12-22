@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { toDataURL } from "qrcode";
 import { Check, Copy, Download, Loader2, Share } from "lucide-react";
 import { toast } from "sonner";
+import { useChanged } from "@/hooks/use-changed";
+import { useClientValue } from "@/hooks/use-client-value";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,11 +32,7 @@ export function useCopy(): [string | null, (key: string, text: string) => Promis
 
 /** True when the browser offers the native share sheet (mostly mobile). */
 export function useCanShare(): boolean {
-  const [canShare, setCanShare] = useState(false);
-  useEffect(() => {
-    setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
-  }, []);
-  return canShare;
+  return useClientValue(() => typeof navigator.share === "function", false);
 }
 
 /** Open the native share sheet; a dismissed sheet is not an error. */
@@ -58,8 +56,8 @@ export function ShareLinkQrDialog({ url, title, onOpenChange }: ShareLinkQrDialo
   const [copied, copy] = useCopy();
   const canShare = useCanShare();
 
+  if (useChanged(url)) setDataUrl(null);
   useEffect(() => {
-    setDataUrl(null);
     if (!url) return;
     let cancelled = false;
     toDataURL(url, { width: 512, margin: 2, errorCorrectionLevel: "M" })

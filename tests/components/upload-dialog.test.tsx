@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
+import { findUploadConflicts } from "@/actions/folders";
 import { UploadDialog } from "@/components/upload-dialog";
 import { cancelAllUploads, clearInactiveUploads, useUploads } from "@/lib/upload-queue";
-import { setup } from "../helpers/components-render";
+import { ok, setup } from "../helpers/components-render";
 import { FakeXhr } from "../helpers/components-xhr";
 
 vi.mock("sonner", () => import("../helpers/components-sonner"));
-vi.mock("@/actions/folders", () => ({ createFolder: vi.fn() }));
+vi.mock("@/actions/folders", () => ({ createFolder: vi.fn(), findUploadConflicts: vi.fn() }));
 // The real picker validates against server actions; a plain input stands in.
 vi.mock("@/components/folder-picker", async () => {
   const { useEffect } = await import("react");
@@ -40,6 +41,7 @@ vi.mock("@/components/folder-picker", async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(findUploadConflicts).mockResolvedValue(ok([]));
   FakeXhr.reset();
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
 });
@@ -96,19 +98,20 @@ describe("<UploadDialog>", () => {
     expect(screen.getByText("Selected (1 files)")).toBeInTheDocument();
   });
 
-  it("adds files dropped on the drop zone", () => {
+  it("adds files dropped on the drop zone", async () => {
     renderDialog();
-    const zone = screen.getByText("Drag & drop files here, or click to browse").parentElement!;
+    const zone = screen.getByText("Drag & drop files or folders here, or click to browse").parentElement!;
     fireEvent.drop(zone, { dataTransfer: { files: [txt("dropped.txt")] } });
-    expect(screen.getByTitle("dropped.txt")).toBeInTheDocument();
+    expect(await screen.findByTitle("dropped.txt")).toBeInTheDocument();
   });
 
-  it("refuses files over the 2 GiB limit", () => {
+  it("refuses files over the 2 GiB limit", async () => {
     renderDialog();
     const huge = txt("huge.iso");
     Object.defineProperty(huge, "size", { value: 2 * 1024 * 1024 * 1024 + 1 });
-    const zone = screen.getByText("Drag & drop files here, or click to browse").parentElement!;
+    const zone = screen.getByText("Drag & drop files or folders here, or click to browse").parentElement!;
     fireEvent.drop(zone, { dataTransfer: { files: [huge, txt("ok.txt")] } });
+    expect(await screen.findByTitle("ok.txt")).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("File huge.iso exceeds the 2 GiB upload limit.");
     expect(screen.queryByTitle("huge.iso")).not.toBeInTheDocument();
   });
@@ -119,7 +122,8 @@ describe("<UploadDialog>", () => {
     await user.upload(fileInput, a);
     await user.click(screen.getByRole("button", { name: "Start Uploading" }));
 
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(findUploadConflicts).toHaveBeenCalledWith({ entries: [{ folderPath: "/docs/", name: "résumé ä.txt" }] });
     expect(toast.info).toHaveBeenCalledWith("Uploading 1 file in the background");
     expect(FakeXhr.last.method).toBe("POST");
     expect(FakeXhr.last.url).toBe("/api/files/upload");
@@ -145,6 +149,7 @@ describe("<UploadDialog>", () => {
     await user.upload(fileInput, txt("a.txt"));
     const before = Date.now();
     await user.click(screen.getByRole("button", { name: "Start Uploading" }));
+    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
     const h = FakeXhr.last.headers;
     expect(h["X-Folder-Path"]).toBe(encodeURIComponent("/a/b"));
     expect(h["X-Visibility"]).toBe("PUBLIC");
@@ -181,6 +186,7 @@ describe("<UploadDialog>", () => {
     await user.upload(folderInput, f);
     expect(screen.getByTitle("proj/src/a.txt")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start Uploading" }));
+    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
     expect(FakeXhr.last.headers["X-Folder-Path"]).toBe(encodeURIComponent("/docs/proj/src"));
   });
 

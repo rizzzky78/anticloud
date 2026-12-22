@@ -82,7 +82,7 @@ describe("<AvatarUploader>", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Unsupported image type"));
     expect(routerMock.refresh).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Upload picture" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Upload picture" })).toBeEnabled());
   });
 
   it("uses a generic message when the error body is not JSON", async () => {
@@ -107,7 +107,7 @@ describe("<AvatarUploader>", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/account/avatar", { method: "DELETE" });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Profile picture removed"));
     expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Upload picture" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Upload picture" })).toBeEnabled());
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   });
 
@@ -116,7 +116,7 @@ describe("<AvatarUploader>", () => {
     const { user } = setup(<AvatarUploader image="/api/avatars/u1" name="Alice" initials="AL" />);
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to remove picture"));
-    expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled());
     expect(routerMock.refresh).not.toHaveBeenCalled();
   });
 });

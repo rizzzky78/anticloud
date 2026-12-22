@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { z } from "zod";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -68,10 +70,10 @@ function ProfileCard({ user }: { user: ProfileUser }) {
   const [updating, setUpdating] = useState(false);
 
   // Re-sync when the session reloads with fresh values (e.g. after saving).
-  useEffect(() => {
+  if (useChanged(user.name, user.username)) {
     setName(user.name || "");
     setUsername(user.username || "");
-  }, [user.name, user.username]);
+  }
 
   const isDirty = name !== (user.name || "") || username !== (user.username || "");
 
@@ -102,13 +104,13 @@ function ProfileCard({ user }: { user: ProfileUser }) {
 
       if (Object.keys(updates).length > 0) {
         const { error } = await authClient.updateUser(updates);
-        if (error) throw new Error(error.message || "Failed to update profile");
+        if (error) throw new Error(errorMessage(error, "Failed to update profile"));
       }
 
       toast.success("Profile updated successfully!", { id: toastId });
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update profile", { id: toastId });
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to update profile"), { id: toastId });
     } finally {
       setUpdating(false);
     }

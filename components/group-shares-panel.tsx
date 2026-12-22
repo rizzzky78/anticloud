@@ -21,7 +21,7 @@ import {
   type FileGroupGrant,
   type GroupSummary,
 } from "@/actions/groups";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 
 type ShareRole = "VIEWER" | "EDITOR" | "ADMIN";
 
@@ -57,22 +57,25 @@ export function GroupSharesPanel({ fileId, canManage, onChanged }: GroupSharesPa
   const [expiry, setExpiry] = useState("never");
   const [isPending, startTransition] = useTransition();
 
-  const load = useCallback(async () => {
-    try {
-      const [g, all] = await Promise.all([
+  const load = useCallback(
+    () =>
+      Promise.all([
         getFileGroupPermissions({ fileId }).then(unwrap),
         canManage ? listGroups().then(unwrap) : Promise.resolve([]),
-      ]);
-      setGrants(g);
-      setGroups(all);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load group shares");
-      setGrants([]);
-    }
-  }, [fileId, canManage]);
+      ])
+        .then(([g, all]) => {
+          setGrants(g);
+          setGroups(all);
+        })
+        .catch((err: unknown) => {
+          toast.error(errorMessage(err, "Failed to load group shares"));
+          setGrants([]);
+        }),
+    [fileId, canManage],
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const share = (targetGroupId: string, targetRole: ShareRole, expiresAt: string | null) =>

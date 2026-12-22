@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import {
   getFilePermissions,
   grantFileRole,
   revokeFileRole,
 } from "@/actions/roles";
 import { searchUsers } from "@/actions/users";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { canManage } from "@/lib/ui-access";
 import { GroupSharesPanel } from "@/components/group-shares-panel";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -63,10 +64,10 @@ import type { FileMetaRecord } from "@/lib/api/types";
 interface ShareGrantUser {
   id: string;
   name: string;
-  email: string;
-  image: string | null;
-  username: string | null;
-  role: string;
+  /** Absent on search hits: the directory search does not disclose it. */
+  email?: string;
+  image?: string | null;
+  username?: string | null;
 }
 
 /** Share tiers offered to managers (ADMIN = "Manager"). */
@@ -162,36 +163,37 @@ export function FileSharingPanel({
     canManageSharing ?? canManage({ ...file, isReadOnly: false }, currentUserId, currentUserRole);
 
   // Fetch permissions
-  const fetchPermissions = async () => {
-    try {
-      setLoading(true);
-      const res = unwrap(await getFilePermissions({ fileId }));
-      // Map/cast to local type safely
-      setPermissions(res as any);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to load sharing settings");
-    } finally {
-      setLoading(false);
-    }
+  const loadPermissions = useCallback(
+    () =>
+      getFilePermissions({ fileId })
+        .then((result) => setPermissions(unwrap(result)))
+        .catch((err: unknown) => toast.error(errorMessage(err, "Failed to load sharing settings")))
+        .finally(() => setLoading(false)),
+    [fileId],
+  );
+  /** Reload after a change, showing the loading state. */
+  const fetchPermissions = () => {
+    setLoading(true);
+    void loadPermissions();
   };
 
+  if (useChanged(fileId)) setLoading(true);
   useEffect(() => {
-    fetchPermissions();
-  }, [fileId]);
+    void loadPermissions();
+  }, [loadPermissions]);
 
   // Debounced search for users
+  const hasUserQuery = !!userQuery.trim();
+  if (useChanged(hasUserQuery) && !hasUserQuery) setUserSearchResults([]);
   useEffect(() => {
-    if (!userQuery.trim()) {
-      setUserSearchResults([]);
-      return;
-    }
+    if (!userQuery.trim()) return;
 
     const delayDebounce = setTimeout(async () => {
       setSearchingUsers(true);
       try {
         const users = unwrap(await searchUsers(userQuery.trim()));
         // Filter out file owner and users who already have explicit permission
-        const filtered = (users as ShareGrantUser[]).filter(
+        const filtered = users.filter(
           (u) =>
             u.id !== file.ownerId &&
             !permissions.some((p) => p.userId === u.id),
@@ -231,8 +233,8 @@ export function FileSharingPanel({
         setIsSearchOpen(false);
         fetchPermissions();
         if (onSuccess) onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to grant permission");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to grant permission"));
       }
     });
   };
@@ -250,8 +252,8 @@ export function FileSharingPanel({
         toast.success(`${grant.user.name} is now ${roleLabel(role)}`);
         fetchPermissions();
         if (onSuccess) onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to update access");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to update access"));
       }
     });
   };
@@ -269,8 +271,8 @@ export function FileSharingPanel({
         setRevokeTarget(null);
         fetchPermissions();
         if (onSuccess) onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to revoke permission");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to revoke permission"));
       }
     });
   };

@@ -19,6 +19,7 @@ import "katex/dist/katex.min.css";
 import { PreviewStatus } from "@/components/office-preview";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { useChanged } from "@/hooks/use-changed";
 
 /**
  * Rendered Markdown (GFM, math, frontmatter, highlighted code). The file is
@@ -31,9 +32,9 @@ type TextState = { status: "loading" } | { status: "error" } | { status: "ready"
 
 function useFileText(src: string): TextState {
   const [state, setState] = useState<TextState>({ status: "loading" });
+  if (useChanged(src)) setState({ status: "loading" });
   useEffect(() => {
     const controller = new AbortController();
-    setState({ status: "loading" });
     fetch(src, { signal: controller.signal, credentials: "same-origin" })
       .then((res) => {
         if (!res.ok) throw new Error(String(res.status));

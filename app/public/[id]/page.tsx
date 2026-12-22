@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
 import { AppError } from "@/lib/result";
 import { formatBytes, formatDate } from "@/lib/format";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { LockedFileCard } from "@/components/locked-file-card";
 import { FilePreview } from "@/components/file-preview";
 import { Button } from "@/components/ui/button";
@@ -69,7 +69,6 @@ export default async function PublicFilePage({ params }: PageProps) {
   const blocked = file.blocked;
   const src = `/api/files/${file.id}`;
   const mime = file.mimeType;
-  const Icon = getFileIcon(mime);
 
   return (
     <>
@@ -78,7 +77,7 @@ export default async function PublicFilePage({ params }: PageProps) {
         <CardHeader className="space-y-3">
           <div className="flex items-start gap-3">
             <div className="hidden shrink-0 rounded-lg border bg-muted/60 p-3 sm:block">
-              <Icon className="size-6 text-muted-foreground" />
+              <MimeIcon mimeType={mime} className="size-6 text-muted-foreground" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <CardTitle className="text-base leading-snug break-words sm:text-lg" role="heading" aria-level={1}>

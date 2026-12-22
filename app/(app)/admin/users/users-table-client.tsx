@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -57,7 +57,8 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { setSystemRole } from "@/actions/roles";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { formatDate } from "@/lib/format";
 import { Role } from "@prisma/client";
 
@@ -95,9 +96,7 @@ export function UsersTableClient({
   const router = useRouter();
   const [users, setUsers] = useState<UserItem[]>(initialUsers);
   // Server refreshes (after create/disable/delete) deliver new props.
-  useEffect(() => {
-    setUsers(initialUsers);
-  }, [initialUsers]);
+  if (useChanged(initialUsers)) setUsers(initialUsers);
   const [quotaUser, setQuotaUser] = useState<UserItem | null>(null);
   const [quotaMode, setQuotaMode] = useState<QuotaMode>("default");
   const [quotaMb, setQuotaMb] = useState("");
@@ -234,8 +233,8 @@ export function UsersTableClient({
 
         toast.success(`Successfully updated ${userName}'s role to ${newRole}`);
         router.refresh();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to update role");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to update role"));
       } finally {
         setPendingChange(null);
         setConfirmOpen(false);
@@ -496,7 +495,7 @@ export function UsersTableClient({
             </AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to change{" "}
-              <strong>{pendingChange?.userName}</strong>'s role from{" "}
+              <strong>{pendingChange?.userName}</strong>&apos;s role from{" "}
               <strong className="uppercase">{pendingChange?.oldRole}</strong> to{" "}
               <strong className="uppercase text-foreground font-bold">
                 {pendingChange?.newRole}

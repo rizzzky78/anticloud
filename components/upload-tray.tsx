@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { formatBytes } from "@/lib/format";
 import {
   useUploads,
@@ -227,12 +227,11 @@ function UploadRow({
   onRetry: () => void;
   onChooseFile: () => void;
 }) {
-  const Icon = getFileIcon(task.type || "application/octet-stream");
   const isActive = task.status === "queued" || task.status === "uploading";
 
   return (
     <li className="flex items-start gap-3 px-4 py-2.5 text-sm">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <MimeIcon mimeType={task.type || "application/octet-stream"} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 items-baseline justify-between gap-2">
           <span className="min-w-0 truncate font-medium" title={`${task.folderPath}/${task.name}`}>

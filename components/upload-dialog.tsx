@@ -46,7 +46,8 @@ import { toast } from "sonner";
 import { formatBytes } from "@/lib/format";
 import { FolderPicker, choicePath, type FolderChoice } from "@/components/folder-picker";
 import { createFolder, findUploadConflicts, type UploadConflict } from "@/actions/folders";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { enqueueUploads, newClientId, type UploadEntry } from "@/lib/upload-queue";
 import { nextFreeName, UPLOAD_CONFLICT_BATCH } from "@/lib/paths";
 import { FILE_PASSWORD_MAX, FILE_PASSWORD_MIN } from "@/lib/password-policy";
@@ -197,17 +198,32 @@ export async function readDroppedFiles(dataTransfer: DataTransfer): Promise<Pick
   return picked;
 }
 
-/** Drop files over the per-file upload limit, telling the user which. */
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
+
+/** Queue entries for the picked files within the per-file upload limit. */
 function toPending(picked: PickedFile[]): PendingFile[] {
-  const out: PendingFile[] = [];
-  for (const { file, relativeDir } of picked) {
-    if (file.size > 2 * 1024 * 1024 * 1024) {
-      toast.error(`File ${file.name} exceeds the 2 GiB upload limit.`);
-      continue;
-    }
-    out.push({ id: newClientId(), file, relativeDir });
+  return picked
+    .filter(({ file }) => file.size <= MAX_UPLOAD_BYTES)
+    .map(({ file, relativeDir }) => ({ id: newClientId(), file, relativeDir }));
+}
+
+/** Tell the user which picked files `toPending` drops. */
+function reportOversize(picked: PickedFile[]) {
+  for (const { file } of picked) {
+    if (file.size > MAX_UPLOAD_BYTES) toast.error(`File ${file.name} exceeds the 2 GiB upload limit.`);
   }
-  return out;
+}
+
+/**
+ * Resolve the selected TTL to an absolute ISO expiry, or null for "never".
+ * Computed at start time so relative presets are anchored to the upload moment.
+ */
+function resolveExpiresAt(preset: TtlPreset, customExpiry: Date | undefined): string | null {
+  if (preset === "never") return null;
+  if (preset === "custom") {
+    return customExpiry && customExpiry.getTime() > Date.now() ? customExpiry.toISOString() : null;
+  }
+  return new Date(Date.now() + TTL_PRESET_MS[preset]).toISOString();
 }
 
 /**
@@ -230,7 +246,7 @@ export function UploadDialog({
   const [password, setPassword] = useState("");
   const [ttlPreset, setTtlPreset] = useState<TtlPreset>("never");
   const [customExpiry, setCustomExpiry] = useState<Date | undefined>(undefined);
-  const [queue, setQueue] = useState<PendingFile[]>([]);
+  const [queue, setQueue] = useState<PendingFile[]>(() => toPending(initialFiles ?? []));
   // True only while a new destination folder is being created.
   const [isStarting, setIsStarting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -239,32 +255,19 @@ export function UploadDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
+  if (useChanged(isOpen, currentFolderPath, initialFiles) && isOpen) {
+    setDestination({ parent: currentFolderPath, newName: null });
+    setVisibility("PRIVATE");
+    setPassword("");
+    setTtlPreset("never");
+    setCustomExpiry(undefined);
+    setQueue(toPending(initialFiles ?? []));
+    setIsStarting(false);
+    setReview(null);
+  }
   useEffect(() => {
-    if (isOpen) {
-      setDestination({ parent: currentFolderPath, newName: null });
-      setVisibility("PRIVATE");
-      setPassword("");
-      setTtlPreset("never");
-      setCustomExpiry(undefined);
-      setQueue(initialFiles ? toPending(initialFiles) : []);
-      setIsStarting(false);
-      setReview(null);
-    }
-  }, [isOpen, currentFolderPath, initialFiles]);
-
-  /**
-   * Resolve the selected TTL to an absolute ISO expiry, or null for "never".
-   * Computed at start time so relative presets are anchored to the upload moment.
-   */
-  const resolveExpiresAt = (): string | null => {
-    if (ttlPreset === "never") return null;
-    if (ttlPreset === "custom") {
-      return customExpiry && customExpiry.getTime() > Date.now()
-        ? customExpiry.toISOString()
-        : null;
-    }
-    return new Date(Date.now() + TTL_PRESET_MS[ttlPreset]).toISOString();
-  };
+    if (isOpen && initialFiles) reportOversize(initialFiles);
+  }, [isOpen, initialFiles]);
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -278,6 +281,7 @@ export function UploadDialog({
 
   // `relativeDir` recreates the picked/dropped folder tree under the destination.
   const addFilesToQueue = (picked: PickedFile[]) => {
+    reportOversize(picked);
     const newItems = toPending(picked);
     setQueue((prev) => [...prev, ...newItems]);
   };
@@ -308,10 +312,8 @@ export function UploadDialog({
       toast.error("Choose a destination folder you can upload to.");
       return;
     }
-    if (
-      ttlPreset === "custom" &&
-      (!customExpiry || customExpiry.getTime() <= Date.now())
-    ) {
+    const expiresAt = resolveExpiresAt(ttlPreset, customExpiry);
+    if (ttlPreset === "custom" && !expiresAt) {
       toast.error("Pick a future expiration date, or choose “Never expires”.");
       return;
     }
@@ -323,7 +325,7 @@ export function UploadDialog({
       return;
     }
 
-    const options = { visibility, password, expiresAt: resolveExpiresAt() };
+    const options = { visibility, password, expiresAt };
     let basePath = choicePath(destination);
     if (!destination.newName) {
       // A folder created by this upload is empty: only existing ones can clash.
@@ -338,7 +340,7 @@ export function UploadDialog({
         }
       } catch (err) {
         setIsStarting(false);
-        toast.error(err instanceof Error ? err.message : "Could not check for existing files");
+        toast.error(errorMessage(err, "Could not check for existing files"));
         return;
       }
       launch(entries, options);
@@ -354,7 +356,7 @@ export function UploadDialog({
       toast.success(`Folder "${destination.newName}" created`);
     } catch (err) {
       setIsStarting(false);
-      toast.error(err instanceof Error ? err.message : "Could not create the folder");
+      toast.error(errorMessage(err, "Could not create the folder"));
       return;
     }
     launch(toEntries(basePath), options);

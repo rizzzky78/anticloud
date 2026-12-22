@@ -461,20 +461,23 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const { data, error } = await authClient.listSessions();
-    if (error) {
-      toast.error(error.message || "Failed to load sessions");
-      setSessions([]);
-      return;
-    }
-    const rows = (data ?? []) as SessionRow[];
-    rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    setSessions(rows);
-  }, []);
+  const load = useCallback(
+    () =>
+      authClient.listSessions().then(({ data, error }) => {
+        if (error) {
+          toast.error(error.message || "Failed to load sessions");
+          setSessions([]);
+          return;
+        }
+        const rows = (data ?? []) as SessionRow[];
+        rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        setSessions(rows);
+      }),
+    [],
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const revoke = async (token: string) => {

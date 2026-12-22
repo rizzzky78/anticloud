@@ -17,7 +17,7 @@ import {
   markAllRead,
   getUnreadCount,
 } from "@/actions/notifications";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 
 interface NotificationItem {
   id: string;
@@ -41,22 +41,20 @@ export function NotificationsPopover() {
   const [isPending, startTransition] = useTransition();
 
   // Load unread count
-  const loadUnreadCount = useCallback(async () => {
-    try {
-      const count = unwrap(await getUnreadCount());
-      setUnreadCount(count);
-    } catch (err) {
-      console.error("Failed to load unread count", err);
-    }
-  }, []);
+  const loadUnreadCount = useCallback(
+    () =>
+      getUnreadCount()
+        .then((result) => setUnreadCount(unwrap(result)))
+        .catch((err: unknown) => console.error("Failed to load unread count", err)),
+    [],
+  );
 
   // Load recent notifications
   const loadNotifications = useCallback(async () => {
     setLoading(true);
     try {
       const data = unwrap(await getNotifications({ limit: 10 }));
-      // Map Date objects to string if they are serialized
-      setNotifications(data.notifications as any);
+      setNotifications(data.notifications);
     } catch (err) {
       console.error("Failed to load notifications", err);
     } finally {
@@ -143,8 +141,8 @@ export function NotificationsPopover() {
         router.push(`/files/${fileId}`);
       }
       setIsOpen(false);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to mark notification as read");
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to mark notification as read"));
     }
   };
 
@@ -158,8 +156,8 @@ export function NotificationsPopover() {
         setUnreadCount(0);
         toast.success("All notifications marked as read");
         router.refresh();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to mark all notifications as read");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to mark all notifications as read"));
       }
     });
   };

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Globe, KeyRound } from "lucide-react";
 import { api, call } from "@/lib/api/client";
+import { toFilePage } from "@/lib/api/types";
 import { formatBytes, formatDate } from "@/lib/format";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import {
@@ -37,7 +38,7 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
   const currentPage = Math.max(1, parseInt(page, 10) || 1);
 
   /** `view=public` lists as an anonymous visitor even when the forwarded cookie is signed in. */
-  const page = await call(
+  const listing = await call(
     api.GET("/api/files", {
       params: {
         query: {
@@ -49,7 +50,9 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
       },
     }),
   );
-  const buckets = "buckets" in page ? page.buckets : [];
+  /** The public view always answers with buckets; the `{ files }` shape is the trash view's. */
+  if (!("buckets" in listing)) throw new Error("GET /api/files answered without buckets");
+  const { buckets } = toFilePage(listing);
   const files = buckets.flatMap((b) => b.files);
   const hasNextPage = files.length === PAGE_SIZE;
 
@@ -79,7 +82,6 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
             </TableHeader>
             <TableBody>
               {files.map((file) => {
-                const Icon = getFileIcon(file.mimeType);
                 return (
                   <TableRow key={file.id}>
                     <TableCell>
@@ -87,7 +89,7 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
                         href={`/public/${file.id}`}
                         className="-my-2 flex min-h-11 min-w-0 items-center gap-2 rounded-sm py-2 font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
-                        <Icon className="size-4 shrink-0 text-muted-foreground" />
+                        <MimeIcon mimeType={file.mimeType} className="size-4 shrink-0 text-muted-foreground" />
                         <span className="truncate">{file.displayName}</span>
                         {file.hasPassword && (
                           <KeyRound

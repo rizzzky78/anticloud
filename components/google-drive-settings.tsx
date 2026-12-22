@@ -41,7 +41,7 @@ import {
   retryFailedDriveSyncs,
   type DriveStatus,
 } from "@/actions/google-drive";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 
 /** Same card treatment as the rest of the settings page. */
 const CARD_CLASS = "border border-border/80 shadow-xs";
@@ -124,7 +124,7 @@ export function GoogleDriveSettings() {
     });
     // On success the browser is redirected to Google; only errors return here.
     if (error) {
-      toast.error(error.message || "Could not start Google sign-in");
+      toast.error(errorMessage(error, "Could not start Google sign-in"));
       setBusy(false);
     }
   };
@@ -141,8 +141,8 @@ export function GoogleDriveSettings() {
       setDisconnectOpen(false);
       setRemoveCopies(false);
       load();
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to disconnect Google Drive");
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to disconnect Google Drive"));
     } finally {
       setBusy(false);
     }
@@ -154,8 +154,8 @@ export function GoogleDriveSettings() {
       const { queued } = unwrap(await retryFailedDriveSyncs());
       toast.success(`Retrying ${queued} file${queued === 1 ? "" : "s"}`);
       load();
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to retry");
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to retry"));
     } finally {
       setBusy(false);
     }

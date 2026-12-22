@@ -19,11 +19,20 @@ for (const prop of ["textTracks", "audioTracks", "videoTracks"] as const) {
 }
 
 type Props = React.ComponentProps<typeof SharedFileView>;
-function renderView(props: Partial<Props> & { mimeType?: string; displayName?: string } = {}) {
-  const { mimeType = "application/pdf", displayName = "report.pdf", ...rest } = props;
+type SharedFile = Props["file"];
+/** `previewKind` and `blocked` are decided by the Rust API, so each case states what it answers. */
+function renderView(props: Partial<Omit<Props, "file">> & Partial<SharedFile> = {}) {
+  const {
+    mimeType = "application/pdf",
+    displayName = "report.pdf",
+    size = String(3 * 1024 * 1024),
+    previewKind = "pdf",
+    blocked = false,
+    ...rest
+  } = props;
   return render(
     <SharedFileView
-      file={{ displayName, mimeType, size: BigInt(3 * 1024 * 1024) }}
+      file={{ displayName, mimeType, size, previewKind, blocked }}
       contentUrl="/api/s/tok123"
       allowDownload
       sharedBy={null}
@@ -45,10 +54,10 @@ describe("<SharedFileView>", () => {
   });
 
   it("shows sharer, expiry and remaining downloads", () => {
-    const expiresAt = new Date("2027-03-01T00:00:00.000Z");
+    const expiresAt = "2027-03-01T00:00:00.000Z";
     renderView({ sharedBy: "Ana Lima", expiresAt, downloadsLeft: 2 });
     expect(screen.getByText("Shared by Ana Lima")).toBeInTheDocument();
-    expect(screen.getByText(`Expires ${formatDate(expiresAt.toISOString())}`)).toBeInTheDocument();
+    expect(screen.getByText(`Expires ${formatDate(expiresAt)}`)).toBeInTheDocument();
     expect(screen.getByText("2 downloads left")).toBeInTheDocument();
     expect(screen.queryByText("View only")).not.toBeInTheDocument();
   });
@@ -74,33 +83,40 @@ describe("<SharedFileView>", () => {
   });
 
   it("sandboxes text previews", () => {
-    renderView({ mimeType: "text/plain; charset=utf-8", displayName: "notes.txt" });
+    renderView({ mimeType: "text/plain; charset=utf-8", displayName: "notes.txt", previewKind: "text" });
     const frame = screen.getByTitle("notes.txt");
     expect(frame).toHaveAttribute("sandbox", "");
     expect(frame).toHaveAttribute("src", "/api/s/tok123?preview=1");
   });
 
   it("appends preview=1 to a folder-file URL that already has a query", () => {
-    renderView({ mimeType: "image/png", displayName: "cat.png", contentUrl: "/api/s/tok123?file=f%201" });
+    renderView({ mimeType: "image/png", displayName: "cat.png", previewKind: "image", contentUrl: "/api/s/tok123?file=f%201" });
     expect(screen.getByRole("img", { name: "cat.png" })).toHaveAttribute("src", "/api/s/tok123?file=f%201&preview=1");
     expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/s/tok123?file=f%201");
   });
 
   it("plays video and audio inline", () => {
-    const { container, unmount } = renderView({ mimeType: "video/mp4", displayName: "clip.mp4" });
+    const { container, unmount } = renderView({ mimeType: "video/mp4", displayName: "clip.mp4", previewKind: "video" });
     expect(container.querySelector("video")).toHaveAttribute("src", "/api/s/tok123?preview=1");
     unmount();
-    const audio = renderView({ mimeType: "audio/mpeg", displayName: "song.mp3" });
+    const audio = renderView({ mimeType: "audio/mpeg", displayName: "song.mp3", previewKind: "audio" });
     expect(audio.container.querySelector("audio")).toHaveAttribute("aria-label", "song.mp3");
   });
 
   it("explains when a file can be neither previewed nor downloaded", () => {
-    renderView({ mimeType: "application/zip", displayName: "a.zip", allowDownload: false });
+    renderView({ mimeType: "application/zip", displayName: "a.zip", previewKind: null, allowDownload: false });
     expect(screen.getByText("This file type cannot be previewed, and the owner has turned off downloads.")).toBeInTheDocument();
   });
 
+  it("withholds a file the antivirus gate blocks: no preview, no download, no reason", () => {
+    const { container } = renderView({ blocked: true, previewKind: null });
+    expect(screen.getByText("This file is not available for download right now.")).toBeInTheDocument();
+    expect(container.querySelector("iframe, img, video, audio")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Download" })).not.toBeInTheDocument();
+  });
+
   it("offers only the download for non-previewable files when allowed", () => {
-    const { container } = renderView({ mimeType: "application/zip", displayName: "a.zip" });
+    const { container } = renderView({ mimeType: "application/zip", displayName: "a.zip", previewKind: null });
     expect(container.querySelector("iframe, img, video, audio")).toBeNull();
     expect(screen.getByRole("link", { name: "Download" })).toBeInTheDocument();
     expect(screen.queryByText(/cannot be previewed/)).not.toBeInTheDocument();

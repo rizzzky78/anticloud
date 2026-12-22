@@ -2,7 +2,7 @@ import { Clock, Download, Eye, ShieldAlert, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { ImageViewer, VideoPlayer, AudioPlayer } from "@/components/file-media-viewer";
 import { formatBytes, formatDate } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
@@ -31,7 +31,6 @@ export function SharedFileView({
   expiresAt,
   downloadsLeft,
 }: SharedFileViewProps) {
-  const Icon = getFileIcon(file.mimeType);
   /**
    * Visitors are anonymous, so pending, failed and infected content are all
    * withheld under one neutral notice: no signature, no reason. Rust computes the
@@ -46,7 +45,7 @@ export function SharedFileView({
       <CardHeader className="space-y-3">
         <div className="flex items-start gap-3">
           <div className="rounded-lg border bg-muted/60 p-3">
-            <Icon className="size-6 text-muted-foreground" />
+            <MimeIcon mimeType={file.mimeType} className="size-6 text-muted-foreground" />
           </div>
           <div className="min-w-0 space-y-1">
             <CardTitle className="break-words text-base leading-snug">{file.displayName}</CardTitle>

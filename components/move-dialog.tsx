@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { moveFile } from "@/actions/files";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 import { toast } from "sonner";
 
 interface MoveDialogProps {
@@ -47,13 +48,11 @@ export function MoveDialog({
   // Deduplicate and ensure root '/' is always included
   const folders = Array.from(new Set(["/", ...folderPaths]));
 
-  useEffect(() => {
-    if (isOpen) {
-      setSelectedFolder(currentFolder);
-      setIsCustom(false);
-      setCustomPath("");
-    }
-  }, [isOpen, currentFolder]);
+  if (useChanged(isOpen, currentFolder) && isOpen) {
+    setSelectedFolder(currentFolder);
+    setIsCustom(false);
+    setCustomPath("");
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,8 +82,8 @@ export function MoveDialog({
         toast.success(`File moved to ${targetPath}`);
         onOpenChange(false);
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to move file");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to move file"));
       }
     });
   };

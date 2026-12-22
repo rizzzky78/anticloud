@@ -3,9 +3,9 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatBytes, formatRelativeDate } from "@/lib/format";
+import { formatBytes, formatRelativeDate, isPast } from "@/lib/format";
 import { isAdminOrAbove } from "@/lib/ui-access";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -78,7 +78,7 @@ import { FileIntegrity } from "@/components/file-integrity";
 import { FileDrivePanel } from "@/components/file-drive-panel";
 import { softDeleteFile, recoverFile } from "@/actions/file-config";
 import { compress, promoteDerivative } from "@/actions/compress";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import { useJobs } from "@/components/jobs-context";
 import type { FileMetaRecord, ScanBlock } from "@/lib/api/types";
 import { getScanStatus } from "@/actions/scan-status";
@@ -162,7 +162,6 @@ export function FileDetailClient({
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
-  const FileIconComponent = getFileIcon(file.mimeType);
   const isMutateDisabled = file.isReadOnly && user.role !== "SUPERADMIN";
   // Manage rights come from the server-resolved level (owner, grant, or
   // moderating admin); a read-only lock still blocks non-admins.
@@ -223,8 +222,8 @@ export function FileDetailClient({
         toast.success("File moved to recycle bin");
         setIsDeleteOpen(false);
         router.push("/files");
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to delete file");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to delete file"));
       }
     });
   };
@@ -235,8 +234,8 @@ export function FileDetailClient({
         unwrap(await recoverFile({ fileId: file.id }));
         toast.success("File recovered successfully");
         router.refresh();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to recover file");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to recover file"));
       }
     });
   };
@@ -251,8 +250,8 @@ export function FileDetailClient({
         id: toastId,
         description: "You can track the job progress in your tasks console.",
       });
-    } catch (err: any) {
-      toast.error(err.message || "Failed to start compression", {
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to start compression"), {
         id: toastId,
       });
     } finally {
@@ -267,8 +266,8 @@ export function FileDetailClient({
       unwrap(await promoteDerivative({ derivativeId }));
       toast.success("File promoted to canonical!", { id: toastId });
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to promote file", { id: toastId });
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to promote file"), { id: toastId });
     } finally {
       setIsPromoting(null);
     }
@@ -297,10 +296,8 @@ export function FileDetailClient({
   // Expiry date formatter helper
   const getExpiresText = () => {
     if (!file.expiresAt) return null;
-    const expiry = new Date(file.expiresAt);
-    const diff = expiry.getTime() - Date.now();
-    if (diff <= 0) return "Expired";
-    return `Expires: ${expiry.toLocaleDateString()}`;
+    if (isPast(file.expiresAt)) return "Expired";
+    return `Expires: ${new Date(file.expiresAt).toLocaleDateString()}`;
   };
 
   const expiresText = getExpiresText();
@@ -380,7 +377,7 @@ export function FileDetailClient({
         <div className="min-w-0 space-y-3">
           <div className="flex items-start gap-3">
             <div className="hidden shrink-0 rounded-xl border bg-muted/80 p-2.5 text-muted-foreground sm:block">
-              <FileIconComponent className="size-6 shrink-0" />
+              <MimeIcon mimeType={file.mimeType} className="size-6 shrink-0" />
             </div>
             <div className="space-y-1 min-w-0">
               <h1

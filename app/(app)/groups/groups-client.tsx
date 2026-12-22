@@ -55,7 +55,8 @@ import {
   type GroupDetail,
   type GroupSummary,
 } from "@/actions/groups";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
+import { useChanged } from "@/hooks/use-changed";
 
 interface GroupsClientProps {
   initialGroups: GroupSummary[];
@@ -80,17 +81,13 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-function errorMessage(err: unknown, fallback: string) {
-  return err instanceof Error ? err.message : fallback;
-}
-
 export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsClientProps) {
   const router = useRouter();
   const [groups, setGroups] = useState(initialGroups);
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(initialGroups[0]?.id ?? null);
   const [detail, setDetail] = useState<GroupDetail | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(initialGroups.length > 0);
   const [isPending, startTransition] = useTransition();
 
   // Create / edit dialog
@@ -109,29 +106,31 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
     setGroups(unwrap(await listGroups()));
   }, []);
 
-  const loadDetail = useCallback(async (groupId: string) => {
-    setLoadingDetail(true);
-    try {
-      setDetail(unwrap(await getGroup({ groupId })));
-    } catch (err) {
-      toast.error(errorMessage(err, "Failed to load group"));
-      setDetail(null);
-    } finally {
-      setLoadingDetail(false);
-    }
-  }, []);
+  const loadDetail = useCallback(
+    (groupId: string) =>
+      getGroup({ groupId })
+        .then((result) => setDetail(unwrap(result)))
+        .catch((err: unknown) => {
+          toast.error(errorMessage(err, "Failed to load group"));
+          setDetail(null);
+        })
+        .finally(() => setLoadingDetail(false)),
+    [],
+  );
 
+  if (useChanged(selectedId)) {
+    setLoadingDetail(selectedId !== null);
+    if (!selectedId) setDetail(null);
+  }
   useEffect(() => {
-    if (selectedId) loadDetail(selectedId);
-    else setDetail(null);
+    if (selectedId) void loadDetail(selectedId);
   }, [selectedId, loadDetail]);
 
+  const searchesMembers = memberQuery.trim().length >= 2;
+  if (useChanged(searchesMembers) && !searchesMembers) setMemberHits([]);
   useEffect(() => {
     const q = memberQuery.trim();
-    if (q.length < 2) {
-      setMemberHits([]);
-      return;
-    }
+    if (q.length < 2) return;
     const t = setTimeout(async () => {
       try {
         const users = unwrap(await searchUsers(q)) as UserHit[];

@@ -13,6 +13,11 @@ export function formatRelativeDate(iso: string): string {
   return formatDistanceToNow(new Date(iso), { addSuffix: true });
 }
 
+/** True when an ISO time is now or in the past; false without one. */
+export function isPast(iso: string | null | undefined): boolean {
+  return !!iso && Date.parse(iso) <= Date.now();
+}
+
 export function formatDate(iso: string): string {
   return format(new Date(iso), "MMM d, yyyy");
 }

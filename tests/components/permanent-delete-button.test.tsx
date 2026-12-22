@@ -57,7 +57,7 @@ describe("<PermanentDeleteButton>", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Only admins can delete permanently"));
     expect(onDeleted).not.toHaveBeenCalled();
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete permanently" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete permanently" })).toBeEnabled());
   });
 
   it("uses a generic toast for a non-Error rejection", async () => {

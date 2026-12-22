@@ -48,7 +48,7 @@ import type { FileListEntry } from "@/lib/api/types";
 import { formatBytes } from "@/lib/format";
 import { RelativeDate } from "@/components/relative-date";
 import { canManage } from "@/lib/ui-access";
-import { getFileIcon } from "@/components/file-list-types";
+import { MimeIcon } from "@/components/file-list-types";
 import { FileThumbnail } from "@/components/file-thumbnail";
 import { ScanStatusBadge, scanBlockReason } from "@/components/scan-status-badge";
 import { RenameDialog } from "@/components/rename-dialog";
@@ -58,7 +58,7 @@ import { ReplaceFileDialog } from "@/components/replace-file-dialog";
 import { FileShareDialog } from "@/components/file-share-dialog";
 import { StarButton } from "@/components/star-button";
 import { softDeleteFile } from "@/actions/file-config";
-import { unwrap } from "@/lib/result";
+import { errorMessage, unwrap } from "@/lib/result";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -103,7 +103,6 @@ export function FileRow({
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
-  const FileIconComponent = getFileIcon(file.mimeType);
   const isMutateDisabled = file.isReadOnly && userRole !== "SUPERADMIN";
   const userCanManage = canManage(file, userId, userRole);
 
@@ -114,8 +113,8 @@ export function FileRow({
         toast.success("File moved to recycle bin");
         setIsDeleteOpen(false);
         onSuccess();
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to delete file");
+      } catch (err) {
+        toast.error(errorMessage(err, "Failed to delete file"));
       }
     });
   };
@@ -290,7 +289,7 @@ export function FileRow({
 
       <div className="flex items-center justify-between gap-1 bg-card py-2 pr-1 pl-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <FileIconComponent className="size-4 shrink-0 text-muted-foreground" />
+          <MimeIcon mimeType={file.mimeType} className="size-4 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-col">
             {/* Stretched link: middle-click opens the detail page in a new tab;
                 the card itself is the focusable, selectable item. */}
@@ -504,7 +503,7 @@ export function FileRow({
             isOpen={isVisibilityOpen}
             onOpenChange={setIsVisibilityOpen}
             fileId={file.id}
-            currentVisibility={file.visibility as "PUBLIC" | "PRIVATE"}
+            currentVisibility={file.visibility}
             onSuccess={onSuccess}
           />
           <ReplaceFileDialog
@@ -518,7 +517,7 @@ export function FileRow({
             isOpen={isShareOpen}
             onOpenChange={setIsShareOpen}
             fileId={file.id}
-            file={file as any}
+            file={file}
             currentUserRole={userRole}
             currentUserId={userId}
             onOpenVisibility={() => {
