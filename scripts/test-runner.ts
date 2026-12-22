@@ -9,19 +9,20 @@
  * Sections:
  *   1 preflight   .env.test present and pointing at test-only resources
  *   2 services    docker compose -f docker-compose.test.yml up --wait
- *   3 schema      prisma generate + db push (non-destructive) + full-text search
+ *   3 schema      prisma generate + anticloud-cli db migrate (one-shot container)
  *   4 unit        Vitest project "unit"
  *   5 integration Vitest project "integration"   (real Postgres/Redis/MinIO)
  *   6 components  Vitest project "components"    (jsdom)
- *   7 build       next build (production) for e2e
- *   8 e2e         Playwright (chromium, auto-installed if missing) against next start + worker
+ *   7 build       production images of the e2e stack (web, Rust API and worker)
+ *   8 e2e         Playwright (chromium, auto-installed if missing) on the host against that
+ *                 stack behind the Caddy gateway (docker-compose.test.yml, profile "e2e")
  *
  * Flags:
  *   --only=unit,integration,components,e2e   run a subset of suites
  *   --filter=<text>     only test files whose path contains <text>
  *   --grep=<text>       only tests whose name matches <text>
- *   --no-services       services are already running (skip docker)
- *   --no-build          reuse the existing .next build for e2e
+ *   --no-services       services (and the e2e stack) are already running (skip docker)
+ *   --no-build          reuse the existing images
  *   --coverage          collect V8 coverage for the Vitest suites
  *   --down              stop the test containers afterwards
  */
@@ -30,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { relative, resolve } from "node:path";
 import Redis from "ioredis";
 import { loadTestEnv } from "../tests/setup/load-env";
-import { prepareDatabase } from "../tests/setup/prepare-db";
+import { prepareDatabase, TEST_COMPOSE } from "../tests/setup/prepare-db";
 
 type Suite = "unit" | "integration" | "components" | "e2e";
 const ALL_SUITES: Suite[] = ["unit", "integration", "components", "e2e"];
@@ -76,6 +77,28 @@ function parseArgs() {
 function run(cmd: string, args: string[], env: NodeJS.ProcessEnv): number {
   const res = spawnSync(cmd, args, { env, stdio: "inherit", shell: process.platform === "win32" });
   return res.status ?? 1;
+}
+
+/** Images of the Rust backend, and the services that make up the e2e stack. */
+const RUST_IMAGES = ["anticloud-migrate", "anticloud-api", "anticloud-worker-rs"];
+const E2E_SERVICES = ["anticloud-api", "anticloud-worker-rs", "anticloud-production", "anticloud-gateway"];
+
+const compose = (...args: string[]) => run("docker", [...TEST_COMPOSE, ...args], process.env);
+
+/** Names of the compose services running right now. */
+function runningServices(): string[] {
+  const args = [...TEST_COMPOSE, "--profile", "e2e", "ps", "--services", "--status", "running"];
+  const res = spawnSync("docker", args, { encoding: "utf8", shell: process.platform === "win32" });
+  return (res.stdout ?? "").split(/\r?\n/).filter(Boolean);
+}
+
+/** Full container logs into test-results/e2e-stack.log, and the last lines on the console. */
+function dumpStackLogs() {
+  const args = [...TEST_COMPOSE, "--profile", "e2e", "logs", "--no-color", ...E2E_SERVICES, "anticloud-migrate"];
+  const res = spawnSync("docker", args, { encoding: "utf8", shell: process.platform === "win32", maxBuffer: 256 * 1024 * 1024 });
+  const log = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  writeFileSync(resolve(OUT, "e2e-stack.log"), log);
+  console.error(`\n  Container logs (last lines; all of them: test-results/e2e-stack.log)\n${log.split("\n").slice(-60).join("\n")}`);
 }
 
 function banner(text: string) {
@@ -304,7 +327,7 @@ async function main() {
   const needsServices = opts.suites.some((s) => s !== "unit" && s !== "components");
   const servicesOk = await timed(sections, "services", async () => {
     if (!opts.services || !needsServices) return { status: "skipped", note: opts.services ? "not needed" : "--no-services" };
-    if (run("docker", ["compose", "-f", "docker-compose.test.yml", "up", "-d", "--wait"], process.env) !== 0) return "failed";
+    if (compose("up", "-d", "--wait") !== 0) return "failed";
     return (await waitForStorage(testEnv)) ? "passed" : { status: "failed", note: "object storage not ready" };
   });
 
@@ -312,7 +335,7 @@ async function main() {
     if (!needsServices) return { status: "skipped", note: "not needed" };
     if (servicesOk === "failed") return { status: "skipped", note: "services unavailable" };
     delete process.env.TEST_DB_READY;
-    prepareDatabase();
+    prepareDatabase(opts.build);
     return "passed";
   });
   const backendReady = schemaOk === "passed";
@@ -350,7 +373,9 @@ async function main() {
     const built = await timed(sections, "build", async () => {
       if (!opts.build) return { status: "skipped", note: "--no-build" };
       if (!backendReady) return { status: "skipped", note: "database not prepared" };
-      return run("bun", ["run", "build"], { ...env, NODE_ENV: "production" }) === 0 ? "passed" : "failed";
+      // One after the other: the Rust images share one compile, and running it
+      // next to `next build` needs more memory than most machines have.
+      return compose("build", ...RUST_IMAGES) === 0 && compose("build", "anticloud-production") === 0 ? "passed" : "failed";
     });
     await timed(sections, "e2e", async () => {
       if (!backendReady) return { status: "skipped", note: "database not prepared" };
@@ -361,18 +386,30 @@ async function main() {
       if (run("bunx", ["playwright", "install", "chromium"], process.env) !== 0) {
         return { status: "failed", note: "could not install the Playwright Chromium build" };
       }
+      // Stop only what this run starts. A left-over worker would drain the job
+      // queue the integration suite asserts on.
+      const before = opts.services ? runningServices() : E2E_SERVICES;
+      const started = E2E_SERVICES.filter((s) => !before.includes(s));
+      const stopStack = () => (started.length && !opts.down ? compose("stop", ...started) : 0);
+      if (opts.services && compose("up", "-d", "--wait", ...E2E_SERVICES) !== 0) {
+        dumpStackLogs();
+        stopStack();
+        return { status: "failed", note: "the e2e stack did not become ready" };
+      }
       const a = ["playwright", "test", "--pass-with-no-tests"];
       if (opts.grep) a.push("--grep", opts.grep);
       if (opts.filter) a.push(opts.filter.replace(/^tests\/e2e\//, ""));
-      const code = run("bunx", a, { ...env, E2E_BUILD: "0" });
+      const code = run("bunx", a, env);
       const found = readPlaywright(resolve(OUT, "playwright.json"));
       cases.push(...found);
+      if (code !== 0) dumpStackLogs();
+      stopStack();
       if (!found.length && code !== 0) return { status: "failed", note: `playwright exited ${code} without results` };
       return found.some((c) => c.status === "failed") || code !== 0 ? "failed" : "passed";
     });
   }
 
-  if (opts.down) run("docker", ["compose", "-f", "docker-compose.test.yml", "down", "-v"], process.env);
+  if (opts.down) compose("--profile", "e2e", "down", "-v");
   process.exit(writeReport(sections, cases, startedAt));
 }
 

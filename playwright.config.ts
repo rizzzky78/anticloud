@@ -2,25 +2,15 @@ import { defineConfig, devices } from "@playwright/test";
 import { loadTestEnv } from "./tests/setup/load-env";
 
 /**
- * End-to-end suite: the production standalone build of the app
- * plus the background worker, against the disposable services from
+ * End-to-end suite: a real browser on the host against the production topology
+ * (Caddy gateway, Next.js, Rust API and worker) from the `e2e` profile of
  * docker-compose.test.yml. No request is intercepted or stubbed.
  *
- * scripts/test-runner.ts builds once and sets E2E_BUILD=0; running
- * `bunx playwright test` directly builds first.
+ * scripts/test-runner.ts builds, starts and stops that stack; running
+ * `bunx playwright test` directly expects it to be up (tests/e2e/global-setup.ts).
  */
 const testEnv = loadTestEnv();
-const port = Number(testEnv.E2E_PORT ?? 3100);
-const baseURL = testEnv.APP_URL ?? `http://localhost:${port}`;
-const serverEnv = {
-  ...process.env,
-  ...testEnv,
-  NODE_ENV: "production",
-  PORT: String(port),
-  HOSTNAME: "127.0.0.1",
-} as Record<string, string>;
-// Same runtime as the Docker runner image: the standalone server under Bun.
-const start = "bun run tests/e2e/support/server.ts";
+const baseURL = testEnv.APP_URL ?? `http://localhost:${testEnv.E2E_PORT ?? 3100}`;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -53,13 +43,4 @@ export default defineConfig({
       testIgnore: /.*\.setup\.ts/,
     },
   ],
-  webServer: {
-    command: process.env.E2E_BUILD === "0" ? start : `bun run build && ${start}`,
-    url: `${baseURL}/sign-in`,
-    env: serverEnv,
-    timeout: 600_000,
-    reuseExistingServer: false,
-    stdout: "pipe",
-    stderr: "pipe",
-  },
 });
