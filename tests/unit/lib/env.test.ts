@@ -11,15 +11,11 @@ const BASE: Record<string, string> = {
   NODE_ENV: "test",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/app_test",
   REDIS_URL: "redis://localhost:6379/0",
-  MINIO_ENDPOINT: "localhost",
-  MINIO_PORT: "9000",
-  MINIO_ACCESS_KEY: "access",
-  MINIO_SECRET_KEY: "secret",
-  MINIO_BUCKET: "bucket-test",
   BETTER_AUTH_SECRET: "a".repeat(32),
   BETTER_AUTH_URL: "http://localhost:3000",
   APP_URL: "http://localhost:3000",
   CRON_SECRET: "c".repeat(16),
+  INTERNAL_API_SECRET: "i".repeat(32),
 };
 
 let original: NodeJS.ProcessEnv;
@@ -57,20 +53,15 @@ async function loadError(overrides: Record<string, string | undefined>): Promise
 describe("lib/env", () => {
   describe("valid configuration", () => {
     it("parses the minimal required set and applies defaults", async () => {
-      const { env, emailEnabled, googleDriveEnabled, appOrigins } = await loadEnv({ NODE_ENV: undefined });
+      const { env, googleDriveEnabled, appOrigins } = await loadEnv({ NODE_ENV: undefined });
       expect(env).toMatchObject({
         NODE_ENV: "development",
-        MINIO_PORT: 9000,
-        MINIO_USE_SSL: false,
-        FILE_VERSION_LIMIT: 20,
-        DEFAULT_STORAGE_QUOTA_MB: 0,
         ALLOW_SIGNUP: true,
+        WEB_INTERNAL_URL: "http://anticloud-production:3000",
+        RUST_API_URL: "http://anticloud-api:8080",
       });
-      expect(env.MINIO_REGION).toBeUndefined();
-      expect(env.MINIO_PATH_STYLE).toBeUndefined();
       expect(env.TRUSTED_ORIGINS).toBeUndefined();
       expect(env.GOOGLE_CLIENT_ID).toBeUndefined();
-      expect(emailEnabled).toBe(false);
       expect(googleDriveEnabled).toBe(false);
       expect(appOrigins).toEqual(["http://localhost:3000"]);
     });
@@ -79,29 +70,14 @@ describe("lib/env", () => {
       expect((await loadEnv({ NODE_ENV: mode })).env.NODE_ENV).toBe(mode);
     });
 
-    it("coerces numeric variables", async () => {
-      const { env } = await loadEnv({ MINIO_PORT: "443", FILE_VERSION_LIMIT: "0", DEFAULT_STORAGE_QUOTA_MB: "2048" });
-      expect(env.MINIO_PORT).toBe(443);
-      expect(env.FILE_VERSION_LIMIT).toBe(0);
-      expect(env.DEFAULT_STORAGE_QUOTA_MB).toBe(2048);
+    it.each(["WEB_INTERNAL_URL", "RUST_API_URL"] as const)("keeps %s and treats an empty value as unset", async (key) => {
+      expect((await loadEnv({ [key]: "http://10.0.0.5:9000" })).env[key]).toBe("http://10.0.0.5:9000");
+      expect((await loadEnv({ [key]: "" })).env[key]).toMatch(/^http:\/\/anticloud-/);
     });
 
-    it.each([
-      ["1", 1],
-      ["65535", 65535],
-    ])("accepts MINIO_PORT boundary %s", async (port, expected) => {
-      expect((await loadEnv({ MINIO_PORT: port })).env.MINIO_PORT).toBe(expected);
-    });
-
-    it.each([["0"], ["1000"]])("accepts FILE_VERSION_LIMIT boundary %s", async (v) => {
-      expect((await loadEnv({ FILE_VERSION_LIMIT: v })).env.FILE_VERSION_LIMIT).toBe(Number(v));
-    });
-
-    it("keeps optional cloud storage settings", async () => {
-      const { env } = await loadEnv({ MINIO_REGION: "auto", MINIO_PATH_STYLE: "false", MINIO_USE_SSL: "true" });
-      expect(env.MINIO_REGION).toBe("auto");
-      expect(env.MINIO_PATH_STYLE).toBe(false);
-      expect(env.MINIO_USE_SSL).toBe(true);
+    it("ignores the settings only the Rust services read", async () => {
+      const { env } = await loadEnv({ MINIO_PORT: "http", SMTP_URL: "nope", CLAMAV_PORT: "0", FILE_VERSION_LIMIT: "-1" });
+      expect(Object.keys(env).filter((k) => /^(MINIO|CLAMAV|EMAIL|SMTP|FILE_VERSION)_/.test(k))).toEqual([]);
     });
   });
 
@@ -123,16 +99,10 @@ describe("lib/env", () => {
       ["FALSE", false],
     ])("ALLOW_SIGNUP=%s → %s", async (raw, expected) => {
       expect((await loadEnv({ ALLOW_SIGNUP: raw })).env.ALLOW_SIGNUP).toBe(expected);
-      expect((await loadEnv({ MINIO_USE_SSL: raw })).env.MINIO_USE_SSL).toBe(expected);
-      expect((await loadEnv({ MINIO_PATH_STYLE: raw })).env.MINIO_PATH_STYLE).toBe(expected);
     });
 
     it.each([["maybe"], ["2"], ["truthy"], [""]])("rejects ALLOW_SIGNUP=%j", async (raw) => {
       expect(await loadError({ ALLOW_SIGNUP: raw })).toMatch(/- ALLOW_SIGNUP: /);
-    });
-
-    it("rejects an invalid MINIO_USE_SSL", async () => {
-      expect(await loadError({ MINIO_USE_SSL: "sometimes" })).toMatch(/- MINIO_USE_SSL: /);
     });
   });
 
@@ -140,15 +110,11 @@ describe("lib/env", () => {
     it.each([
       "DATABASE_URL",
       "REDIS_URL",
-      "MINIO_ENDPOINT",
-      "MINIO_PORT",
-      "MINIO_ACCESS_KEY",
-      "MINIO_SECRET_KEY",
-      "MINIO_BUCKET",
       "BETTER_AUTH_SECRET",
       "BETTER_AUTH_URL",
       "APP_URL",
       "CRON_SECRET",
+      "INTERNAL_API_SECRET",
     ])("fails fast when %s is missing", async (key) => {
       const message = await loadError({ [key]: undefined });
       expect(message).toContain("Invalid environment configuration. Fix the following variable(s):");
@@ -161,28 +127,15 @@ describe("lib/env", () => {
       ["REDIS_URL", "not a url", "must be a valid redis connection URL"],
       ["BETTER_AUTH_URL", "nope", "must be a valid URL"],
       ["APP_URL", "example.com", "must be a valid URL"],
-      ["MINIO_ENDPOINT", "", "is required"],
-      ["MINIO_ACCESS_KEY", "", "is required"],
-      ["MINIO_SECRET_KEY", "", "is required"],
-      ["MINIO_BUCKET", "", "is required"],
-      ["MINIO_PORT", "0", "must be a valid port"],
-      ["MINIO_PORT", "65536", "must be a valid port"],
-      ["MINIO_PORT", "80.5", "must be an integer"],
       ["BETTER_AUTH_SECRET", "a".repeat(31), "must be at least 32 characters"],
       ["CRON_SECRET", "c".repeat(15), "must be at least 16 characters"],
+      ["INTERNAL_API_SECRET", "i".repeat(31), "must be at least 32 characters"],
+      ["RUST_API_URL", "nope", "must be a valid URL"],
+      ["WEB_INTERNAL_URL", "nope", "must be a valid URL"],
       ["NODE_ENV", "staging", ""],
-      ["FILE_VERSION_LIMIT", "-1", ""],
-      ["FILE_VERSION_LIMIT", "1001", ""],
-      ["FILE_VERSION_LIMIT", "2.5", ""],
-      ["DEFAULT_STORAGE_QUOTA_MB", "-1", ""],
-      ["MINIO_REGION", "", ""],
     ])("rejects %s=%j", async (key, value, detail) => {
       const message = await loadError({ [key]: value });
       expect(message).toContain(`  - ${key}: ${detail}`);
-    });
-
-    it("rejects a non-numeric MINIO_PORT", async () => {
-      expect(await loadError({ MINIO_PORT: "http" })).toMatch(/- MINIO_PORT: /);
     });
 
     it("lists every problem at once, one per line", async () => {
@@ -256,37 +209,6 @@ describe("lib/env", () => {
       expect(await loadError(overrides)).toContain(
         "  - GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together",
       );
-    });
-  });
-
-  describe("email configuration", () => {
-    it.each([
-      [{ EMAIL_FROM: "noreply@example.com", RESEND_API_KEY: "re_key" }, true],
-      [{ EMAIL_FROM: "noreply@example.com", SMTP_URL: "smtp://mail.example.com:25" }, true],
-      [{ EMAIL_FROM: "noreply@example.com", SMTP_URL: "smtps://u:p@mail.example.com:465" }, true],
-      [{ EMAIL_FROM: "noreply@example.com" }, false],
-      [{ RESEND_API_KEY: "re_key" }, false],
-      [{ SMTP_URL: "smtp://mail.example.com" }, false],
-      [{ EMAIL_FROM: "", RESEND_API_KEY: "", SMTP_URL: "" }, false],
-    ])("emailEnabled for %j → %s", async (overrides, expected) => {
-      expect((await loadEnv(overrides)).emailEnabled).toBe(expected);
-    });
-
-    it.each([["http://mail.example.com"], ["mail.example.com"], ["smtp:mail.example.com"]])(
-      "rejects SMTP_URL=%j",
-      async (raw) => {
-        expect(await loadError({ SMTP_URL: raw })).toContain("  - SMTP_URL: must be an smtp:// or smtps:// URL");
-      },
-    );
-
-    // URL.canParse accepts host-less non-special schemes, so a bare "smtp://"
-    // passes validation and only fails when nodemailer connects.
-    it("accepts a host-less smtp:// URL (validation is syntactic only)", async () => {
-      expect((await loadEnv({ SMTP_URL: "smtp://" })).env.SMTP_URL).toBe("smtp://");
-    });
-
-    it("rejects an EMAIL_FROM shorter than 3 characters", async () => {
-      expect(await loadError({ EMAIL_FROM: "ab" })).toMatch(/- EMAIL_FROM: /);
     });
   });
 });

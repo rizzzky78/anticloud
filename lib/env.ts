@@ -8,6 +8,9 @@ import { z } from "zod";
  * load: a missing or invalid variable throws immediately with a readable list of
  * problems, so the process fails fast instead of crashing deep in a request.
  *
+ * Only the web side's variables are here. Storage, antivirus, email, office preview and quota
+ * settings share the same `.env` but are read by the Rust API and worker.
+ *
  * @see ../.env.example for documentation of every variable.
  */
 const envSchema = z.object({
@@ -20,29 +23,6 @@ const envSchema = z.object({
 
   // Redis / Dragonfly — consumed by `lib/redis.ts`.
   REDIS_URL: z.url({ message: "must be a valid redis connection URL" }),
-
-  // Object storage (S3-compatible) — consumed only by `lib/storage.ts`.
-  // The `minio` SDK speaks plain S3, so the SAME variables point at either a
-  // local MinIO server OR a cloud provider (Cloudflare R2, AWS S3, Backblaze
-  // B2, …). Only the endpoint/port/SSL change; for cloud you additionally set
-  // MINIO_REGION (and usually MINIO_USE_SSL=true, MINIO_PORT=443).
-  MINIO_ENDPOINT: z.string().min(1, "is required"),
-  MINIO_PORT: z.coerce
-    .number()
-    .int("must be an integer")
-    .min(1, "must be a valid port")
-    .max(65535, "must be a valid port"),
-  MINIO_ACCESS_KEY: z.string().min(1, "is required"),
-  MINIO_SECRET_KEY: z.string().min(1, "is required"),
-  MINIO_BUCKET: z.string().min(1, "is required"),
-  MINIO_USE_SSL: z.stringbool().default(false),
-  // Optional — only needed for cloud storage. Examples: "auto" (R2),
-  // "us-east-1" (AWS). Leave unset for a local MinIO server.
-  MINIO_REGION: z.string().min(1).optional(),
-  // Optional — addressing style. Local MinIO & R2 use path-style (default true
-  // for non-AWS endpoints in the SDK); AWS S3 uses virtual-hosted style. Only
-  // set this to override the SDK's auto-detection.
-  MINIO_PATH_STYLE: z.stringbool().optional(),
 
   // Better-Auth.
   BETTER_AUTH_SECRET: z
@@ -83,14 +63,6 @@ const envSchema = z.object({
     z.url({ message: "must be a valid URL" }).default("http://anticloud-api:8080"),
   ),
 
-  // Previous versions kept per file when content is replaced. Oldest beyond
-  // this limit are pruned (binary + row). 0 disables version history.
-  FILE_VERSION_LIMIT: z.coerce.number().int().min(0).max(1000).default(20),
-
-  // Default per-user storage quota in MiB when a user has no explicit quota.
-  // 0 (default) = unlimited.
-  DEFAULT_STORAGE_QUOTA_MB: z.coerce.number().int().min(0).default(0),
-
   // Public self-registration. Set false to let only admins create accounts.
   ALLOW_SIGNUP: z.stringbool().default(true),
 
@@ -101,46 +73,6 @@ const envSchema = z.object({
   // Empty values (`GOOGLE_CLIENT_ID=` in an env file) count as unset.
   GOOGLE_CLIENT_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
   GOOGLE_CLIENT_SECRET: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
-
-  // Outgoing email (optional): share-by-email magic links and their one-time
-  // codes. EMAIL_FROM plus ONE transport: RESEND_API_KEY (Resend HTTP API) or
-  // SMTP_URL (e.g. smtps://user:pass@smtp.example.com:465). Resend wins when
-  // both are set. Empty values count as unset.
-  EMAIL_FROM: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(3).optional()),
-  RESEND_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
-  SMTP_URL: z.preprocess(
-    (v) => (v === "" ? undefined : v),
-    z
-      .string()
-      .refine((v) => /^smtps?:\/\//.test(v) && URL.canParse(v), { message: "must be an smtp:// or smtps:// URL" })
-      .optional(),
-  ),
-
-  // Antivirus scanning (optional, plan/phase-25). Set CLAMAV_HOST to the clamd
-  // host (e.g. `clamav` in docker-compose) to scan every stored binary in the
-  // background. Empty or unset disables scanning.
-  CLAMAV_HOST: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
-  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
-  // Idle socket timeout (no bytes either way) while content streams to clamd.
-  CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(60_000),
-  // How long to wait for clamd's verdict after the last byte: clamd sends
-  // nothing while it scans. Stays under the 30 min stale-job window (lib/jobs).
-  CLAMAV_SCAN_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(1_500_000).default(600_000),
-  // Scans the worker runs at once. Keep at or below clamd's MaxThreads
-  // (docker/clamav/clamd.conf), leaving a thread for PING/VERSION.
-  CLAMAV_SCAN_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(3),
-  // Larger content is marked SKIPPED (not scanned). Keep at or below clamd's
-  // StreamMaxLength / MaxFileSize / MaxScanSize (docker/clamav/clamd.conf);
-  // anything clamd refuses as too large is marked SKIPPED as well.
-  CLAMAV_MAX_SCAN_MB: z.coerce.number().int().min(1).max(2048).default(512),
-  // true: content awaiting a verdict is served only to its uploader.
-  // false: only INFECTED content is blocked.
-  CLAMAV_STRICT: z.stringbool().default(true),
-
-  // Office document previews (optional, plan/phase-26). URL of a Gotenberg 8
-  // (LibreOffice) service, e.g. http://gotenberg:3000. Empty or unset disables
-  // Word/Excel/PowerPoint/ODF thumbnails; other preview kinds still render.
-  GOTENBERG_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
 }).refine((e) => !!e.GOOGLE_CLIENT_ID === !!e.GOOGLE_CLIENT_SECRET, {
   message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together",
   path: ["GOOGLE_CLIENT_ID"],
@@ -169,17 +101,8 @@ function parseEnv(): Env {
 /** Validated, typed environment. Import this — never read `process.env` elsewhere. */
 export const env: Env = parseEnv();
 
-/** True when outgoing email is configured (share-by-email). */
-export const emailEnabled = !!(env.EMAIL_FROM && (env.RESEND_API_KEY || env.SMTP_URL));
-
 /** True when the maintainer configured the optional Google Drive integration. */
 export const googleDriveEnabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-
-/** True when a clamd host is configured (plan/phase-25). */
-export const clamavEnabled = !!env.CLAMAV_HOST;
-
-/** True when a Gotenberg service is configured for office previews (plan/phase-26). */
-export const officePreviewsEnabled = !!env.GOTENBERG_URL;
 
 /**
  * Every origin the app answers on: APP_URL first, then TRUSTED_ORIGINS.
