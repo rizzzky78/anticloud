@@ -1,38 +1,28 @@
 "use server";
 
 import { z } from "zod";
-import { db } from "@/lib/db";
-import { redis, redisKey } from "@/lib/redis";
-import { getCurrentUser } from "@/lib/auth-context";
-import { AppError, safeAction } from "@/lib/result";
-import { getCachedAccess, requireAccess, requireContributor } from "@/lib/permissions";
-import { recordAudit } from "@/lib/audit";
-import { notifyFileOwner } from "@/lib/notify";
+import { api, call } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { safeAction } from "@/lib/result";
 
-// ─── Redis key ────────────────────────────────────────────────────────────────
-// `note:<fileId>` → JSON-serialised current note (body + version + authorId).
-// Kept separate from `filemeta:` to allow independent invalidation.
-const NOTE_TTL_SECONDS = 60 * 10; // 10 minutes
-
-function noteKey(fileId: string): string {
-  return `note:${fileId}`;
-}
-
-// ─── Schemas ─────────────────────────────────────────────────────────────────
+/**
+ * File note actions: thin wrappers over the Rust API (RUST_MIGRATION.md R12.2). Zod is a
+ * cheap first pass; Rust checks access, the read-only lock, versioning, the `note:` cache,
+ * search, owner notification and audit, and its error is returned as-is.
+ */
 
 const fileIdSchema = z.object({ fileId: z.string().min(1) });
 
 const saveNoteSchema = z.object({
   fileId: z.string().min(1),
-  body: z.string().max(100_000), // generous cap; blank body is a valid clear
+  /** Generous cap; a blank body is a valid clear. */
+  body: z.string().max(100_000),
 });
 
 const historySchema = z.object({
   fileId: z.string().min(1),
   limit: z.number().int().min(1).max(100).optional().default(20),
 });
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface NoteSnapshot {
   id: string;
@@ -43,206 +33,55 @@ export interface NoteSnapshot {
   createdAt: Date;
 }
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/** Write the current note snapshot to Redis. */
-async function cacheNote(fileId: string, note: NoteSnapshot): Promise<void> {
-  await redis.set(noteKey(fileId), JSON.stringify(note), "EX", NOTE_TTL_SECONDS);
+/** Rust's snapshot with the `Date` and `null`s the components expect. */
+function toSnapshot(note: components["schemas"]["NoteSnapshot"]): NoteSnapshot {
+  return {
+    id: note.id,
+    version: note.version,
+    body: note.body,
+    authorId: note.authorId ?? null,
+    authorName: note.authorName ?? null,
+    createdAt: new Date(note.createdAt),
+  };
 }
-
-/** Remove cached note — must be called before every write returns. */
-async function bustNoteCache(fileId: string): Promise<void> {
-  await redis.del(noteKey(fileId));
-}
-
-// ─── Actions ─────────────────────────────────────────────────────────────────
 
 /**
- * 7.2 — Get the current (highest-version) note for a file.
- *
- * - Requires at least VIEWER access.
- * - Returns `null` if no note has been written yet.
- * - Hot path: served from Redis when cached.
+ * Current (highest-version) note of a file, `null` when none was written yet; any access
+ * level may read it (`GET /api/v1/files/{id}/note`).
  */
 export const getCurrentNote = safeAction(async (
   payload: z.infer<typeof fileIdSchema>,
 ): Promise<NoteSnapshot | null> => {
-  const session = await getCurrentUser();
-  if (!session) throw AppError.unauthorized();
-
   const { fileId } = fileIdSchema.parse(payload);
-
-  // Permission gate.
-  const level = await getCachedAccess(session.user as any, fileId);
-  if (!level) throw AppError.forbidden();
-
-  // ── Cache hit ──────────────────────────────────────────────────────────────
-  const cached = await redis.get(noteKey(fileId));
-  if (cached) {
-    const parsed = JSON.parse(cached) as NoteSnapshot;
-    // Rehydrate the Date (JSON serialises it as string).
-    parsed.createdAt = new Date(parsed.createdAt);
-    return parsed;
-  }
-
-  // ── DB fetch ───────────────────────────────────────────────────────────────
-  const note = await db.fileNote.findFirst({
-    where: { fileId },
-    orderBy: { version: "desc" },
-    select: {
-      id: true,
-      version: true,
-      body: true,
-      authorId: true,
-      createdAt: true,
-      author: { select: { name: true } },
-    },
-  });
-
-  if (!note) return null;
-
-  const snapshot: NoteSnapshot = {
-    id: note.id,
-    version: note.version,
-    body: note.body,
-    authorId: note.authorId,
-    authorName: note.author?.name ?? null,
-    createdAt: note.createdAt,
-  };
-
-  await cacheNote(fileId, snapshot);
-  return snapshot;
+  const note = await call(
+    api.GET("/api/v1/files/{id}/note", { params: { path: { id: fileId } } }),
+  );
+  return note ? toSnapshot(note) : null;
 });
 
 /**
- * 7.2 / 7.3 — Save a new note version.
- *
- * Each call inserts a new row (version = max(existing) + 1).
- * Busts the note cache **before** returning so no stale read can occur.
- *
- * - Requires at least VIEWER access.
- * - Rejects if the file is `isReadOnly`.
+ * Save a new note version (`PUT /api/v1/files/{id}/note`). No `baseVersion` is sent, so the
+ * save always appends, as the TS action did.
  */
 export const saveNote = safeAction(async (
   payload: z.infer<typeof saveNoteSchema>,
 ): Promise<NoteSnapshot> => {
-  const session = await getCurrentUser();
-  if (!session) throw AppError.unauthorized();
-
   const { fileId, body } = saveNoteSchema.parse(payload);
-
-  // Permission gate.
-  // Only collaborators (managers, grantees, mentioned users) may edit notes.
-  await requireContributor(session.user as any, fileId);
-
-  // Read-only guard.
-  const file = await db.file.findUnique({
-    where: { id: fileId },
-    select: { isReadOnly: true },
-  });
-  if (!file) throw AppError.notFound("File not found");
-  if (file.isReadOnly) throw AppError.readOnly("Cannot edit notes on a read-only file");
-
-  // Determine next version atomically.
-  const newNote = await db.$transaction(async (tx) => {
-    const latest = await tx.fileNote.findFirst({
-      where: { fileId },
-      orderBy: { version: "desc" },
-      select: { version: true },
-    });
-    const nextVersion = (latest?.version ?? 0) + 1;
-
-    return tx.fileNote.create({
-      data: {
-        fileId,
-        version: nextVersion,
-        body,
-        authorId: session.user.id,
-      },
-      select: {
-        id: true,
-        version: true,
-        body: true,
-        authorId: true,
-        createdAt: true,
-        author: { select: { name: true } },
-      },
-    });
-  });
-
-  const snapshot: NoteSnapshot = {
-    id: newNote.id,
-    version: newNote.version,
-    body: newNote.body,
-    authorId: newNote.authorId,
-    authorName: newNote.author?.name ?? null,
-    createdAt: newNote.createdAt,
-  };
-
-  // Bust cache BEFORE returning so no reader can see a stale version.
-  await bustNoteCache(fileId);
-  // Warm the cache with the fresh snapshot.
-  await cacheNote(fileId, snapshot);
-
-  // Phase 8 Search refresh
-  const { updateSearchVector, invalidateUserSearchCache } = await import("@/lib/search");
-  await updateSearchVector(fileId);
-  
-  // The search epoch is global, so no owner lookup is needed.
-  await invalidateUserSearchCache();
-
-  await notifyFileOwner(fileId, session.user, "NOTE", (name) =>
-    `${session.user.name} edited the note on "${name}".`,
-  ).catch(() => {});
-
-  await recordAudit({
-    actorId: session.user.id,
-    action: "note.save",
-    targetType: "file",
-    targetId: fileId,
-    metadata: { version: snapshot.version },
-  });
-
-  return snapshot;
+  const note = await call(
+    api.PUT("/api/v1/files/{id}/note", { params: { path: { id: fileId } }, body: { body } }),
+  );
+  return toSnapshot(note);
 });
 
-/**
- * 7.4 — Retrieve the full version history for a file's note.
- *
- * Restricted to the file owner and ADMIN+ users; plain VIEWER access is
- * insufficient (history may contain sensitive authorship data).
- */
+/** Newest-first version history; owner and ADMIN+ only (`GET /api/v1/files/{id}/note/history`). */
 export const getNoteHistory = safeAction(async (
   payload: z.input<typeof historySchema>,
 ): Promise<NoteSnapshot[]> => {
-  const session = await getCurrentUser();
-  if (!session) throw AppError.unauthorized();
-
   const { fileId, limit } = historySchema.parse(payload);
-
-  // Requires ADMIN or higher.
-  await requireAccess(session.user as any, fileId, "ADMIN");
-
-  const rows = await db.fileNote.findMany({
-    where: { fileId },
-    orderBy: { version: "desc" },
-    take: limit,
-    select: {
-      id: true,
-      version: true,
-      body: true,
-      authorId: true,
-      createdAt: true,
-      author: { select: { name: true } },
-    },
-  });
-
-  return rows.map((r) => ({
-    id: r.id,
-    version: r.version,
-    body: r.body,
-    authorId: r.authorId,
-    authorName: r.author?.name ?? null,
-    createdAt: r.createdAt,
-  }));
+  const rows = await call(
+    api.GET("/api/v1/files/{id}/note/history", {
+      params: { path: { id: fileId }, query: { limit } },
+    }),
+  );
+  return rows.map(toSnapshot);
 });
