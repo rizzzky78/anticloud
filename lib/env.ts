@@ -66,14 +66,10 @@ const envSchema = z.object({
     ),
   CRON_SECRET: z.string().min(16, "must be at least 16 characters"),
 
-  // Internal auth bridge (RUST_MIGRATION.md R2): bearer secret the Rust API
-  // sends to /api/internal/auth/*. Optional until the R13 cutover so the
-  // current deployment boots without it; unset (or empty) disables the bridge.
-  // ponytail: becomes required at R13, when the Rust API depends on it.
-  INTERNAL_API_SECRET: z.preprocess(
-    (v) => (v === "" ? undefined : v),
-    z.string().min(32, "must be at least 32 characters").optional(),
-  ),
+  // Shared secret between Next.js and the Rust API (RUST_MIGRATION.md R2, R12):
+  // the bearer Rust sends to /api/internal/auth/* and the X-Internal-Secret
+  // lib/api/client.ts sends to Rust. Required since the R13 topology.
+  INTERNAL_API_SECRET: z.string().min(32, "must be at least 32 characters"),
   // Base URL the Rust API uses to reach this Next.js server on the private
   // network. Read by the Rust config; validated here so one .env drives both.
   WEB_INTERNAL_URL: z.preprocess(

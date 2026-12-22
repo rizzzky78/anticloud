@@ -293,5 +293,7 @@ pub async fn start(
     // instead of completing with a truncated file.
     let failure = futures::stream::once(async move { failed_rx.await.ok() })
         .filter_map(|err| async move { err.map(Err) });
-    Ok(BulkDownload::Stream(Box::pin(ReaderStream::new(reader).chain(failure))))
+    Ok(BulkDownload::Stream(Box::pin(
+        ReaderStream::new(reader).chain(failure),
+    )))
 }

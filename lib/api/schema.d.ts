@@ -87,6 +87,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/bulk-download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download a selection of files as one ZIP (`POST /api/files/bulk-download`).
+         * @description Up to 50 files stream back at once as `archive.zip`; more are queued as a `BULK_ARCHIVE`
+         *     job (JSON answer). Files the caller may not read, flagged or unscanned content and missing
+         *     objects are listed as EXCLUDED in the archive's `manifest.txt`; password-protected files
+         *     this browser has not unlocked are left out up front.
+         */
+        post: operations["bulk_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/p/{token}": {
         parameters: {
             query?: never;
@@ -2291,6 +2314,20 @@ export interface components {
             /** @description Ids that were refused, with the reason. */
             failed: components["schemas"]["BulkFailure"][];
         };
+        /** @description `POST /api/files/bulk-download` body (`bulkDownloadSchema`). */
+        BulkDownloadBody: {
+            /** @description Files to archive, at most 1000; duplicates are dropped. */
+            fileIds: string[];
+        };
+        /** @description The answer for more than 50 files: the archive is built by a `BULK_ARCHIVE` job. */
+        BulkDownloadQueued: {
+            /** @description Always `true`: the archive is built in the background. */
+            async: boolean;
+            /** @description The job to poll; its ZIP is then served by `GET /api/jobs/{id}/download`. */
+            jobId: string;
+            /** @description Text for the client. */
+            message: string;
+        };
         /** @description One file a bulk delete could not trash. */
         BulkFailure: {
             /** @description The file. */
@@ -4185,6 +4222,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FileListing"];
                 };
+            };
+        };
+    };
+    bulk_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDownloadBody"];
+            };
+        };
+        responses: {
+            /** @description archive.zip (up to 50 files) or this JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDownloadQueued"];
+                };
+            };
+            /** @description No files, too many, or all password protected */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

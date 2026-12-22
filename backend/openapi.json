@@ -291,6 +291,49 @@
         ]
       }
     },
+    "/api/files/bulk-download": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Download a selection of files as one ZIP (`POST /api/files/bulk-download`).",
+        "description": "Up to 50 files stream back at once as `archive.zip`; more are queued as a `BULK_ARCHIVE`\njob (JSON answer). Files the caller may not read, flagged or unscanned content and missing\nobjects are listed as EXCLUDED in the archive's `manifest.txt`; password-protected files\nthis browser has not unlocked are left out up front.",
+        "operationId": "bulk_download",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDownloadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "archive.zip (up to 50 files) or this JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkDownloadQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No files, too many, or all password protected"
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          }
+        ]
+      }
+    },
     "/api/files/p/{token}": {
       "get": {
         "tags": [
@@ -5852,6 +5895,45 @@
               "$ref": "#/components/schemas/BulkFailure"
             },
             "description": "Ids that were refused, with the reason."
+          }
+        }
+      },
+      "BulkDownloadBody": {
+        "type": "object",
+        "description": "`POST /api/files/bulk-download` body (`bulkDownloadSchema`).",
+        "required": [
+          "fileIds"
+        ],
+        "properties": {
+          "fileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files to archive, at most 1000; duplicates are dropped."
+          }
+        }
+      },
+      "BulkDownloadQueued": {
+        "type": "object",
+        "description": "The answer for more than 50 files: the archive is built by a `BULK_ARCHIVE` job.",
+        "required": [
+          "async",
+          "jobId",
+          "message"
+        ],
+        "properties": {
+          "async": {
+            "type": "boolean",
+            "description": "Always `true`: the archive is built in the background."
+          },
+          "jobId": {
+            "type": "string",
+            "description": "The job to poll; its ZIP is then served by `GET /api/jobs/{id}/download`."
+          },
+          "message": {
+            "type": "string",
+            "description": "Text for the client."
           }
         }
       },

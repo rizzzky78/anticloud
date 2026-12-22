@@ -6,12 +6,14 @@
 //! their whole cause chain to stderr and exit non-zero.
 
 mod backfill;
+mod cache;
 mod db;
 
 use std::process::ExitCode;
 
 use anticloud_core::config::Config;
 use anticloud_core::ctx::Ctx;
+use anticloud_core::redis::RedisHandle;
 use clap::{Parser, Subcommand};
 
 /// Anticloud operations CLI.
@@ -34,6 +36,11 @@ enum Command {
     Backfill {
         #[command(subcommand)]
         command: backfill::BackfillCommand,
+    },
+    /// Derived Redis caches (cutover and rollback flush).
+    Cache {
+        #[command(subcommand)]
+        command: cache::CacheCommand,
     },
     /// Print the OpenAPI document of the HTTP API as JSON (committed as `backend/openapi.json`).
     Openapi,
@@ -61,6 +68,10 @@ async fn run(command: Command) -> anyhow::Result<()> {
         Command::Backfill { command } => {
             let ctx = Ctx::connect(load_config()?, BACKFILL_MAX_CONNECTIONS)?;
             backfill::run(command, &ctx).await?;
+        }
+        Command::Cache { command } => {
+            let redis = RedisHandle::connect(&load_config()?.redis_url)?;
+            cache::run(command, &redis).await?;
         }
         Command::Openapi => println!("{}", anticloud_api::openapi::doc().to_pretty_json()?),
         Command::Version => println!("anticloud-cli {}", env!("CARGO_PKG_VERSION")),

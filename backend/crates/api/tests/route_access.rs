@@ -12,7 +12,13 @@ use std::path::Path;
 const METHODS: [&str; 5] = ["get", "post", "put", "patch", "delete"];
 
 /// Extractors that resolve the caller or a machine credential.
-const AUTH_EXTRACTORS: [&str; 5] = ["CurrentUser", "MaybeUser", "RequireRole", "FileAccess", "CronSecret"];
+const AUTH_EXTRACTORS: [&str; 5] = [
+    "CurrentUser",
+    "MaybeUser",
+    "RequireRole",
+    "FileAccess",
+    "CronSecret",
+];
 
 /// Routes without an auth extractor, and why that is safe.
 const PUBLIC_ROUTES: [(&str, &str); 10] = [
@@ -28,9 +34,18 @@ const PUBLIC_ROUTES: [(&str, &str); 10] = [
         "share link landing: the token plus its password/OTP/view gates",
     ),
     ("POST /api/s/{token}/open", "share link gate: token, rate-limited"),
-    ("POST /api/s/{token}/otp", "share link OTP request: token, rate-limited"),
-    ("GET /api/s/{token}", "share link content: token plus grant cookie"),
-    ("GET /api/s/{token}/zip", "share link folder ZIP: token plus grant cookie"),
+    (
+        "POST /api/s/{token}/otp",
+        "share link OTP request: token, rate-limited",
+    ),
+    (
+        "GET /api/s/{token}",
+        "share link content: token plus grant cookie",
+    ),
+    (
+        "GET /api/s/{token}/zip",
+        "share link folder ZIP: token plus grant cookie",
+    ),
     (
         "POST /api/s/{token}/upload",
         "share link upload: token with upload permission plus grant cookie",
@@ -108,13 +123,22 @@ fn routes_without_auth() -> (usize, BTreeSet<String>) {
 #[test]
 fn every_route_without_an_auth_extractor_is_listed_as_public() {
     let (total, open) = routes_without_auth();
-    assert!(total > 100, "only {total} routes found: the route parser is broken");
-    let listed: BTreeSet<String> = PUBLIC_ROUTES.iter().map(|(route, _)| (*route).to_owned()).collect();
+    assert!(
+        total > 100,
+        "only {total} routes found: the route parser is broken"
+    );
+    let listed: BTreeSet<String> = PUBLIC_ROUTES
+        .iter()
+        .map(|(route, _)| (*route).to_owned())
+        .collect();
     let unlisted: Vec<_> = open.difference(&listed).collect();
     assert!(
         unlisted.is_empty(),
         "routes without an auth extractor; add one, or list the route in PUBLIC_ROUTES with its reason: {unlisted:?}"
     );
     let stale: Vec<_> = listed.difference(&open).collect();
-    assert!(stale.is_empty(), "PUBLIC_ROUTES entries that now have an extractor or are gone: {stale:?}");
+    assert!(
+        stale.is_empty(),
+        "PUBLIC_ROUTES entries that now have an extractor or are gone: {stale:?}"
+    );
 }

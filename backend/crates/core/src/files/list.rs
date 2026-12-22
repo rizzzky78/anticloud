@@ -495,7 +495,11 @@ pub async fn list_files_page(
     }
     if let Some(anchor) = after.as_ref().or(before.as_ref()) {
         let op = if effective == SortDir::Asc { ">" } else { "<" };
-        qb.push(" AND (").push(key_expr).push(", f.id) ").push(op).push(" (");
+        qb.push(" AND (")
+            .push(key_expr)
+            .push(", f.id) ")
+            .push(op)
+            .push(" (");
         push_key_value(&mut qb, sort, &anchor.v);
         qb.push(", ").push_bind(anchor.id.clone()).push(")");
     }

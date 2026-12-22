@@ -45,7 +45,14 @@ pub fn router() -> Router<AppState> {
 
 /// OpenAPI paths of this module (merged by `crate::openapi`).
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(file_content, version_content, permanent_content, bulk_download, job_download, avatar))]
+#[openapi(paths(
+    file_content,
+    version_content,
+    permanent_content,
+    bulk_download,
+    job_download,
+    avatar
+))]
 pub(crate) struct ApiDoc;
 
 /// `?preview=1` (list thumbnail) and `?download=1` (force attachment).
