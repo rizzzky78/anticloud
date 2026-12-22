@@ -1,18 +1,32 @@
 # =============================================================================
-# anticloud — disposable backing services for the test suite
+# anticloud — disposable stack for the test suite
 #
-# Started and awaited by `bun run test` (scripts/test-runner.ts). Every service
-# keeps its data on tmpfs, so `docker compose -f docker-compose.test.yml down`
-# wipes everything. Ports are offset from the defaults so the suite never
-# collides with a local development stack.
+# Started and awaited by `bun run test` (scripts/test-runner.ts). Every backing
+# service keeps its data on tmpfs, so `bun run test:services:down` wipes
+# everything. Ports are offset from the defaults so the suite never collides
+# with a local development stack.
 #
 #   Postgres  localhost:55432   (db anticloud_test)
 #   Redis     localhost:56379
 #   MinIO     localhost:59000   (console :59001)
+#   Gateway   localhost:3100    (profile `e2e` only)
 #
-# Rust suite (gate G1, RUST_MIGRATION.md R13 §1): the `rust-tests` service sits
-# behind the `rust` profile, so `bun run test` (which runs `up -d --wait` with no
-# profile) never starts it. Run the whole workspace against these services with
+# A second checkout runs its own copy side by side: set COMPOSE_PROJECT_NAME and
+# the TEST_*_PORT / E2E_PORT overrides in its .env.test (tests/README.md).
+#
+# End-to-end stack (gate G5, RUST_MIGRATION.md R13 §1): the `e2e` profile adds
+# the production topology of docker-compose.yml in front of the same backing
+# services: the real Caddyfile, the production web/api/worker images and the
+# one-shot migration. No ClamAV and no Gotenberg: scanning and office thumbnails
+# stay disabled. `bun run test:e2e` builds, starts and stops it; by hand:
+#
+#   docker compose --env-file .env.test -f docker-compose.test.yml up -d --wait
+#   docker compose --env-file .env.test -f docker-compose.test.yml --profile e2e up -d --build --wait
+#
+# (backing services first: the API creates the bucket once, when it boots).
+#
+# Rust suite (gate G1): the `rust-tests` service sits behind the `rust` profile.
+# Run the whole workspace against these services with
 #
 #   docker compose -f docker-compose.test.yml run --rm rust-tests
 #
@@ -22,6 +36,24 @@
 # =============================================================================
 name: anticloud-test
 
+# Containers read .env.test like the test harness does; the endpoints it gives for
+# the host are replaced with their addresses on the compose network.
+x-e2e-app: &e2e-app
+  profiles: ["e2e"]
+  env_file: [.env.test]
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgresql://${TEST_PG_USER:-anticloud}:${TEST_PG_PASSWORD:-anticloud_test_only}@postgres:5432/anticloud_test
+    REDIS_URL: redis://redis:6379/0
+    MINIO_ENDPOINT: minio
+    MINIO_PORT: "9000"
+    MINIO_ACCESS_KEY: ${TEST_MINIO_ACCESS_KEY:-anticloud-test}
+    MINIO_SECRET_KEY: ${TEST_MINIO_SECRET_KEY:-anticloud-test-secret}
+    WEB_INTERNAL_URL: http://anticloud-production:3000
+    RUST_API_URL: http://anticloud-api:8080
+    CLAMAV_HOST: ""
+    GOTENBERG_URL: ""
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -30,7 +62,7 @@ services:
       POSTGRES_PASSWORD: ${TEST_PG_PASSWORD:-anticloud_test_only}
       POSTGRES_DB: anticloud_test
     ports:
-      - "55432:5432"
+      - "${TEST_PG_PORT:-55432}:5432"
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
@@ -43,7 +75,7 @@ services:
     image: redis:7.4-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "56379:6379"
+      - "${TEST_REDIS_PORT:-56379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
@@ -60,10 +92,88 @@ services:
       MINIO_ROOT_USER: ${TEST_MINIO_ACCESS_KEY:-anticloud-test}
       MINIO_ROOT_PASSWORD: ${TEST_MINIO_SECRET_KEY:-anticloud-test-secret}
     ports:
-      - "59000:9000"
-      - "59001:9001"
+      - "${TEST_S3_PORT:-59000}:9000"
+      - "${TEST_S3_CONSOLE_PORT:-59001}:9001"
     tmpfs:
       - /data:uid=65532,gid=65532
+
+  # ---------------------------------------------------------------------------
+  # `e2e` profile. Service names are the upstream names in docker/caddy/Caddyfile.
+  # ---------------------------------------------------------------------------
+  anticloud-migrate:
+    <<: *e2e-app
+    build:
+      context: ./backend
+      target: cli
+    image: anticloud-e2e-migrate:latest
+    command: ["db", "migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  anticloud-api:
+    <<: *e2e-app
+    build:
+      context: ./backend
+      target: api
+    image: anticloud-e2e-api:latest
+    depends_on:
+      anticloud-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/anticloud-api", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  anticloud-worker-rs:
+    <<: *e2e-app
+    build:
+      context: ./backend
+      target: worker
+    image: anticloud-e2e-worker:latest
+    depends_on:
+      anticloud-api:
+        condition: service_healthy
+
+  anticloud-production:
+    <<: *e2e-app
+    build:
+      context: .
+      target: runner
+    image: anticloud-e2e-web:latest
+    depends_on:
+      anticloud-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/sign-in"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  anticloud-gateway:
+    profiles: ["e2e"]
+    image: caddy:2-alpine
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "${E2E_PORT:-3100}:3070"
+    depends_on:
+      anticloud-production:
+        condition: service_healthy
+      anticloud-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3070/sign-in"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   rust-tests:
     profiles: ["rust"]
