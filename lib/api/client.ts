@@ -12,7 +12,7 @@ import type { paths } from "./schema";
 /**
  * Typed client of the Rust API (RUST_MIGRATION.md R12 §1), for RSC pages and server
  * actions only. Requests go straight to `RUST_API_URL` on the private network, carrying the
- * caller's cookie, client address and request id, plus the internal secret that exempts
+ * caller's cookie, client address, user agent and request id, plus the internal secret that exempts
  * server-to-server mutations from the API's CSRF origin check.
  *
  * `schema.d.ts` is generated from `backend/openapi.json`, never edited by hand:
@@ -53,8 +53,11 @@ const forwardCaller: Middleware = {
     const incoming = await headers();
     const cookie = incoming.get("cookie");
     const clientIp = incoming.get(CLIENT_IP_HEADER);
+    /** Share-link access logs record the visitor's browser, not this server's fetch. */
+    const userAgent = incoming.get("user-agent");
     if (cookie) request.headers.set("cookie", cookie);
     if (clientIp) request.headers.set(CLIENT_IP_HEADER, clientIp);
+    if (userAgent) request.headers.set("user-agent", userAgent);
     request.headers.set("x-internal-secret", env.INTERNAL_API_SECRET);
     request.headers.set("x-request-id", incoming.get("x-request-id") ?? crypto.randomUUID());
     return request;
