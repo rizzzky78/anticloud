@@ -83,12 +83,6 @@ ENV BETTER_AUTH_URL="http://localhost:3000"
 ENV APP_URL="http://localhost:3000"
 ENV CRON_SECRET="build-cron-secret"
 ENV INTERNAL_API_SECRET="build_placeholder_secret_at_least_32_chars_long"
-ENV MINIO_ENDPOINT="localhost"
-ENV MINIO_PORT="9000"
-ENV MINIO_USE_SSL="false"
-ENV MINIO_ACCESS_KEY="build"
-ENV MINIO_SECRET_KEY="build"
-ENV MINIO_BUCKET="build"
 
 # Build Next.js in standalone mode (-> .next/standalone + .next/static).
 # .next/cache lives in a cache mount, outside the image, so a code change
@@ -99,7 +93,7 @@ RUN --mount=type=cache,target=/app/.next/cache bun run build
 # 3. Runner — minimal production image for the Next.js web server.
 #
 # Alpine BusyBox includes wget (used by the healthcheck). openssl +
-# ca-certificates are installed for TLS connections to Postgres/MinIO/Redis.
+# ca-certificates are installed for TLS connections to Postgres/Redis.
 # -----------------------------------------------------------------------------
 FROM oven/bun:alpine AS runner
 WORKDIR /app
