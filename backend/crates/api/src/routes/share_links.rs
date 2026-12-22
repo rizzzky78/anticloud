@@ -285,7 +285,7 @@ async fn activity(
 }
 
 /// Create a link (`createShareLink`).
-#[utoipa::path(post, path = "/api/v1/share-links", tag = "share-links",
+#[utoipa::path(post, path = "/api/v1/share-links", tag = "share-links", operation_id = "create_share_link",
     request_body = CreateShareLinkBody, responses((status = 200, body = ShareLinkItem)))]
 async fn create(
     State(state): State<AppState>,

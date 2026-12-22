@@ -331,7 +331,7 @@ export interface paths {
          *     buffered); headers: `Content-Length` (required), `X-Display-Name` (URI-encoded, required),
          *     `Content-Type`, `X-Uploader-Name` (URI-encoded, optional, shown to the owner).
          */
-        post: operations["upload"];
+        post: operations["share_request_upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -818,7 +818,7 @@ export interface paths {
         get: operations["list_file_grants"];
         put?: never;
         /** Share a file with a group or change its level (`grantGroupRole`, file managers). */
-        post: operations["grant_file_role"];
+        post: operations["grant_group_file_role"];
         delete?: never;
         options?: never;
         head?: never;
@@ -836,7 +836,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Stop sharing a file with a group (`revokeGroupRole`, file managers). */
-        delete: operations["revoke_file_role"];
+        delete: operations["revoke_group_file_role"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1772,7 +1772,7 @@ export interface paths {
         get: operations["list_folder_links"];
         put?: never;
         /** Create a link (`createShareLink`). */
-        post: operations["create"];
+        post: operations["create_share_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4599,7 +4599,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    share_request_upload: {
         parameters: {
             query?: never;
             header?: never;
@@ -5784,7 +5784,7 @@ export interface operations {
             };
         };
     };
-    grant_file_role: {
+    grant_group_file_role: {
         parameters: {
             query?: never;
             header?: never;
@@ -5810,7 +5810,7 @@ export interface operations {
             };
         };
     };
-    revoke_file_role: {
+    revoke_group_file_role: {
         parameters: {
             query?: never;
             header?: never;
@@ -7505,7 +7505,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_share_link: {
         parameters: {
             query?: never;
             header?: never;

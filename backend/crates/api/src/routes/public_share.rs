@@ -276,7 +276,7 @@ async fn zip(
 /// Anonymous upload into a REQUEST link's folder. The body is the raw file (streamed, never
 /// buffered); headers: `Content-Length` (required), `X-Display-Name` (URI-encoded, required),
 /// `Content-Type`, `X-Uploader-Name` (URI-encoded, optional, shown to the owner).
-#[utoipa::path(post, path = "/api/s/{token}/upload", tag = "public-share", security(()),
+#[utoipa::path(post, path = "/api/s/{token}/upload", tag = "public-share", operation_id = "share_request_upload", security(()),
     params(("token" = String, Path)),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"),
     responses((status = 201, body = RequestUploaded), (status = 400), (status = 401), (status = 404),

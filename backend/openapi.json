@@ -902,7 +902,7 @@
           "public-share"
         ],
         "summary": "Anonymous upload into a REQUEST link's folder. The body is the raw file (streamed, never\nbuffered); headers: `Content-Length` (required), `X-Display-Name` (URI-encoded, required),\n`Content-Type`, `X-Uploader-Name` (URI-encoded, optional, shown to the owner).",
-        "operationId": "upload",
+        "operationId": "share_request_upload",
         "parameters": [
           {
             "name": "token",
@@ -2256,7 +2256,7 @@
           "groups"
         ],
         "summary": "Share a file with a group or change its level (`grantGroupRole`, file managers).",
-        "operationId": "grant_file_role",
+        "operationId": "grant_group_file_role",
         "parameters": [
           {
             "name": "id",
@@ -2297,7 +2297,7 @@
           "groups"
         ],
         "summary": "Stop sharing a file with a group (`revokeGroupRole`, file managers).",
-        "operationId": "revoke_file_role",
+        "operationId": "revoke_group_file_role",
         "parameters": [
           {
             "name": "id",
@@ -4597,7 +4597,7 @@
           "share-links"
         ],
         "summary": "Create a link (`createShareLink`).",
-        "operationId": "create",
+        "operationId": "create_share_link",
         "requestBody": {
           "content": {
             "application/json": {
