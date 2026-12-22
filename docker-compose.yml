@@ -4,24 +4,30 @@
 # Target : Linux Ubuntu Server, Docker Engine + Compose V2 plugin
 #
 # Services:
-#   - anticloud-production : Next.js 16 web server (Bun runtime, standalone)
-#   - anticloud-worker     : background job consumer (worker.ts)
+#   - anticloud-gateway    : Caddy edge, the only published port (APP_PORT, 3070).
+#                            /api/* (except /api/auth/*) -> anticloud-api,
+#                            everything else -> anticloud-production
+#                            (docker/caddy/Caddyfile, RUST_MIGRATION.md R2.4)
+#   - anticloud-production : Next.js 16 web server (pages, Better-Auth)
+#   - anticloud-api        : Rust HTTP API (backend/, RUST_MIGRATION.md)
+#   - anticloud-worker-rs  : Rust job consumer and scheduled maintenance
+#   - anticloud-migrate    : one-shot `anticloud-cli db migrate`; the API and the
+#                            worker start only after it exits successfully
 #   - clamav               : clamd antivirus daemon (plan/phase-25), worker-only
 #   - gotenberg            : LibreOffice conversion API for office previews
 #                            (plan/phase-26), worker-only
-#   - anticloud-api / anticloud-worker-rs / anticloud-cli : Rust backend
-#                            (profile `rust`, off by default; RUST_MIGRATION.md R0.6)
-#   - anticloud-gateway    : Caddy edge for the Rust migration (profile `rust`,
-#                            off by default; RUST_MIGRATION.md R2.4)
 #
-# Topology:
+# Topology (RUST_MIGRATION.md §3):
 #                          host:3070 (HTTP)
 #                               |
-#                          +----v-----------------+
-#                          | anticloud-production |  (Next.js on :3000)
-#                          +----+-----------------+
-#                               |   anticloud-worker (same network, no ports)
-#                               | host.docker.internal
+#                     +---------v---------+
+#                     | anticloud-gateway |  (Caddy :3070)
+#                     +----+---------+----+
+#                          |         |
+#          anticloud-production   anticloud-api        anticloud-worker-rs
+#              (Next :3000)       (Rust :8080)          (no ports)
+#                          \         |                 /
+#                           +--------+----------------+  host.docker.internal
 #         +---------------------+---------------------------+
 #     Postgres :5432       Dragonfly :6379            MinIO :9000
 #  (existing containers already running on this host, ports published)
@@ -34,11 +40,13 @@
 # Usage:
 #   cp .env.example .env                         # then edit secrets
 #   docker compose --env-file .env up -d --build
+#   docker compose run --rm anticloud-migrate <anticloud-cli command>   # ops
 # =============================================================================
 
 services:
   # ---------------------------------------------------------------------------
-  # Next.js web application (Bun runtime, standalone build)
+  # Next.js web application (Bun runtime, standalone build). Schema migrations
+  # belong to anticloud-migrate; the entrypoint no longer runs Prisma migrate.
   # ---------------------------------------------------------------------------
   anticloud-production:
     build:
@@ -57,8 +65,6 @@ services:
       # Port the Next.js server listens on inside the container.
       - PORT=3000
       - HOSTNAME=0.0.0.0
-      # Apply `prisma migrate deploy` on boot. Set to "false" to skip.
-      - RUN_MIGRATIONS=true
 
     # Reach host-published services (Postgres/Dragonfly/MinIO) via this hostname.
     # On Linux, host-gateway resolves to the docker bridge gateway IP. Standard
@@ -69,9 +75,7 @@ services:
     networks:
       - anticloud-net
 
-    # Served directly over HTTP on the intranet (no reverse proxy).
-    ports:
-      - "${APP_PORT:-3070}:3000"
+    # No published port: only anticloud-gateway reaches it on anticloud-net.
 
     healthcheck:
       test:
@@ -89,45 +93,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
-
-  # ---------------------------------------------------------------------------
-  # Background worker — drains the Redis job queue (compression, bulk archive)
-  # and runs scheduled maintenance (TTL expiry, recycle-bin purge, archive GC).
-  # Shares the same source/lockfile as the app but runs worker.ts. It does NOT
-  # apply migrations (the web service owns that) and exposes no ports.
-  # ---------------------------------------------------------------------------
-  anticloud-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: worker
-    image: anticloud-worker:latest
-    container_name: anticloud-worker
-    restart: unless-stopped
-
-    # Start after the web service has applied migrations and is reachable.
-    # clamav/gotenberg only need to be started, not healthy: jobs that reach
-    # them early retry with backoff, and other jobs are not held back while
-    # clamd downloads its signature database on first boot.
-    depends_on:
-      anticloud-production:
-        condition: service_started
-      clamav:
-        condition: service_started
-      gotenberg:
-        condition: service_started
-
-    env_file:
-      - .env
-
-    environment:
-      - NODE_ENV=production
-
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-    networks:
-      - anticloud-net
 
   # ---------------------------------------------------------------------------
   # ClamAV (plan/phase-25) — clamd + freshclam. Scanned by the worker over TCP
@@ -184,13 +149,8 @@ services:
       start_period: 30s
 
   # ---------------------------------------------------------------------------
-  # Rust backend (RUST_MIGRATION.md R0.6). Profile `rust`: a plain `up` never
-  # starts these, so the default topology above is unchanged until R13.
-  # No published ports: only the gateway and Next.js reach the API.
-  #
-  #   docker compose --profile rust build
-  #   docker compose --profile rust up -d anticloud-api anticloud-worker-rs
-  #   docker compose --profile rust run --rm anticloud-cli check-config
+  # Rust backend (RUST_MIGRATION.md R0.6, R13.3). No published ports: only the
+  # gateway and Next.js (RUST_API_URL) reach the API.
   # ---------------------------------------------------------------------------
   anticloud-api:
     build:
@@ -200,7 +160,9 @@ services:
     image: anticloud-api:latest
     container_name: anticloud-api
     restart: unless-stopped
-    profiles: ["rust"]
+    depends_on:
+      anticloud-migrate:
+        condition: service_completed_successfully
     env_file:
       - .env
     environment:
@@ -225,7 +187,16 @@ services:
     image: anticloud-worker-rs:latest
     container_name: anticloud-worker-rs
     restart: unless-stopped
-    profiles: ["rust"]
+    # Jobs need the migrated schema. clamav/gotenberg only need to be started,
+    # not healthy: jobs that reach them early retry with backoff, and other jobs
+    # are not held back while clamd downloads its signature database.
+    depends_on:
+      anticloud-migrate:
+        condition: service_completed_successfully
+      clamav:
+        condition: service_started
+      gotenberg:
+        condition: service_started
     env_file:
       - .env
     environment:
@@ -235,18 +206,19 @@ services:
     networks:
       - anticloud-net
 
-  # One-shot operations image (`db migrate`, backfills). `up` runs `version`
-  # and exits; use `run --rm anticloud-cli <command>` for real work.
-  anticloud-cli:
+  # One-shot schema migration (`anticloud-cli db migrate`, additive only,
+  # RUST_MIGRATION.md §12.2). Every `up` runs it and it exits; the API and the
+  # worker wait for a successful exit. The same image serves operations:
+  #   docker compose run --rm anticloud-migrate db baseline
+  anticloud-migrate:
     build:
       context: ./backend
       dockerfile: Dockerfile
       target: cli
     image: anticloud-cli:latest
-    container_name: anticloud-cli
+    container_name: anticloud-migrate
     restart: "no"
-    profiles: ["rust"]
-    command: ["version"]
+    command: ["db", "migrate"]
     env_file:
       - .env
     environment:
@@ -257,23 +229,15 @@ services:
       - anticloud-net
 
   # ---------------------------------------------------------------------------
-  # Caddy gateway (RUST_MIGRATION.md R2.4). Profile `rust`: never started by a
-  # plain `up`, so the default topology above is unchanged until R13.
-  # Routes /api/* (except /api/auth/*) to anticloud-api and everything else to
-  # anticloud-production, answers 404 for /api/internal/*, and overwrites
-  # X-Client-IP. Config: docker/caddy/Caddyfile.
-  #
-  # Host port: GATEWAY_PORT (default 3071), because anticloud-production still
-  # publishes APP_PORT (3070) before the cutover. R13.3 moves APP_PORT here and
-  # drops the web service's published port.
-  #
-  #   docker compose --profile rust up -d anticloud-gateway
+  # Caddy gateway (RUST_MIGRATION.md R2.4): the only service publishing a
+  # host port. Routes /api/* (except /api/auth/*) to anticloud-api and
+  # everything else to anticloud-production, answers 404 for /api/internal/*,
+  # and overwrites X-Client-IP. Config: docker/caddy/Caddyfile.
   # ---------------------------------------------------------------------------
   anticloud-gateway:
     image: caddy:2-alpine
     container_name: anticloud-gateway
     restart: unless-stopped
-    profiles: ["rust"]
     depends_on:
       anticloud-production:
         condition: service_started
@@ -284,7 +248,7 @@ services:
     networks:
       - anticloud-net
     ports:
-      - "${GATEWAY_PORT:-3071}:3070"
+      - "${APP_PORT:-3070}:3070"
 
 # =============================================================================
 # Persistent volumes.
@@ -293,7 +257,7 @@ volumes:
   clamav-db:
 
 # =============================================================================
-# Private bridge network for app <-> worker traffic.
+# Private bridge network for gateway, web, API and worker traffic.
 # =============================================================================
 networks:
   anticloud-net:
