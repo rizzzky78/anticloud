@@ -50,8 +50,10 @@ pub struct AuditLogQuery {
     #[validate(length(max = 128, message = "action is too long"))]
     action: Option<String>,
     /// From (ISO-8601 or `YYYY-MM-DD`).
+    #[validate(length(max = 64, message = "Input is too long"))]
     start_date: Option<String>,
     /// Until (ISO-8601 or `YYYY-MM-DD`).
+    #[validate(length(max = 64, message = "Input is too long"))]
     end_date: Option<String>,
     /// 1-based page (1–10 000, default 1).
     #[serde(default = "default_page")]

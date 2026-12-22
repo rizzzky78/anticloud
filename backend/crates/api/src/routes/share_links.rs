@@ -216,6 +216,7 @@ impl Validate for ShareByEmailBody {
 #[serde(rename_all = "camelCase")]
 pub struct FolderLinksQuery {
     /// Folder path.
+    #[validate(length(max = 4096, message = "Input is too long"))]
     pub folder_path: String,
     /// `FOLDER` or `REQUEST`.
     pub kind: FolderLinkKind,

@@ -22,9 +22,9 @@ const PATH: &str = r#"f."folderPath""#;
 /// Append the predicate (table alias `f`) selecting the live files `user` can read:
 /// not soft-deleted, not expired, and resolvable to some level.
 pub fn push_accessible_files(qb: &mut QueryBuilder<Postgres>, user: Option<AccessUser<'_>>) {
-    qb.push(format!(
-        r#"f."deletedAt" IS NULL AND (f."expiresAt" IS NULL OR f."expiresAt" > {NOW_UTC})"#
-    ));
+    qb.push(r#"f."deletedAt" IS NULL AND (f."expiresAt" IS NULL OR f."expiresAt" > "#)
+        .push(NOW_UTC)
+        .push(")");
     let Some(user) = user else {
         qb.push(r#" AND f.visibility = 'PUBLIC' AND f."isMentionRestricted" = false AND "#);
         push_isolation_gate(qb, None, PATH);
@@ -41,14 +41,14 @@ pub fn push_accessible_files(qb: &mut QueryBuilder<Postgres>, user: Option<Acces
     if user.role == Role::Admin {
         qb.push(r#" OR f."ownerId" IS NULL"#);
     }
-    qb.push(format!(
-        r#" OR EXISTS (SELECT 1 FROM file_permission fp WHERE fp."fileId" = f.id AND (fp."expiresAt" IS NULL OR fp."expiresAt" > {NOW_UTC}) AND fp."userId" = "#
-    ))
-    .push_bind(id());
-    qb.push(format!(
-        r#") OR EXISTS (SELECT 1 FROM file_group_permission fgp JOIN group_member gm ON gm."groupId" = fgp."groupId" WHERE fgp."fileId" = f.id AND (fgp."expiresAt" IS NULL OR fgp."expiresAt" > {NOW_UTC}) AND gm."userId" = "#
-    ))
-    .push_bind(id());
+    qb.push(r#" OR EXISTS (SELECT 1 FROM file_permission fp WHERE fp."fileId" = f.id AND (fp."expiresAt" IS NULL OR fp."expiresAt" > "#)
+        .push(NOW_UTC)
+        .push(r#") AND fp."userId" = "#)
+        .push_bind(id());
+    qb.push(r#") OR EXISTS (SELECT 1 FROM file_group_permission fgp JOIN group_member gm ON gm."groupId" = fgp."groupId" WHERE fgp."fileId" = f.id AND (fgp."expiresAt" IS NULL OR fgp."expiresAt" > "#)
+        .push(NOW_UTC)
+        .push(r#") AND gm."userId" = "#)
+        .push_bind(id());
     qb.push(r#") OR EXISTS (SELECT 1 FROM folder fo WHERE (f."folderPath" = fo.path OR starts_with(f."folderPath", fo.path || '/')) AND (fo."ownerId" = "#)
         .push_bind(id());
     qb.push(r#" OR fo."dedicatedUserId" = "#).push_bind(id());
@@ -56,10 +56,10 @@ pub fn push_accessible_files(qb: &mut QueryBuilder<Postgres>, user: Option<Acces
         r#" OR fo."dedicatedGroupId" IN (SELECT gmd."groupId" FROM group_member gmd WHERE gmd."userId" = "#,
     )
     .push_bind(id());
-    qb.push(format!(
-        r#") OR EXISTS (SELECT 1 FROM folder_permission fop WHERE fop."folderId" = fo.id AND (fop."expiresAt" IS NULL OR fop."expiresAt" > {NOW_UTC}) AND (fop."userId" = "#
-    ))
-    .push_bind(id());
+    qb.push(r#") OR EXISTS (SELECT 1 FROM folder_permission fop WHERE fop."folderId" = fo.id AND (fop."expiresAt" IS NULL OR fop."expiresAt" > "#)
+        .push(NOW_UTC)
+        .push(r#") AND (fop."userId" = "#)
+        .push_bind(id());
     qb.push(r#" OR fop."groupId" IN (SELECT gm2."groupId" FROM group_member gm2 WHERE gm2."userId" = "#)
         .push_bind(id());
     qb.push(r#"))))) OR (f.visibility = 'PUBLIC' AND (f."isMentionRestricted" = false OR EXISTS (SELECT 1 FROM file_mention fm WHERE fm."fileId" = f.id AND fm."mentionedUserId" = "#)

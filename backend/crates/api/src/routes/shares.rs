@@ -75,11 +75,13 @@ const SUCCESS: Json<Success> = Json(Success { success: true });
 #[serde(rename_all = "camelCase")]
 pub struct GrantFileRoleBody {
     /// The grantee.
+    #[validate(length(max = 256, message = "Input is too long"))]
     pub target_user_id: String,
     /// Tier to grant.
     pub role: ShareRole,
     /// ISO 8601 expiry in the future; absent or `null` for a permanent grant.
     #[serde(default)]
+    #[validate(length(max = 64, message = "Input is too long"))]
     pub expires_at: Option<String>,
 }
 
@@ -88,6 +90,7 @@ pub struct GrantFileRoleBody {
 #[serde(rename_all = "camelCase")]
 pub struct ShareFolderBody {
     /// Folder path (normalised by the service).
+    #[validate(length(max = 4096, message = "Input is too long"))]
     pub path: String,
     /// User or group.
     pub target_type: ShareTarget,
@@ -98,6 +101,7 @@ pub struct ShareFolderBody {
     pub role: ShareRole,
     /// ISO 8601 expiry in the future; absent or `null` for a permanent share.
     #[serde(default)]
+    #[validate(length(max = 64, message = "Input is too long"))]
     pub expires_at: Option<String>,
 }
 
@@ -106,6 +110,7 @@ pub struct ShareFolderBody {
 #[into_params(parameter_in = Query)]
 pub struct FolderPathQuery {
     /// Folder path (normalised by the service).
+    #[validate(length(max = 4096, message = "Input is too long"))]
     pub path: String,
 }
 

@@ -43,6 +43,7 @@ pub(super) fn access_user(user: &AuthUser) -> AccessUser<'_> {
 #[derive(Debug, Deserialize, Validate, ToSchema)]
 pub struct AddTagBody {
     /// The tag; lowercased, letters, digits, `_` and `-` only (1–64 characters).
+    #[validate(length(max = 256, message = "Input is too long"))]
     value: String,
 }
 
@@ -103,6 +104,7 @@ fn default_limit() -> u8 {
 #[into_params(parameter_in = Query)]
 pub struct AutocompleteQuery {
     /// Tag prefix (trimmed, 1–64 characters, case-insensitive).
+    #[validate(length(max = 256, message = "Input is too long"))]
     q: String,
     /// Suggestions to return (1–50, default 10).
     #[serde(default = "default_limit")]
