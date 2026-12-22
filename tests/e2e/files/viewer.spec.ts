@@ -44,7 +44,7 @@ async function seedFolder(page: Page) {
 test.describe("files: viewer", () => {
   test("pages through files with the arrow keys, rendering each kind in place", async ({ page }) => {
     const { ids } = await seedFolder(page);
-    await page.getByRole("link", { name: "a-notes.md", exact: true }).click();
+    await page.getByRole("link", { name: "a-notes.md", exact: true }).dblclick();
 
     // Markdown: rendered (table + embedded data: image), not downloaded.
     let viewer = page.getByRole("dialog", { name: "a-notes.md" });
@@ -88,7 +88,7 @@ test.describe("files: viewer", () => {
     const { ids } = await seedFolder(page);
     const listing = page.url();
 
-    await page.getByRole("link", { name: "b-budget.csv", exact: true }).click();
+    await page.getByRole("link", { name: "b-budget.csv", exact: true }).dblclick();
     await expect(page.getByRole("dialog", { name: "b-budget.csv" })).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("dialog", { name: "c-archive.bin" })).toBeVisible();
@@ -107,18 +107,28 @@ test.describe("files: viewer", () => {
     await expect(page).toHaveURL(/folderPath=/);
   });
 
-  test("leaves modified clicks to the browser and links to the details page", async ({ page }) => {
+  test("selects on click, leaves middle-click to the browser and links to the details page", async ({ page }) => {
     const { ids } = await seedFolder(page);
     const link = page.getByRole("link", { name: "a-notes.md", exact: true });
     await expect(link).toHaveAttribute("href", `/files/${ids.md}`);
 
+    // A click selects the row and Ctrl/Cmd+click toggles it; neither opens anything.
+    const row = page.getByRole("row").filter({ has: link });
+    await link.click();
+    await expect(row).toHaveAttribute("data-state", "selected");
+    await link.click({ modifiers: ["ControlOrMeta"] });
+    await expect(row).not.toHaveAttribute("data-state", "selected");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/preview=/);
+
     const popup = page.context().waitForEvent("page");
-    await link.click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] });
+    await link.click({ button: "middle" });
     const tab = await popup;
+    await expect(tab).toHaveURL(new RegExp(`/files/${ids.md}$`));
     await tab.close();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await link.click();
+    await link.dblclick();
     const viewer = page.getByRole("dialog", { name: "a-notes.md" });
     await expect(viewer.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", `/view/${ids.md}`);
     await viewer.getByRole("link", { name: "Details" }).click();
