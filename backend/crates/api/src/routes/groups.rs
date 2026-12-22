@@ -255,7 +255,7 @@ async fn list_file_grants(
 }
 
 /// Share a file with a group or change its level (`grantGroupRole`, file managers).
-#[utoipa::path(post, path = "/api/v1/files/{id}/group-permissions", tag = "groups",
+#[utoipa::path(post, path = "/api/v1/files/{id}/group-permissions", operation_id = "grant_file_group_role", tag = "groups",
     request_body = GroupGrantBody,
     params(("id" = String, Path, description = "File id")),
     responses((status = 200, body = Success)))]
@@ -277,7 +277,7 @@ async fn grant_file_role(
 }
 
 /// Stop sharing a file with a group (`revokeGroupRole`, file managers).
-#[utoipa::path(delete, path = "/api/v1/files/{id}/group-permissions/{groupId}", tag = "groups",
+#[utoipa::path(delete, path = "/api/v1/files/{id}/group-permissions/{groupId}", operation_id = "revoke_file_group_role", tag = "groups",
     params(("id" = String, Path, description = "File id"), ("groupId" = String, Path, description = "Group id")),
     responses((status = 200, body = Success)))]
 async fn revoke_file_role(

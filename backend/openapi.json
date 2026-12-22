@@ -902,7 +902,7 @@
           "public-share"
         ],
         "summary": "Anonymous upload into a REQUEST link's folder. The body is the raw file (streamed, never\nbuffered); headers: `Content-Length` (required), `X-Display-Name` (URI-encoded, required),\n`Content-Type`, `X-Uploader-Name` (URI-encoded, optional, shown to the owner).",
-        "operationId": "upload",
+        "operationId": "upload_to_share_link",
         "parameters": [
           {
             "name": "token",
@@ -1295,7 +1295,7 @@
           "scan"
         ],
         "summary": "Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page).",
-        "operationId": "list",
+        "operationId": "list_quarantine",
         "responses": {
           "200": {
             "content": {
@@ -2107,9 +2107,9 @@
           },
           {
             "name": "removeCopy",
-            "in": "path",
+            "in": "query",
             "description": "Also delete the Drive copy.",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "boolean"
             }
@@ -2138,7 +2138,7 @@
           "drive"
         ],
         "summary": "Re-run the sync of the caller's link after an error.",
-        "operationId": "retry",
+        "operationId": "retry_drive_sync",
         "parameters": [
           {
             "name": "id",
@@ -2256,7 +2256,7 @@
           "groups"
         ],
         "summary": "Share a file with a group or change its level (`grantGroupRole`, file managers).",
-        "operationId": "grant_file_role",
+        "operationId": "grant_file_group_role",
         "parameters": [
           {
             "name": "id",
@@ -2297,7 +2297,7 @@
           "groups"
         ],
         "summary": "Stop sharing a file with a group (`revokeGroupRole`, file managers).",
-        "operationId": "revoke_file_role",
+        "operationId": "revoke_file_group_role",
         "parameters": [
           {
             "name": "id",
@@ -3804,7 +3804,7 @@
           "folders"
         ],
         "summary": "Rename a folder (`renameFolder`).",
-        "operationId": "rename",
+        "operationId": "rename_folder",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3838,7 +3838,7 @@
         "parameters": [
           {
             "name": "path",
-            "in": "path",
+            "in": "query",
             "description": "Folder path (normalised by the service).",
             "required": true,
             "schema": {
@@ -4597,7 +4597,7 @@
           "share-links"
         ],
         "summary": "Create a link (`createShareLink`).",
-        "operationId": "create",
+        "operationId": "create_share_link",
         "requestBody": {
           "content": {
             "application/json": {

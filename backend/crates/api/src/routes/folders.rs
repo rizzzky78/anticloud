@@ -202,7 +202,7 @@ struct RenameBody {
 }
 
 /// Rename a folder (`renameFolder`).
-#[utoipa::path(post, path = "/api/v1/folders/rename", tag = "folders", request_body = RenameBody,
+#[utoipa::path(post, path = "/api/v1/folders/rename", operation_id = "rename_folder", tag = "folders", request_body = RenameBody,
     responses((status = 200, body = PathResult)))]
 async fn rename(
     State(state): State<AppState>,

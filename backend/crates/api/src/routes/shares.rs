@@ -103,6 +103,7 @@ pub struct ShareFolderBody {
 
 /// `listFolderShares` query.
 #[derive(Debug, Clone, Deserialize, Validate, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct FolderPathQuery {
     /// Folder path (normalised by the service).
     pub path: String,

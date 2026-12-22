@@ -76,6 +76,7 @@ pub struct SharingBody {
 /// `DELETE /api/v1/files/{id}/drive/link` query.
 #[derive(Debug, Deserialize, Validate, IntoParams)]
 #[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
 pub struct UnlinkQuery {
     /// Also delete the Drive copy.
     #[serde(default)]
@@ -215,6 +216,7 @@ pub async fn set_sharing(
 #[utoipa::path(
     post,
     path = "/api/v1/files/{id}/drive/retry",
+    operation_id = "retry_drive_sync",
     tag = "drive",
     params(("id" = String, Path, description = "File id")),
     responses(
