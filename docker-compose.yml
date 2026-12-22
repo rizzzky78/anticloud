@@ -215,7 +215,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: cli
-    image: anticloud-cli:latest
+    # Named after the service: deploy.sh tags and prunes images per service.
+    image: anticloud-migrate:latest
     container_name: anticloud-migrate
     restart: "no"
     command: ["db", "migrate"]
