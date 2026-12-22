@@ -3,9 +3,13 @@
 #
 #   docker compose -f docker-compose.local.yml up -d --wait
 #
-# The app itself runs on the host (`bun run build && bun run start`, plus
-# `bun run worker.ts`) and reaches these services on localhost. Ports are
-# offset so they never collide with other local stacks or the test suite:
+# These are backing services only; nothing here publishes the app port (3070).
+# The app runs either on the host (Next.js with `bun run build && bun run start`,
+# the Rust API and worker from backend/, RUST_MIGRATION.md §8), reaching these
+# services on localhost, or fully in containers through
+# docker-compose.desktop.yml, where only anticloud-gateway publishes 3070. The
+# TS worker (worker.ts) is gone. Ports are offset so they never collide with
+# other local stacks or the test suite:
 #
 #   Postgres  localhost:15432
 #   Redis     localhost:16379
@@ -77,7 +81,7 @@ services:
     healthcheck:
       # The image's clamdcheck.sh pings `localhost`, which resolves to ::1 here
       # while clamd.conf binds TCP to 0.0.0.0 only, so it never passes. Same
-      # PING over the IPv4 TCP path the worker uses.
+      # PING over the IPv4 TCP path the Rust worker uses.
       test: ["CMD-SHELL", "[ \"$$(echo PING | nc 127.0.0.1 3310)\" = PONG ]"]
       interval: 30s
       timeout: 10s
