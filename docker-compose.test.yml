@@ -54,6 +54,11 @@ x-e2e-app: &e2e-app
     CLAMAV_HOST: ""
     GOTENBERG_URL: ""
 
+# Caps the parallel rustc processes of the release build. Part of the build cache
+# key: changing it recompiles every dependency.
+x-e2e-rust-args: &e2e-rust-args
+  CARGO_BUILD_JOBS: ${E2E_CARGO_BUILD_JOBS:-6}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -105,6 +110,7 @@ services:
     build:
       context: ./backend
       target: cli
+      args: *e2e-rust-args
     image: anticloud-e2e-migrate:latest
     command: ["db", "migrate"]
     depends_on:
@@ -116,6 +122,7 @@ services:
     build:
       context: ./backend
       target: api
+      args: *e2e-rust-args
     image: anticloud-e2e-api:latest
     depends_on:
       anticloud-migrate:
@@ -135,6 +142,7 @@ services:
     build:
       context: ./backend
       target: worker
+      args: *e2e-rust-args
     image: anticloud-e2e-worker:latest
     depends_on:
       anticloud-api:
