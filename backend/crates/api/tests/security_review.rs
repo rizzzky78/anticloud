@@ -339,6 +339,25 @@ async fn parallel_uploads_cannot_exceed_the_quota(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_one_time_code_works_once_under_concurrency(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    for _ in 0..20 {
+        let link = test_id();
+        let code = issue_share_otp(&ctx, &link).await.unwrap();
+        let (a, b) = tokio::join!(
+            verify_share_otp(&ctx, &link, &code),
+            verify_share_otp(&ctx, &link, &code)
+        );
+        let accepted = [a.unwrap(), b.unwrap()]
+            .into_iter()
+            .filter(|c| *c == OtpCheck::Ok)
+            .count();
+        assert_eq!(accepted, 1);
+    }
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn an_upload_never_lands_outside_the_folder_that_accepted_it(db: PgPool) {
     let ctx = ctx(db, &[]).await;
     let app = anticloud_api::app(ctx.clone());
