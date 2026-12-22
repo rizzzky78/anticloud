@@ -73,8 +73,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Keyset-paginated listings. `folder`/`starred`/`recent` → `{buckets, nextCursor,
-         *     prevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder view.
+         * Keyset-paginated listings. `folder`/`public`/`starred`/`recent` → `{buckets, nextCursor,
+         *     prevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder and public
+         *     views; `public` ignores the session.
          *     `view=search` is answered by the search port (R6.6) once it is wired in.
          */
         get: operations["list_files"];
@@ -1727,6 +1728,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The guest-capable viewer of `/public/[id]`; `404` when missing, gone or unreadable. */
+        get: operations["public_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/share/{token}": {
         parameters: {
             query?: never;
@@ -1959,6 +1977,23 @@ export interface paths {
         };
         /** Up to 10 users matching `q` (`searchUsers`). */
         get: operations["search_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One user's id, name, username and avatar (the uploader badge of `/search`); `404` when unknown. */
+        get: operations["user_by_id"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2654,6 +2689,8 @@ export interface components {
             /** @description `PUBLIC` or `PRIVATE`. */
             visibility: string;
         };
+        /** @description Body of `GET /api/files`: a bucketed page, or a recycle-bin page for `view=trash`. */
+        FileListing: components["schemas"]["FilePage"] | components["schemas"]["DeletedFilePage"];
         /**
          * @description Serialisable snapshot of a file row (`FileMetaRecord`); the password hash never leaves
          *     the server, only `hasPassword` does.
@@ -3035,6 +3072,8 @@ export interface components {
             id: string;
             /** @description MIME type. */
             mimeType: string;
+            /** @description Inline viewer of the listing row (`previewKind`), `null` when the browser cannot show it. */
+            previewKind?: string | null;
             /** @description Size in bytes, as a decimal string (TS `BigInt.toString()`). */
             size: string;
             /** @description Last change, ISO 8601. */
@@ -3229,6 +3268,27 @@ export interface components {
              */
             previewKind?: string | null;
             /** @description Size in bytes, decimal string. */
+            size: string;
+        };
+        /** @description What the guest viewer `/public/[id]` renders (`GET /api/v1/public/files/:id`). */
+        PublicFileView: {
+            /** @description The antivirus gate withholds the bytes from this viewer. */
+            blocked: boolean;
+            /** @description Upload time (ISO). */
+            createdAt: string;
+            /** @description Display name. */
+            displayName: string;
+            /** @description An access password is set. */
+            hasPassword: boolean;
+            /** @description File id. */
+            id: string;
+            /** @description The password must be entered first (on this page's unlock card). */
+            locked: boolean;
+            /** @description MIME type. */
+            mimeType: string;
+            /** @description Owner's name; `null` without an owner, and while the file is locked. */
+            ownerName?: string | null;
+            /** @description Size in bytes, as a decimal string. */
             size: string;
         };
         /** @description `{ ok, message }` answer of the public actions. */
@@ -3522,7 +3582,10 @@ export interface components {
         };
         /** @description What a granted visitor sees (`SharedContent`). */
         ShareContentView: {
-            /** @description Downloads allowed. */
+            /**
+             * @description Downloads allowed (the link setting: a FOLDER link with `downloadsLeft` 0 still says
+             *     `true`, and the page withholds the download buttons itself).
+             */
             allowDownload: boolean;
             /** @description Accepted extensions (REQUEST links; empty = any). */
             allowedExtensions: string[];
@@ -4091,7 +4154,24 @@ export interface operations {
     };
     list_files: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Listing (default `folder`; `folder` and `public` are open to guests). */
+                view?: "folder" | "starred" | "recent" | "trash" | "search" | "public";
+                /** @description Folder of the `folder`/`public` view; omitted = every visible file. */
+                folderPath?: string;
+                /** @description Rows per page, 1–200 (default 50). */
+                pageSize?: number;
+                /** @description Rows to skip in the `folder`/`public` view (ignored with a cursor). */
+                offset?: number;
+                /** @description Sort of the `folder` view (default `date`). */
+                sort?: "date" | "name" | "size";
+                /** @description Sort direction of the `folder` view. */
+                dir?: "asc" | "desc";
+                /** @description `nextCursor` of the previous page. */
+                cursor?: string;
+                /** @description `prevCursor` of the following page (`folder` view). */
+                before?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4103,7 +4183,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeletedFilePage"];
+                    "application/json": components["schemas"]["FileListing"];
                 };
             };
         };
@@ -6823,7 +6903,7 @@ export interface operations {
     delete: {
         parameters: {
             query: {
-                /** @description Folder path (normalised by the service). */
+                /** @description Folder path (`/` = root, normalised by the service). */
                 path: string;
             };
             header?: never;
@@ -6868,7 +6948,7 @@ export interface operations {
     children: {
         parameters: {
             query: {
-                /** @description Folder path (normalised by the service). */
+                /** @description Folder path (`/` = root, normalised by the service). */
                 path: string;
             };
             header?: never;
@@ -6936,7 +7016,7 @@ export interface operations {
     info: {
         parameters: {
             query: {
-                /** @description Folder path (normalised by the service). */
+                /** @description Folder path (`/` = root, normalised by the service). */
                 path: string;
             };
             header?: never;
@@ -7446,6 +7526,33 @@ export interface operations {
             };
         };
     };
+    public_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicFileView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     landing: {
         parameters: {
             query?: {
@@ -7811,6 +7918,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserHit"][];
                 };
+            };
+        };
+    };
+    user_by_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserHit"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

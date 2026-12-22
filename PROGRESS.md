@@ -147,7 +147,7 @@ Plan: [`RUST_MIGRATION.md`](RUST_MIGRATION.md) (work packages: §9.2). Big-bang 
 - [x] 11.1 clamd client · 11.2 scan job + backfill · 11.3 oauth token compat · 11.4 drive jobs + endpoints (live EICAR and Google project checks are user steps)
 
 ## R12 — Next.js rewiring
-- [ ] 12.1 deploy guard + client (done) · 12.2 actions → wrappers · 12.3 pages → API · 12.4 proxy slimming · 12.5 delete TS backend
+- [ ] 12.1 deploy guard + client (done) · 12.2 actions → wrappers (done) · 12.3 pages → API (done) · 12.4 proxy slimming (done; ships with 12.5 and R13.3) · 12.5 delete TS backend (TS type-check/build/tests of wave 5 not yet run by the user)
 
 ## R13 — Parity & cutover
 - [ ] 13.1 parity harness · 13.2 gates G1–G7 · 13.3 final compose · 13.4 rollback rehearsal · 13.5 production cutover

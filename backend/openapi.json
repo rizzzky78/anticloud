@@ -174,19 +174,121 @@
         "tags": [
           "files"
         ],
-        "summary": "Keyset-paginated listings. `folder`/`starred`/`recent` → `{buckets, nextCursor,\nprevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder view.\n`view=search` is answered by the search port (R6.6) once it is wired in.",
+        "summary": "Keyset-paginated listings. `folder`/`public`/`starred`/`recent` → `{buckets, nextCursor,\nprevCursor}`, `trash` → `{files, nextCursor}`. Guests may only use the folder and public\nviews; `public` ignores the session.\n`view=search` is answered by the search port (R6.6) once it is wired in.",
         "operationId": "list_files",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Listing (default `folder`; `folder` and `public` are open to guests).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which listing `GET /api/files` returns.",
+              "enum": [
+                "folder",
+                "starred",
+                "recent",
+                "trash",
+                "search",
+                "public"
+              ]
+            }
+          },
+          {
+            "name": "folderPath",
+            "in": "query",
+            "description": "Folder of the `folder`/`public` view; omitted = every visible file.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Rows per page, 1–200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Rows to skip in the `folder`/`public` view (ignored with a cursor).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort of the `folder` view (default `date`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort of the folder view.",
+              "enum": [
+                "date",
+                "name",
+                "size"
+              ]
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "Sort direction of the `folder` view.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort direction.",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "`prevCursor` of the following page (`folder` view).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeletedFilePage"
+                  "$ref": "#/components/schemas/FileListing"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session_cookie": []
+          }
+        ]
       }
     },
     "/api/files/p/{token}": {
@@ -3600,7 +3702,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "Folder path (normalised by the service).",
+            "description": "Folder path (`/` = root, normalised by the service).",
             "required": true,
             "schema": {
               "type": "string"
@@ -3661,7 +3763,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "Folder path (normalised by the service).",
+            "description": "Folder path (`/` = root, normalised by the service).",
             "required": true,
             "schema": {
               "type": "string"
@@ -3681,7 +3783,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "session_cookie": []
+          }
+        ]
       }
     },
     "/api/v1/folders/config": {
@@ -3758,7 +3866,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "Folder path (normalised by the service).",
+            "description": "Folder path (`/` = root, normalised by the service).",
             "required": true,
             "schema": {
               "type": "string"
@@ -4448,6 +4556,43 @@
         }
       }
     },
+    "/api/v1/public/files/{id}": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The guest-capable viewer of `/public/[id]`; `404` when missing, gone or unreadable.",
+        "operationId": "public_view",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFileView"
+                }
+              }
+            }
+          },
+          "404": {}
+        },
+        "security": [
+          {},
+          {
+            "session_cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/public/share/{token}": {
       "get": {
         "tags": [
@@ -4985,6 +5130,37 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/users/{id}": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "One user's id, name, username and avatar (the uploader badge of `/search`); `404` when unknown.",
+        "operationId": "user_by_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserHit"
+                }
+              }
+            }
+          },
+          "404": {}
         }
       }
     },
@@ -6822,6 +6998,19 @@
           }
         }
       },
+      "FileListing": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FilePage",
+            "description": "`folder`, `starred` and `recent`."
+          },
+          {
+            "$ref": "#/components/schemas/DeletedFilePage",
+            "description": "`trash`."
+          }
+        ],
+        "description": "Body of `GET /api/files`: a bucketed page, or a recycle-bin page for `view=trash`."
+      },
       "FileMetaRecord": {
         "type": "object",
         "description": "Serialisable snapshot of a file row (`FileMetaRecord`); the password hash never leaves\nthe server, only `hasPassword` does.",
@@ -7865,6 +8054,13 @@
             "type": "string",
             "description": "MIME type."
           },
+          "previewKind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Inline viewer of the listing row (`previewKind`), `null` when the browser cannot show it."
+          },
           "size": {
             "type": "string",
             "description": "Size in bytes, as a decimal string (TS `BigInt.toString()`)."
@@ -8348,6 +8544,61 @@
           "size": {
             "type": "string",
             "description": "Size in bytes, decimal string."
+          }
+        }
+      },
+      "PublicFileView": {
+        "type": "object",
+        "description": "What the guest viewer `/public/[id]` renders (`GET /api/v1/public/files/:id`).",
+        "required": [
+          "id",
+          "displayName",
+          "mimeType",
+          "size",
+          "createdAt",
+          "hasPassword",
+          "locked",
+          "blocked"
+        ],
+        "properties": {
+          "blocked": {
+            "type": "boolean",
+            "description": "The antivirus gate withholds the bytes from this viewer."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Upload time (ISO)."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "hasPassword": {
+            "type": "boolean",
+            "description": "An access password is set."
+          },
+          "id": {
+            "type": "string",
+            "description": "File id."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "The password must be entered first (on this page's unlock card)."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "MIME type."
+          },
+          "ownerName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Owner's name; `null` without an owner, and while the file is locked."
+          },
+          "size": {
+            "type": "string",
+            "description": "Size in bytes, as a decimal string."
           }
         }
       },
@@ -9161,7 +9412,7 @@
         "properties": {
           "allowDownload": {
             "type": "boolean",
-            "description": "Downloads allowed."
+            "description": "Downloads allowed (the link setting: a FOLDER link with `downloadsLeft` 0 still says\n`true`, and the page withholds the download buttons itself)."
           },
           "allowedExtensions": {
             "type": "array",
