@@ -19,6 +19,7 @@ export class FakeXhr {
   method = "";
   url = "";
   headers: Record<string, string> = {};
+  responseHeaders: Record<string, string> = {};
   body: unknown = undefined;
   sent = false;
   aborted = false;
@@ -40,6 +41,9 @@ export class FakeXhr {
   setRequestHeader(name: string, value: string) {
     this.headers[name] = value;
   }
+  getResponseHeader(name: string): string | null {
+    return this.responseHeaders[name.toLowerCase()] ?? null;
+  }
   send(body?: unknown) {
     this.body = body;
     this.sent = true;
@@ -51,7 +55,9 @@ export class FakeXhr {
   progress(loaded: number, total: number) {
     act(() => this.upload.onprogress?.({ lengthComputable: true, loaded, total }));
   }
-  respond(status: number, body: unknown = "") {
+  /** Complete the request; response header names are lower-case. */
+  respond(status: number, body: unknown = "", headers: Record<string, string> = {}) {
+    this.responseHeaders = headers;
     this.status = status;
     this.responseText = typeof body === "string" ? body : JSON.stringify(body);
     act(() => this.onload?.());
