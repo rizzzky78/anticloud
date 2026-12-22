@@ -1,127 +1,62 @@
 "use server";
 
 import { z } from "zod";
-import { db } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth-context";
-import { AppError, safeAction } from "@/lib/result";
+import { api, call } from "@/lib/api/client";
+import { safeAction } from "@/lib/result";
 
-// ─── Schemas ─────────────────────────────────────────────────────────────────
+/**
+ * Notification actions: thin wrappers over the Rust API (RUST_MIGRATION.md R12.2). Zod is a
+ * cheap first pass for the UX message; Rust re-validates and its error is returned as-is.
+ */
 
 const getNotificationsSchema = z.object({
   unreadOnly: z.boolean().default(false),
   limit: z.number().int().min(1).max(100).default(50),
-  cursor: z.string().optional(), // cuid of last notification for cursor pagination
+  /** Id of the last notification seen, for keyset pagination. */
+  cursor: z.string().optional(),
 });
 
 const markAsReadSchema = z.object({
   notificationId: z.string().min(1),
 });
 
-// ─── Actions ─────────────────────────────────────────────────────────────────
-
 /**
- * Fetch notifications for the currently authenticated user.
- *
- * - Ordered newest first.
- * - Optionally filter to unread only (`readAt IS NULL`).
- * - Cursor-based pagination via `cursor` (last notification id seen).
+ * Notifications of the current user, newest first, optionally unread only, keyset-paged by
+ * `cursor` (`GET /api/v1/notifications`). Timestamps come back as `Date`s, as before.
  */
 export const getNotifications = safeAction(async (
   payload?: Partial<z.infer<typeof getNotificationsSchema>>,
 ) => {
-  const session = await getCurrentUser();
-  if (!session) throw AppError.unauthorized();
-
-  const { unreadOnly, limit, cursor } = getNotificationsSchema.parse(payload ?? {});
-
-  // Keyset pagination on (createdAt, id): stable under inserts and ties.
-  // One extra row tells us whether another page exists.
-  const rows = await db.notification.findMany({
-    where: {
-      userId: session.user.id,
-      ...(unreadOnly ? { readAt: null } : {}),
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    take: limit + 1,
-    select: {
-      id: true,
-      type: true,
-      message: true,
-      readAt: true,
-      createdAt: true,
-      file: {
-        select: {
-          id: true,
-          displayName: true,
-        },
-      },
-    },
-  });
-
-  const notifications = rows.slice(0, limit);
-  const nextCursor =
-    rows.length > limit ? notifications[notifications.length - 1]?.id : undefined;
-
-  return { notifications, nextCursor };
+  const query = getNotificationsSchema.parse(payload ?? {});
+  const page = await call(api.GET("/api/v1/notifications", { params: { query } }));
+  return {
+    notifications: page.notifications.map((n) => ({
+      id: n.id,
+      type: n.type,
+      message: n.message,
+      readAt: n.readAt ? new Date(n.readAt) : null,
+      createdAt: new Date(n.createdAt),
+      file: n.file ?? null,
+    })),
+    nextCursor: page.nextCursor ?? undefined,
+  };
 });
 
-/**
- * Mark a single notification as read.
- *
- * Ownership is enforced — a user can only read their own notifications.
- */
+/** Mark one of the caller's notifications read (`POST /api/v1/notifications/{id}/read`). */
 export const markAsRead = safeAction(async (payload: z.infer<typeof markAsReadSchema>) => {
-  const session = await getCurrentUser();
-  if (!session) throw AppError.unauthorized();
-
   const { notificationId } = markAsReadSchema.parse(payload);
-
-  // One conditional write: ownership and "not yet read" are part of the
-  // filter, so it is idempotent and can't touch someone else's row.
-  const { count } = await db.notification.updateMany({
-    where: { id: notificationId, userId: session.user.id, readAt: null },
-    data: { readAt: new Date() },
-  });
-  if (count === 0) {
-    const exists = await db.notification.count({
-      where: { id: notificationId, userId: session.user.id },
-    });
-    if (!exists) throw AppError.notFound("Notification not found");
-  }
-
-  return { success: true };
+  return call(
+    api.POST("/api/v1/notifications/{id}/read", { params: { path: { id: notificationId } } }),
+  );
 });
 
-/**
- * Mark ALL unread notifications for the current user as read.
- */
+/** Mark all of the caller's unread notifications read (`POST /api/v1/notifications/read-all`). */
 export const markAllRead = safeAction(async () => {
-  const session = await getCurrentUser();
-  if (!session) throw AppError.unauthorized();
-
-  await db.notification.updateMany({
-    where: {
-      userId: session.user.id,
-      readAt: null,
-    },
-    data: { readAt: new Date() },
-  });
-
-  return { success: true };
+  return call(api.POST("/api/v1/notifications/read-all"));
 });
 
-/**
- * Count unread notifications for the current user (badge helper).
- */
+/** Unread notifications of the caller, for the badge (`GET /api/v1/notifications/unread-count`). */
 export const getUnreadCount = safeAction(async (): Promise<number> => {
-  const session = await getCurrentUser();
-  if (!session) throw AppError.unauthorized();
-
-  return await db.notification.count({
-    where: {
-      userId: session.user.id,
-      readAt: null,
-    },
-  });
+  const { count } = await call(api.GET("/api/v1/notifications/unread-count"));
+  return count;
 });
