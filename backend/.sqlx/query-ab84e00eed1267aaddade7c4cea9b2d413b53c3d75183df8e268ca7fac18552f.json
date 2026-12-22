@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM file_version WHERE id IN (\n            SELECT id FROM file_version WHERE \"fileId\" = $1 ORDER BY version DESC OFFSET $2\n        ) RETURNING \"objectKey\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "objectKey",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "objectKey"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ab84e00eed1267aaddade7c4cea9b2d413b53c3d75183df8e268ca7fac18552f"
+}

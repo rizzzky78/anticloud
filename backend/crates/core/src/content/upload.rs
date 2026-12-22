@@ -576,7 +576,7 @@ pub async fn replace_file_content(ctx: &Ctx, swap: &ContentSwap<'_>) -> AppResul
     if let Err(err) = del(&ctx.redis, &[&meta_key]).await {
         tracing::warn!(error = ?err.source_error(), "failed to bust file metadata cache");
     }
-    prune_versions(ctx, &file.id).await?;
+    prune_versions(ctx, &file.id).await;
     Ok(next_version)
 }
 
@@ -591,29 +591,31 @@ async fn existing_user_id(ctx: &Ctx, user_id: Option<&str>) -> AppResult<Option<
 }
 
 /// Delete history beyond `FILE_VERSION_LIMIT` (oldest first) with its objects
-/// (`pruneVersions`). Returns how many versions were removed.
-pub async fn prune_versions(ctx: &Ctx, file_id: &str) -> AppResult<usize> {
+/// (`pruneVersions`). Returns how many versions were removed. Runs after the content swap is
+/// committed, so a failure is logged and never undoes it; the next change prunes again.
+pub async fn prune_versions(ctx: &Ctx, file_id: &str) -> usize {
     let keep = i64::from(ctx.config.file_version_limit);
-    let stale = sqlx::query!(
-        r#"SELECT id, "objectKey" AS object_key FROM file_version
-        WHERE "fileId" = $1 ORDER BY version DESC OFFSET $2"#,
+    // Only the keys this statement deleted: a version restored meanwhile is live content.
+    let pruned = sqlx::query_scalar!(
+        r#"DELETE FROM file_version WHERE id IN (
+            SELECT id FROM file_version WHERE "fileId" = $1 ORDER BY version DESC OFFSET $2
+        ) RETURNING "objectKey""#,
         file_id,
         keep,
     )
     .fetch_all(&ctx.db)
-    .await?;
-    if stale.is_empty() {
-        return Ok(0);
-    }
-    let ids: Vec<String> = stale.iter().map(|v| v.id.clone()).collect();
-    sqlx::query!(r#"DELETE FROM file_version WHERE id = ANY($1)"#, &ids[..])
-        .execute(&ctx.db)
-        .await?;
-    let keys: Vec<String> = stale.into_iter().map(|v| v.object_key).collect();
+    .await;
+    let keys = match pruned {
+        Ok(keys) => keys,
+        Err(err) => {
+            tracing::error!(file_id, error = %err, "failed to prune old versions");
+            return 0;
+        }
+    };
     if let Err(err) = ctx.storage.remove_many(&keys).await {
         tracing::error!(file_id, error = ?err.source_error(), "failed to remove pruned version objects");
     }
-    Ok(ids.len())
+    keys.len()
 }
 
 /// What a thumbnail job needs to decide whether one can be made.
