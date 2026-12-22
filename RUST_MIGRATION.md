@@ -334,7 +334,11 @@ docker compose -f backend/docker-compose.dev.yml run --rm cargo cargo sqlx prepa
 | 6 | W6-C | `rust/w6c-final-compose` | R13.3 (compose files, `docker-entrypoint.sh`, `deploy.sh`, `.env*.example`, one-shot `anticloud-migrate`) | wave 5 |
 | 6 | W6-D | `rust/w6d-ts-lib-removal` | R12.5 part 2: delete the §3 server `lib/*` modules and `tests/integration/**` for them, `bun remove` the §3 deps (sole owner of `package.json`/`bun.lock` this wave), retype components and actions against `lib/api/schema.d.ts` | wave 5 |
 | 6 | W6-E | `rust/w6e-gate-prep` | R13.2 prep that needs no staging: G7 static audit of the §12.2 hard rules with fixes, G1 `docker-compose.test.yml` for the Rust suite, the §2 step-8 smoke script | wave 5 |
-| 7 | W7-A | `rust/w7a-docs` | R14.1, R14.2 | wave 6 |
+| 7 | W7-A | `w7a-docs` | R14.2: every root and `plan/` Markdown file, `lib/README.md`, `CLAUDE.md` / `AGENTS.md` Rust section | wave 6 |
+| 7 | W7-B | `w7b-ts-green` | Close R12: type-check, unit, component and auth integration suites green; R14.1 trim of `lib/env.ts` (owner of `app/`, `actions/`, `components/`, `lib/`, `tests/{unit,components,integration,helpers}`) | wave 6 |
+| 7 | W7-C | `w7c-e2e-topology` | G5: Playwright against Caddy + web + api + worker in Docker; `anticloud-cli db migrate` replaces `prisma db push` and `scripts/setup-fts.ts`; web image build; rest of R14.1 (owner of the compose files, `Dockerfile`, `package.json`, `scripts/`, `tests/{e2e,setup}`) | wave 6 |
+| 7 | W7-D | `w7d-parity-run` | G4 run locally: harness self-check on two pre-R12 builds, then TS against Rust, every diff fixed or listed (owner of `tests/parity/`) | wave 6 |
+| 7 | W7-E | `w7e-security-review` | G7: security review of `backend/`, the auth bridge and the gateway, with fixes and tests (owner of `backend/docs/`) | wave 6 |
 | — | user | — | R13.2 staging gates G5/G6, R13.4 rollback rehearsal, R13.5 production cutover (outward-facing deploys stay with the user) | wave 7 |
 
 ### 9.3 File ownership
