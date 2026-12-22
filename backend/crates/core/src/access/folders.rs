@@ -308,30 +308,35 @@ pub fn push_isolation_gate(
     user: Option<AccessUser<'_>>,
     path_expr: &'static str,
 ) {
-    let covers = format!("({path_expr} = iso.path OR starts_with({path_expr}, iso.path || '/'))");
+    // Every fragment is a `&'static str` (`path_expr` is a column, never user input): SQL is
+    // never built with `format!` (RUST_MIGRATION.md §12.2).
+    let push_covers = |qb: &mut QueryBuilder<Postgres>| {
+        qb.push("NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND (")
+            .push(path_expr)
+            .push(" = iso.path OR starts_with(")
+            .push(path_expr)
+            .push(", iso.path || '/'))");
+    };
     let Some(user) = user else {
-        qb.push(format!(
-            "NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND {covers})"
-        ));
+        push_covers(qb);
+        qb.push(")");
         return;
     };
     if user.role == Role::Superadmin {
         qb.push("TRUE");
         return;
     }
-    qb.push(format!(
-        "NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND {covers}"
-    ));
+    push_covers(qb);
     qb.push(r#" AND iso."ownerId" IS DISTINCT FROM "#)
         .push_bind(user.id.to_owned());
     qb.push(r#" AND iso."dedicatedUserId" IS DISTINCT FROM "#)
         .push_bind(user.id.to_owned());
     qb.push(r#" AND NOT EXISTS (SELECT 1 FROM group_member igm WHERE igm."groupId" = iso."dedicatedGroupId" AND igm."userId" = "#)
         .push_bind(user.id.to_owned());
-    qb.push(format!(
-        r#") AND NOT EXISTS (SELECT 1 FROM folder_permission ifp WHERE ifp."folderId" = iso.id AND (ifp."expiresAt" IS NULL OR ifp."expiresAt" > {NOW_UTC}) AND (ifp."userId" = "#
-    ))
-    .push_bind(user.id.to_owned());
+    qb.push(r#") AND NOT EXISTS (SELECT 1 FROM folder_permission ifp WHERE ifp."folderId" = iso.id AND (ifp."expiresAt" IS NULL OR ifp."expiresAt" > "#)
+        .push(NOW_UTC)
+        .push(r#") AND (ifp."userId" = "#)
+        .push_bind(user.id.to_owned());
     qb.push(r#" OR ifp."groupId" IN (SELECT igm2."groupId" FROM group_member igm2 WHERE igm2."userId" = "#)
         .push_bind(user.id.to_owned());
     qb.push("))))");

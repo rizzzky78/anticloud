@@ -281,7 +281,7 @@ fn push_select(qb: &mut QueryBuilder<Postgres>, user_id: Option<&str>) {
             qb.push("false");
         }
     }
-    qb.push(format!(
+    qb.push(
         r#" AS is_starred, f.id, f."ownerId" AS owner_id, f."displayName" AS display_name,
         f."mimeType" AS mime_type, f.size, f.visibility::text AS visibility,
         f."folderPath" AS folder_path, f."guestAccess" AS guest_access,
@@ -290,8 +290,10 @@ fn push_select(qb: &mut QueryBuilder<Postgres>, user_id: Option<&str>) {
         (f."thumbnailKey" IS NOT NULL) AS has_thumbnail, f."scanStatus" AS scan_status,
         COALESCE(f."contentUploadedById", f."ownerId") AS uploader_id,
         lower(f."displayName") AS name_key, f."createdAt" AS created_at,
-        f."updatedAt" AS updated_at, {BUCKET_EXPR} AS bucket"#
-    ));
+        f."updatedAt" AS updated_at, "#,
+    )
+    .push(BUCKET_EXPR)
+    .push(" AS bucket");
 }
 
 /// The TS spelling of a gate decision.
@@ -493,11 +495,17 @@ pub async fn list_files_page(
     }
     if let Some(anchor) = after.as_ref().or(before.as_ref()) {
         let op = if effective == SortDir::Asc { ">" } else { "<" };
-        qb.push(format!(" AND ({key_expr}, f.id) {op} ("));
+        qb.push(" AND (").push(key_expr).push(", f.id) ").push(op).push(" (");
         push_key_value(&mut qb, sort, &anchor.v);
         qb.push(", ").push_bind(anchor.id.clone()).push(")");
     }
-    qb.push(format!(" ORDER BY {key_expr} {order}, f.id {order} LIMIT "))
+    qb.push(" ORDER BY ")
+        .push(key_expr)
+        .push(" ")
+        .push(order)
+        .push(", f.id ")
+        .push(order)
+        .push(" LIMIT ")
         .push_bind(page_size + 1);
     if let Some(offset) = options.offset.filter(|_| after.is_none() && before.is_none()) {
         qb.push(" OFFSET ").push_bind(offset);
@@ -553,11 +561,15 @@ pub async fn list_files_page(
 fn push_time_cursor(
     qb: &mut QueryBuilder<Postgres>,
     cursor: Option<(Timestamp, String)>,
-    ts: &str,
-    id: &str,
+    ts: &'static str,
+    id: &'static str,
 ) {
     if let Some((at, cursor_id)) = cursor {
-        qb.push(format!(" AND ({ts}, {id}) < ("))
+        qb.push(" AND (")
+            .push(ts)
+            .push(", ")
+            .push(id)
+            .push(") < (")
             .push_bind(at)
             .push(", ")
             .push_bind(cursor_id)
