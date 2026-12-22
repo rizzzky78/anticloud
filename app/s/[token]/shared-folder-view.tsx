@@ -5,21 +5,14 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
 import { formatDate } from "@/lib/format";
-import { previewKind, recordShareAccess, type ResolvedShareLink } from "@/lib/share-links";
-import {
-  findFolderLinkFile,
-  listFolderLinkDir,
-  relativeDir,
-  resolveLinkDir,
-} from "@/lib/share-folders";
+import type { components } from "@/lib/api/schema";
 import { SharedFileView } from "./shared-file-view";
 import { SharedFolderFiles } from "./shared-folder-files";
 
 interface SharedFolderViewProps {
   token: string;
-  link: ResolvedShareLink;
-  dir: string | undefined;
-  fileId: string | undefined;
+  /** Landing data of a FOLDER link: the `?file=` it opened, or the `?dir=` listing. */
+  content: components["schemas"]["ShareContentView"];
 }
 
 function hrefFor(token: string, params: Record<string, string>) {
@@ -43,18 +36,21 @@ function MissingCard({ token }: { token: string }) {
   );
 }
 
-/** Browsable, anonymous view of a FOLDER share link. */
-export async function SharedFolderView({ token, link, dir, fileId }: SharedFolderViewProps) {
-  const root = link.folder!.path;
-  const rootName = link.folder!.name;
-  const downloadsLeft =
-    link.maxDownloads !== null ? Math.max(0, link.maxDownloads - link.downloadCount) : null;
+/**
+ * Browsable, anonymous view of a FOLDER share link. Rust resolves `?dir=` / `?file=` inside
+ * the shared folder, lists the directory and logs the opened file.
+ */
+export function SharedFolderView({ token, content }: SharedFolderViewProps) {
+  const rootName = content.folderName ?? "";
+  const downloadsLeft = content.downloadsLeft ?? null;
+  const sharedBy = content.sharedBy ?? null;
+  const expiresAt = content.expiresAt ?? null;
 
-  if (fileId) {
-    const file = await findFolderLinkFile(root, fileId);
-    if (!file) return <MissingCard token={token} />;
-    await recordShareAccess(link, "VIEW", { detail: file.displayName });
-    const backDir = relativeDir(root, file.folderPath);
+  if (content.missing) return <MissingCard token={token} />;
+
+  const file = content.file;
+  if (file) {
+    const backDir = file.dir ?? "";
     return (
       <div className="flex w-full max-w-3xl flex-col gap-3">
         <Link
@@ -66,21 +62,20 @@ export async function SharedFolderView({ token, link, dir, fileId }: SharedFolde
         <SharedFileView
           file={file}
           contentUrl={`/api/s/${token}?file=${encodeURIComponent(file.id)}`}
-          allowDownload={link.allowDownload && downloadsLeft !== 0}
-          sharedBy={link.createdBy?.name ?? null}
-          expiresAt={link.expiresAt}
+          allowDownload={content.allowDownload && downloadsLeft !== 0}
+          sharedBy={sharedBy}
+          expiresAt={expiresAt}
           downloadsLeft={downloadsLeft}
         />
       </div>
     );
   }
 
-  const abs = resolveLinkDir(root, dir);
-  if (!abs) return <MissingCard token={token} />;
-  const listing = await listFolderLinkDir(root, abs);
-  const rel = relativeDir(root, abs);
+  const listing = content.listing;
+  if (!listing) return <MissingCard token={token} />;
+  const rel = content.dir ?? "";
   const crumbs = rel ? rel.split("/") : [];
-  const canDownload = link.allowDownload && downloadsLeft !== 0;
+  const canDownload = content.allowDownload && downloadsLeft !== 0;
 
   return (
     <Card className="w-full max-w-4xl">
@@ -119,22 +114,22 @@ export async function SharedFolderView({ token, link, dir, fileId }: SharedFolde
           )}
         </div>
         <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-          {link.createdBy && (
+          {sharedBy && (
             <Badge variant="outline" className="gap-1 font-normal">
-              <User className="size-3" /> Shared by {link.createdBy.name}
+              <User className="size-3" /> Shared by {sharedBy}
             </Badge>
           )}
-          {link.expiresAt && (
+          {expiresAt && (
             <Badge variant="outline" className="gap-1 font-normal">
-              <Clock className="size-3" /> Expires {formatDate(link.expiresAt.toISOString())}
+              <Clock className="size-3" /> Expires {formatDate(expiresAt)}
             </Badge>
           )}
-          {!link.allowDownload && (
+          {!content.allowDownload && (
             <Badge variant="outline" className="gap-1 font-normal">
               <Eye className="size-3" /> View only
             </Badge>
           )}
-          {link.allowDownload && downloadsLeft !== null && (
+          {content.allowDownload && downloadsLeft !== null && (
             <Badge variant="outline" className="font-normal">
               {downloadsLeft} download{downloadsLeft === 1 ? "" : "s"} left
             </Badge>
@@ -164,9 +159,9 @@ export async function SharedFolderView({ token, link, dir, fileId }: SharedFolde
                 id: file.id,
                 displayName: file.displayName,
                 mimeType: file.mimeType,
-                size: file.size.toString(),
-                updatedAt: new Date(file.updatedAt).toISOString(),
-                kind: previewKind(file.mimeType),
+                size: file.size,
+                updatedAt: file.updatedAt,
+                kind: file.previewKind ?? null,
               }))}
             />
           </ul>

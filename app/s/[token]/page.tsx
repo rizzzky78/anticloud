@@ -5,14 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
 import { ShareGate } from "@/components/share-gate";
-import {
-  getShareAccess,
-  isGated,
-  maskEmail,
-  recordShareAccess,
-  type ResolvedShareLink,
-  type ShareLinkFailure,
-} from "@/lib/share-links";
+import { api, call } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { AppError } from "@/lib/result";
 import { SharedFileView } from "./shared-file-view";
 import { SharedFolderView } from "./shared-folder-view";
 import { RequestUploadForm } from "./request-upload-form";
@@ -27,6 +22,9 @@ export const metadata: Metadata = {
 };
 
 type SearchParams = Record<string, string | string[] | undefined>;
+type ShareContentView = components["schemas"]["ShareContentView"];
+type ShareLinkFailure = components["schemas"]["ShareLinkFailure"];
+type PublicShareView = components["schemas"]["PublicShareView"];
 
 interface PageProps {
   params: Promise<{ token: string }>;
@@ -60,50 +58,35 @@ function MessageCard({ title, body }: { title: string; body: string }) {
   );
 }
 
-function gateTitle(link: ResolvedShareLink): string {
-  if (link.kind === "FILE") return link.file?.displayName ?? "Shared file";
-  return link.folder?.name ?? "Shared folder";
+/** A query value Rust should see: a single, non-empty string (empty means "not given"). */
+function queryValue(value: SearchParams[string]): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
 }
 
-function SharedContent({
-  token,
-  link,
-  query,
-}: {
-  token: string;
-  link: ResolvedShareLink;
-  query: SearchParams;
-}) {
-  const sharedBy = link.createdBy?.name ?? null;
-  if (link.kind === "FOLDER" && link.folder) {
-    return (
-      <SharedFolderView
-        token={token}
-        link={link}
-        dir={typeof query.dir === "string" ? query.dir : undefined}
-        fileId={typeof query.file === "string" ? query.file : undefined}
-      />
-    );
+function SharedContent({ token, content }: { token: string; content: ShareContentView }) {
+  const sharedBy = content.sharedBy ?? null;
+  if (content.kind === "FOLDER" && content.folderName != null) {
+    return <SharedFolderView token={token} content={content} />;
   }
-  if (link.kind === "FILE" && link.file) {
+  if (content.kind === "FILE" && content.file) {
     return (
       <SharedFileView
-        file={link.file}
+        file={content.file}
         contentUrl={`/api/s/${token}`}
-        allowDownload={link.allowDownload}
+        allowDownload={content.allowDownload}
         sharedBy={sharedBy}
-        expiresAt={link.expiresAt}
-        downloadsLeft={link.maxDownloads !== null ? link.maxDownloads - link.downloadCount : null}
+        expiresAt={content.expiresAt ?? null}
+        downloadsLeft={content.downloadsLeft ?? null}
       />
     );
   }
-  if (link.kind === "REQUEST" && link.folder) {
+  if (content.kind === "REQUEST" && content.folderName != null) {
     return (
       <Card className="w-full max-w-lg">
         <CardHeader className="space-y-2">
           <CardTitle className="flex items-center gap-2 break-words text-base">
             <UploadCloud className="size-4 shrink-0 text-muted-foreground" />
-            {link.label || `Upload files to ${link.folder.name}`}
+            {content.label || `Upload files to ${content.folderName}`}
           </CardTitle>
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
             {sharedBy && (
@@ -111,9 +94,9 @@ function SharedContent({
                 <User className="size-3" /> Requested by {sharedBy}
               </Badge>
             )}
-            {link.expiresAt && (
+            {content.expiresAt && (
               <Badge variant="outline" className="gap-1 font-normal">
-                <Clock className="size-3" /> Open until {formatDate(link.expiresAt.toISOString())}
+                <Clock className="size-3" /> Open until {formatDate(content.expiresAt)}
               </Badge>
             )}
           </div>
@@ -125,9 +108,9 @@ function SharedContent({
         <CardContent>
           <RequestUploadForm
             token={token}
-            maxBytes={Number(link.maxUploadBytes ?? BigInt(MAX_REQUEST_UPLOAD_BYTES))}
-            allowedExtensions={link.allowedExtensions}
-            uploadsLeft={link.maxUploads !== null ? link.maxUploads - link.uploadCount : null}
+            maxBytes={Number(content.maxUploadBytes ?? MAX_REQUEST_UPLOAD_BYTES)}
+            allowedExtensions={content.allowedExtensions}
+            uploadsLeft={content.uploadsLeft ?? null}
           />
         </CardContent>
       </Card>
@@ -139,37 +122,52 @@ function SharedContent({
 /** Public landing page for every kind of share link — no account required. */
 export default async function SharedLinkPage({ params, searchParams }: PageProps) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
-  const access = await getShareAccess(token);
+  /**
+   * Rust resolves the token and this browser's grant cookie, records an ungated visit as a
+   * view (and an opened folder file by name), and answers with exactly one of `unavailable`,
+   * `gate` or `content`. A token it refuses outright (malformed) is "not found" here too.
+   */
+  const view: PublicShareView = await call(
+    api.GET("/api/v1/public/share/{token}", {
+      params: { path: { token }, query: { dir: queryValue(query.dir), file: queryValue(query.file) } },
+    }),
+  ).catch((error: unknown) => {
+    if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
+      return { unavailable: "not_found" } satisfies PublicShareView;
+    }
+    throw error;
+  });
 
   let body: React.ReactNode;
-  if (!access.ok) {
-    body = <MessageCard {...UNAVAILABLE[access.reason]} />;
-  } else if (!access.granted) {
-    const { link } = access;
+  if (view.unavailable) {
+    body = <MessageCard {...UNAVAILABLE[view.unavailable]} />;
+  } else if (view.gate) {
+    const { gate } = view;
     body = (
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <CardTitle className="flex items-center gap-2 break-words text-base">
             <KeyRound className="size-4 shrink-0 text-muted-foreground" />
-            {gateTitle(link)}
+            {gate.title}
           </CardTitle>
-          {link.createdBy && (
-            <p className="text-xs text-muted-foreground">Shared by {link.createdBy.name}</p>
+          {gate.sharedBy && (
+            <p className="text-xs text-muted-foreground">Shared by {gate.sharedBy}</p>
           )}
         </CardHeader>
         <CardContent>
           <ShareGate
             token={token}
-            needsPassword={!!link.passwordHash}
-            otpEmail={link.requireOtp && link.recipientEmail ? maskEmail(link.recipientEmail) : null}
-            opensLeft={link.maxViews !== null ? link.maxViews - link.viewCount : null}
+            needsPassword={gate.needsPassword}
+            otpEmail={gate.otpEmail ?? null}
+            opensLeft={gate.opensLeft ?? null}
           />
         </CardContent>
       </Card>
     );
+  } else if (view.content) {
+    body = <SharedContent token={token} content={view.content} />;
   } else {
-    if (!isGated(access.link)) await recordShareAccess(access.link, "VIEW", { countView: true });
-    body = <SharedContent token={token} link={access.link} query={query} />;
+    body = <MessageCard {...UNAVAILABLE.not_found} />;
   }
 
   return (

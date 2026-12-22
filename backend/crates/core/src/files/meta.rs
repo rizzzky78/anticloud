@@ -282,6 +282,78 @@ pub async fn file_detail(
     Ok(detail)
 }
 
+/// What the guest viewer `/public/[id]` renders (`GET /api/v1/public/files/:id`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicFileView {
+    /// File id.
+    pub id: String,
+    /// Display name.
+    pub display_name: String,
+    /// MIME type.
+    pub mime_type: String,
+    /// Size in bytes, as a decimal string.
+    pub size: String,
+    /// Upload time (ISO).
+    pub created_at: String,
+    /// Owner's name; `null` without an owner, and while the file is locked.
+    pub owner_name: Option<String>,
+    /// An access password is set.
+    pub has_password: bool,
+    /// The password must be entered first (on this page's unlock card).
+    pub locked: bool,
+    /// The antivirus gate withholds the bytes from this viewer.
+    pub blocked: bool,
+}
+
+/// The guest-capable viewer (`PublicFilePage`): live files only, read through the resolver
+/// (anonymous visitors reach `PUBLIC` files only), then the access password. Unknown and
+/// unreadable files are both `404`.
+pub async fn public_file_view(
+    ctx: &Ctx,
+    user: Option<AccessUser<'_>>,
+    file_id: &str,
+    unlock_cookie: Option<&str>,
+) -> AppResult<PublicFileView> {
+    let not_found = || AppError::not_found("File not found");
+    let now = crate::access::folders::now_utc();
+    let row = File::find(&ctx.db, file_id)
+        .await?
+        .filter(|f| f.deleted_at.is_none() && f.expires_at.is_none_or(|at| at > now))
+        .ok_or_else(not_found)?;
+    let level = access_for(&ctx.db, &ctx.redis, user, file_id)
+        .await?
+        .ok_or_else(not_found)?;
+    let locked = is_file_locked(
+        &row.id,
+        row.access_password_hash.as_deref(),
+        level,
+        unlock_cookie,
+        &ctx.config.better_auth_secret,
+    );
+    let owner_name = match (&row.owner_id, locked) {
+        (Some(owner_id), false) => {
+            sqlx::query_scalar!(r#"SELECT name FROM "user" WHERE id = $1"#, owner_id)
+                .fetch_optional(&ctx.db)
+                .await?
+        }
+        _ => None,
+    };
+    let policy = ScanPolicy::from(&*ctx.config);
+    let blocked = scan_block(policy, ScannedContent::from(&row), user.map(|u| u.id)).is_some();
+    Ok(PublicFileView {
+        id: row.id,
+        display_name: row.display_name,
+        mime_type: row.mime_type,
+        size: row.size.to_string(),
+        created_at: iso(row.created_at),
+        owner_name,
+        has_password: row.access_password_hash.is_some(),
+        locked,
+        blocked,
+    })
+}
+
 /// Fill owner, star, tags, mentions, folder paths, derivatives, parent and Drive state.
 async fn load_related(ctx: &Ctx, user: AccessUser<'_>, row: &File, detail: &mut FileDetail) -> AppResult<()> {
     let db = &ctx.db;

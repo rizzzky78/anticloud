@@ -8,6 +8,7 @@
 use serde::Serialize;
 use sqlx::PgPool;
 
+use super::share_preview_kind;
 use crate::error::AppResult;
 use crate::model::{File, ScanStatus};
 use crate::paths::normalize_folder_path;
@@ -62,6 +63,8 @@ pub struct ListedFile {
     pub size: String,
     /// Last change, ISO 8601.
     pub updated_at: String,
+    /// Inline viewer of the listing row (`previewKind`), `null` when the browser cannot show it.
+    pub preview_kind: Option<&'static str>,
 }
 
 /// Immediate subfolders and files of a directory (`FolderLinkListing`).
@@ -142,6 +145,7 @@ pub async fn list_folder_link_dir(db: &PgPool, root: &str, abs: &str) -> AppResu
             .into_iter()
             .take(MAX_DIR_FILES)
             .map(|f| ListedFile {
+                preview_kind: share_preview_kind(&f.mime_type),
                 id: f.id,
                 display_name: f.display_name,
                 mime_type: f.mime_type,

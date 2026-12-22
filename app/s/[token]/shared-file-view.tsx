@@ -1,21 +1,20 @@
 import { Clock, Download, Eye, ShieldAlert, User } from "lucide-react";
-import type { File } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getFileIcon } from "@/components/file-list-types";
 import { ImageViewer, VideoPlayer, AudioPlayer } from "@/components/file-media-viewer";
 import { formatBytes, formatDate } from "@/lib/format";
-import { previewKind } from "@/lib/share-links";
-import { scanBlock } from "@/lib/scan";
+import type { components } from "@/lib/api/schema";
 
 interface SharedFileViewProps {
-  file: Pick<File, "displayName" | "mimeType" | "size" | "scanStatus" | "contentUploadedById" | "ownerId">;
+  file: Pick<components["schemas"]["PublicFile"], "displayName" | "mimeType" | "size" | "blocked" | "previewKind">;
   /** `/api/s/<token>` (plus `?file=<id>` inside a folder link). */
   contentUrl: string;
   allowDownload: boolean;
   sharedBy: string | null;
-  expiresAt: Date | null;
+  /** ISO timestamp. */
+  expiresAt: string | null;
   downloadsLeft: number | null;
 }
 
@@ -35,11 +34,11 @@ export function SharedFileView({
   const Icon = getFileIcon(file.mimeType);
   /**
    * Visitors are anonymous, so pending, failed and infected content are all
-   * withheld under one neutral notice: no signature, no reason.
+   * withheld under one neutral notice: no signature, no reason. Rust computes the
+   * gate for an anonymous viewer and leaves `previewKind` empty when it blocks.
    */
-  const blocked =
-    scanBlock({ scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId }, null) !== null;
-  const kind = blocked ? null : previewKind(file.mimeType);
+  const blocked = file.blocked;
+  const kind = blocked ? null : (file.previewKind ?? null);
   const src = withParam(contentUrl, "preview=1");
 
   return (
@@ -52,7 +51,7 @@ export function SharedFileView({
           <div className="min-w-0 space-y-1">
             <CardTitle className="break-words text-base leading-snug">{file.displayName}</CardTitle>
             <p className="text-xs text-muted-foreground">
-              {formatBytes(file.size.toString())} · {file.mimeType}
+              {formatBytes(file.size)} · {file.mimeType}
             </p>
           </div>
         </div>
@@ -64,7 +63,7 @@ export function SharedFileView({
           )}
           {expiresAt && (
             <Badge variant="outline" className="gap-1 font-normal">
-              <Clock className="size-3" /> Expires {formatDate(expiresAt.toISOString())}
+              <Clock className="size-3" /> Expires {formatDate(expiresAt)}
             </Badge>
           )}
           {!allowDownload && (

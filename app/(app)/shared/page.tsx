@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Share2Icon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
-import { listFoldersSharedWithMe, listSharedByMe, listSharedWithMe } from "@/lib/shares";
+import { api, call } from "@/lib/api/client";
 import { SharedClient } from "./shared-client";
 import { PageHeader } from "@/components/page-header";
 
@@ -12,9 +12,9 @@ export default async function SharedPage() {
   if (!session) redirect("/sign-in");
 
   const [withMe, byMe, folders] = await Promise.all([
-    listSharedWithMe(session.user.id),
-    listSharedByMe(session.user.id),
-    listFoldersSharedWithMe(session.user.id),
+    call(api.GET("/api/v1/shares/with-me")),
+    call(api.GET("/api/v1/shares/by-me")),
+    call(api.GET("/api/v1/shares/folders-with-me")),
   ]);
 
   return (

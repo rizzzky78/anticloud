@@ -4,7 +4,7 @@
 //! data minimisation), never an email address or role.
 
 use anticloud_core::admin::{self, UserHit};
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -17,12 +17,14 @@ use crate::extract::{CurrentUser, ValidQuery};
 
 /// User search route.
 pub fn router() -> Router<AppState> {
-    Router::new().route("/api/v1/users/search", get(search_users))
+    Router::new()
+        .route("/api/v1/users/search", get(search_users))
+        .route("/api/v1/users/{id}", get(user_by_id))
 }
 
 /// OpenAPI fragment of this module, merged by `openapi.rs`.
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(search_users), components(schemas(UserHit)))]
+#[openapi(paths(search_users, user_by_id), components(schemas(UserHit)))]
 pub(crate) struct ApiDoc;
 
 /// `GET /api/v1/users/search` query (length rules are checked by `core::admin`).
@@ -42,4 +44,15 @@ async fn search_users(
     ValidQuery(query): ValidQuery<SearchQuery>,
 ) -> ApiResult<Json<Vec<UserHit>>> {
     Ok(Json(admin::search_users(&state.0, query.q.as_deref()).await?))
+}
+
+/// One user's id, name, username and avatar (the uploader badge of `/search`); `404` when unknown.
+#[utoipa::path(get, path = "/api/v1/users/{id}", tag = "users", params(("id" = String, Path)),
+    responses((status = 200, body = UserHit), (status = 404)))]
+async fn user_by_id(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+    Path(id): Path<String>,
+) -> ApiResult<Json<UserHit>> {
+    Ok(Json(admin::user_hit(&state.0, &id).await?))
 }

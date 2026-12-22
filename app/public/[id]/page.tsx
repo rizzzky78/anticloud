@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download, ExternalLink, KeyRound, User } from "lucide-react";
-import type { Role } from "@prisma/client";
-import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth-context";
-import { getCachedAccess } from "@/lib/permissions";
-import { isFileLocked } from "@/lib/file-password";
-import { scanBlock } from "@/lib/scan";
+import { api, call } from "@/lib/api/client";
+import { AppError } from "@/lib/result";
 import { formatBytes, formatDate } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { LockedFileCard } from "@/components/locked-file-card";
@@ -26,27 +23,26 @@ interface PageProps {
  */
 export default async function PublicFilePage({ params }: PageProps) {
   const { id } = await params;
-  const session = await getCurrentUser().catch(() => null);
-  const user = session ? { id: session.user.id, role: session.user.role as Role } : null;
-
-  const file = await db.file.findFirst({
-    where: {
-      id,
-      deletedAt: null,
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-    },
-    include: { owner: { select: { name: true } } },
-  });
-  if (!file) notFound();
-
-  const level = await getCachedAccess(user, id);
-  if (!level) notFound();
+  /**
+   * Live files only, read through the resolver as the visitor (anonymous visitors reach PUBLIC
+   * files only), then the access password via the forwarded unlock cookie. Rust answers 404
+   * for unknown and unreadable files alike.
+   */
+  const [session, file] = await Promise.all([
+    getCurrentUser().catch(() => null),
+    call(api.GET("/api/v1/public/files/{id}", { params: { path: { id } } })).catch(
+      (error: unknown) => {
+        if (error instanceof AppError && error.code === "NOT_FOUND") notFound();
+        throw error;
+      },
+    ),
+  ]);
 
   const meta = {
     id: file.id,
     displayName: file.displayName,
     mimeType: file.mimeType,
-    size: file.size.toString(),
+    size: file.size,
   };
 
   const backLink = (
@@ -60,7 +56,7 @@ export default async function PublicFilePage({ params }: PageProps) {
     </div>
   );
 
-  if (await isFileLocked(file, level)) {
+  if (file.locked) {
     return (
       <>
         {backLink}
@@ -70,10 +66,7 @@ export default async function PublicFilePage({ params }: PageProps) {
   }
 
   /** Withheld by the antivirus gate: no preview or download, and no reason shown. */
-  const blocked = scanBlock(
-    { scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId },
-    user?.id,
-  );
+  const blocked = file.blocked;
   const src = `/api/files/${file.id}`;
   const mime = file.mimeType;
   const Icon = getFileIcon(mime);
@@ -92,17 +85,17 @@ export default async function PublicFilePage({ params }: PageProps) {
                 {file.displayName}
               </CardTitle>
               <p className="text-xs break-all text-muted-foreground">
-                {formatBytes(meta.size)} · {mime} · {formatDate(file.createdAt.toISOString())}
+                {formatBytes(meta.size)} · {mime} · {formatDate(file.createdAt)}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {file.owner && (
+            {file.ownerName && (
               <Badge variant="outline" className="gap-1 font-normal">
-                <User className="size-3" /> {file.owner.name}
+                <User className="size-3" /> {file.ownerName}
               </Badge>
             )}
-            {file.accessPasswordHash && (
+            {file.hasPassword && (
               <Badge variant="outline" className="gap-1 font-normal">
                 <KeyRound className="size-3" /> Password protected
               </Badge>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Globe, KeyRound } from "lucide-react";
-import { listFilesGrouped } from "@/lib/file-list";
+import { api, call } from "@/lib/api/client";
 import { formatBytes, formatDate } from "@/lib/format";
 import { getFileIcon } from "@/components/file-list-types";
 import { EmptyState } from "@/components/empty-state";
@@ -36,11 +36,20 @@ export default async function PublicFilesPage({ searchParams }: PageProps) {
   const { page = "1" } = await searchParams;
   const currentPage = Math.max(1, parseInt(page, 10) || 1);
 
-  const buckets = await listFilesGrouped(null, {
-    pageSize: PAGE_SIZE,
-    offset: (currentPage - 1) * PAGE_SIZE,
-    sort: "date",
-  });
+  /** `view=public` lists as an anonymous visitor even when the forwarded cookie is signed in. */
+  const page = await call(
+    api.GET("/api/files", {
+      params: {
+        query: {
+          view: "public",
+          pageSize: PAGE_SIZE,
+          offset: (currentPage - 1) * PAGE_SIZE,
+          sort: "date",
+        },
+      },
+    }),
+  );
+  const buckets = "buckets" in page ? page.buckets : [];
   const files = buckets.flatMap((b) => b.files);
   const hasNextPage = files.length === PAGE_SIZE;
 

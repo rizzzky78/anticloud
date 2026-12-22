@@ -12,6 +12,7 @@ use axum::extract::State;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
+use utoipa::IntoParams;
 use validator::Validate;
 
 use super::files::{access_user, actor};
@@ -52,16 +53,17 @@ pub fn router() -> Router<AppState> {
 pub(crate) struct ApiDoc;
 
 /// `?path=` of folder queries.
-#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
+#[derive(Debug, Deserialize, Validate, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct PathQuery {
-    /// Folder path (normalised by the service).
+    /// Folder path (`/` = root, normalised by the service).
     #[validate(length(max = 2048))]
     path: String,
 }
 
 /// Direct child folders of `path` the caller can see.
-#[utoipa::path(get, path = "/api/v1/folders/children", tag = "folders", params(PathQuery), responses((status = 200, body = Vec<String>)))]
+#[utoipa::path(get, path = "/api/v1/folders/children", tag = "folders", security((), ("session_cookie" = [])),
+    params(PathQuery), responses((status = 200, body = Vec<String>)))]
 async fn children(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,

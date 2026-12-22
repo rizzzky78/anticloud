@@ -1,8 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
-import { parseSearchFilters, searchFiles } from "@/lib/search";
-import { listUserFolderPaths } from "@/lib/file-list";
-import { db } from "@/lib/db";
+import { api, call } from "@/lib/api/client";
 import { FileList } from "@/components/file-list";
 import { SearchFilters } from "@/components/search-filters";
 import { SearchInput } from "@/components/search-input";
@@ -54,20 +52,19 @@ export default async function SearchPage({ searchParams }: PageProps) {
     end = "",
   } = await searchParams;
 
-  const user = { id: session.user.id, role: session.user.role as string };
-
-  // 1. Build search filters
-  const filters = parseSearchFilters({ tags, uploaderId, mimeType, start, end });
-
-  // 2. Fetch search results, folder paths and uploader name (if uploaderId set)
+  // Fetch search results, folder paths and uploader name (if uploaderId set). Rust parses
+  // the raw URL filters the way parseSearchFilters did (empty and invalid values are ignored).
   const [{ results, nextCursor }, folderPaths, uploaderUser] = await Promise.all([
-    searchFiles(user, q, filters),
-    listUserFolderPaths(user),
+    call(
+      api.GET("/api/v1/search", {
+        params: { query: { q, tags, uploaderId, mimeType, start, end } },
+      }),
+    ),
+    call(api.GET("/api/v1/folders/paths")),
     uploaderId
-      ? db.user.findUnique({
-          where: { id: uploaderId },
-          select: { name: true },
-        })
+      ? call(api.GET("/api/v1/users/{id}", { params: { path: { id: uploaderId } } })).catch(
+          () => null,
+        )
       : Promise.resolve(null),
   ]);
 

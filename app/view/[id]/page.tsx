@@ -2,13 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
-import type { Role } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth-context";
-import { getFileMeta } from "@/lib/file-meta";
-import { getCachedAccess } from "@/lib/permissions";
-import { isFileLocked } from "@/lib/file-password";
-import { scanBlock } from "@/lib/scan";
-import { db } from "@/lib/db";
+import { api, call } from "@/lib/api/client";
+import { AppError } from "@/lib/result";
 import { formatBytes } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { FilePreview } from "@/components/file-preview";
@@ -32,22 +28,25 @@ export default async function FileViewPage({ params }: PageProps) {
   const session = await getCurrentUser();
   if (!session) redirect("/sign-in");
 
-  const user = { id: session.user.id, role: session.user.role as Role };
-  const [file, level, lock] = await Promise.all([
-    getFileMeta(id),
-    getCachedAccess(user, id).catch(() => null),
-    db.file.findUnique({ where: { id }, select: { id: true, accessPasswordHash: true } }),
-  ]);
-
-  // One response for missing and forbidden, so ids can't be probed.
-  if (!file || file.deletedAt || !level) notFound();
-  if (lock && (await isFileLocked(lock, level))) redirect(`/files/${encodeURIComponent(id)}`);
-  /** Withheld by the antivirus gate: the detail page explains why. */
-  const blocked = scanBlock(
-    { scanStatus: file.scanStatus, uploaderId: file.contentUploadedById ?? file.ownerId },
-    user.id,
+  /**
+   * Access level, lock (the unlock cookie travels with the forwarded request) and antivirus
+   * gate come from the detail endpoint, which answers 404 for missing and forbidden alike.
+   */
+  const detail = await call(api.GET("/api/v1/files/{id}", { params: { path: { id } } })).catch(
+    (error: unknown) => {
+      if (error instanceof AppError && error.code === "NOT_FOUND") notFound();
+      throw error;
+    },
   );
-  if (blocked) redirect(`/files/${encodeURIComponent(id)}`);
+  const file = detail.file;
+
+  // One response for missing and forbidden, so ids can't be probed. Superadmins get
+  // soft-deleted and expired files from the detail endpoint; this viewer never shows them.
+  const expired = !!file.expiresAt && Date.parse(file.expiresAt) <= Date.now();
+  if (file.deletedAt || expired) notFound();
+  if (detail.locked) redirect(`/files/${encodeURIComponent(id)}`);
+  /** Withheld by the antivirus gate: the detail page explains why. */
+  if (detail.scanBlocked) redirect(`/files/${encodeURIComponent(id)}`);
 
   return (
     <div className="flex h-dvh flex-col bg-muted/30">

@@ -219,6 +219,8 @@ pub struct ListOptions {
     pub folder_path: Option<String>,
     /// Page size (default 50).
     pub page_size: Option<i64>,
+    /// Rows to skip (the `?page=` browser of `/public`); ignored when a cursor is given.
+    pub offset: Option<i64>,
     /// Rows after this cursor.
     pub cursor: Option<String>,
     /// Rows before this cursor.
@@ -497,6 +499,9 @@ pub async fn list_files_page(
     }
     qb.push(format!(" ORDER BY {key_expr} {order}, f.id {order} LIMIT "))
         .push_bind(page_size + 1);
+    if let Some(offset) = options.offset.filter(|_| after.is_none() && before.is_none()) {
+        qb.push(" OFFSET ").push_bind(offset);
+    }
 
     let mut rows: Vec<Row> = qb.build_query_as().fetch_all(db).await?;
     let has_more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > page_size;
