@@ -255,6 +255,61 @@ async fn a_failed_prune_never_removes_the_new_content(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn folder_links_do_not_open_isolated_subfolders(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (member, member_cookie) = sign_in(&ctx, "VIEWER", None).await;
+    folder(&ctx, "/team", &owner, false).await;
+    folder(&ctx, "/team/board", &member, true).await;
+    let (open, _) = file(&ctx, &owner, "/team", "open.txt", b"open-bytes").await;
+    let (hidden, _) = file(&ctx, &member, "/team/board/deep", "hidden.txt", b"hidden-bytes").await;
+
+    let link = |path: &'static str, cookie: String| {
+        let app = app.clone();
+        async move {
+            let body = json!({ "kind": "FOLDER", "folderPath": path });
+            let created = call(&app, "POST", "/api/v1/share-links", &cookie, &body).await;
+            assert_eq!(created.status(), StatusCode::OK);
+            let url = body_json(created).await["url"].as_str().unwrap().to_owned();
+            url.rsplit('/').next().unwrap().to_owned()
+        }
+    };
+    let token = link("/team", cookie).await;
+    let view = body_json(get(&app, &format!("/api/v1/public/share/{token}"), "").await).await;
+    let listing = &view["content"]["listing"];
+    assert_eq!(listing["files"][0]["id"], json!(open), "{view}");
+    assert_eq!(
+        listing["folders"],
+        json!([]),
+        "the isolated folder is not even named"
+    );
+    let inside = body_json(
+        get(
+            &app,
+            &format!("/api/v1/public/share/{token}?dir=board%2Fdeep"),
+            "",
+        )
+        .await,
+    )
+    .await;
+    assert!(!inside.to_string().contains("hidden.txt"), "{inside}");
+    let direct = get(&app, &format!("/api/s/{token}?file={hidden}"), "").await;
+    assert_eq!(direct.status(), StatusCode::NOT_FOUND);
+    let zip = body_bytes(get(&app, &format!("/api/s/{token}/zip"), "").await).await;
+    let zip = String::from_utf8_lossy(&zip).into_owned();
+    assert!(zip.contains("open-bytes") && !zip.contains("hidden"));
+    let zip = get(&app, &format!("/api/s/{token}/zip?dir=board"), "").await;
+    assert_eq!(zip.status(), StatusCode::NOT_FOUND);
+
+    // A member's own link on the isolated folder still works.
+    let token = link("/team/board", member_cookie).await;
+    let direct = get(&app, &format!("/api/s/{token}?file={hidden}"), "").await;
+    assert_eq!(direct.status(), StatusCode::OK);
+    drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn parallel_uploads_cannot_exceed_the_quota(db: PgPool) {
     let ctx = ctx(db, &[]).await;
     let app = anticloud_api::app(ctx.clone());

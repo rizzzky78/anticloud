@@ -929,7 +929,7 @@ pub async fn shared_folder_zip(
         return Ok(Err(Refusal::RateLimited(limit.reset_in)));
     }
 
-    let files = zip_candidates(&ctx.db, &abs).await?;
+    let files = zip_candidates(&ctx.db, &folder.path, &abs).await?;
     if files.is_empty() {
         return Ok(Err(Refusal::NotFound));
     }

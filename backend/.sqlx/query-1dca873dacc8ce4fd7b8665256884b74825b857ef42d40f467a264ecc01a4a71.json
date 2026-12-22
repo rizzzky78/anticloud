@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT \"displayName\" AS display_name, \"objectKey\" AS object_key,\n            \"folderPath\" AS folder_path, \"scanStatus\" AS \"scan_status: ScanStatus\",\n            COALESCE(\"contentUploadedById\", \"ownerId\") AS uploader_id\n        FROM file\n        WHERE (\"folderPath\" = $1 OR starts_with(\"folderPath\", $1 || '/'))\n            AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n        ORDER BY \"folderPath\" ASC, \"displayName\" ASC\n        LIMIT $2",
+  "query": "SELECT \"displayName\" AS display_name, \"objectKey\" AS object_key,\n            \"folderPath\" AS folder_path, \"scanStatus\" AS \"scan_status: ScanStatus\",\n            COALESCE(\"contentUploadedById\", \"ownerId\") AS uploader_id\n        FROM file\n        WHERE (\"folderPath\" = $1 OR starts_with(\"folderPath\", $1 || '/'))\n            AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')\n                AND (\"folderPath\" = iso.path OR starts_with(\"folderPath\", iso.path || '/')))\n        ORDER BY \"folderPath\" ASC, \"displayName\" ASC\n        LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -70,7 +70,8 @@
     "parameters": {
       "Left": [
         "Text",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -81,5 +82,5 @@
       null
     ]
   },
-  "hash": "76cb67411cfe37c8555b787caebf6a109e8925f20c0226a63caad355760d5630"
+  "hash": "1dca873dacc8ce4fd7b8665256884b74825b857ef42d40f467a264ecc01a4a71"
 }
