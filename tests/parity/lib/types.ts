@@ -114,6 +114,9 @@ export interface AcceptedDiff {
   entry: string;
   field: string;
   path?: string;
+  /** Optional exact values (JSON-equal) the two sides must hold for the rule to apply. */
+  a?: unknown;
+  b?: unknown;
   reason: string;
   /** Where the change is decided (hand-over note, plan section). */
   source: string;

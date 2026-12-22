@@ -155,7 +155,12 @@ export function applyAccepted(diffs: Diff[], rules: AcceptedDiff[]): Diff[] {
   }));
   return diffs.map((d) => {
     const hit = compiled.find(
-      (c) => c.entry.test(d.entry) && c.field.test(d.field) && (!c.path || c.path.test(d.path ?? "")),
+      (c) =>
+        c.entry.test(d.entry) &&
+        c.field.test(d.field) &&
+        (!c.path || c.path.test(d.path ?? "")) &&
+        (!("a" in c.rule) || JSON.stringify(c.rule.a) === JSON.stringify(d.a)) &&
+        (!("b" in c.rule) || JSON.stringify(c.rule.b) === JSON.stringify(d.b)),
     );
     return hit ? { ...d, accepted: { reason: hit.rule.reason, source: hit.rule.source } } : d;
   });
