@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO file (id, \"ownerId\", \"displayName\", \"folderPath\", \"objectKey\", \"mimeType\", size,\n            sha256, \"scanStatus\", visibility, \"guestAccess\", \"accessPasswordHash\", \"isMentionRestricted\",\n            \"expiresAt\", \"isReadOnly\", \"derivedFromId\", \"createdAt\", \"updatedAt\")\n        SELECT $1, \"ownerId\", \"displayName\" || '.gz', \"folderPath\", $2, $3, $4, $5, $6, visibility,\n            \"guestAccess\", \"accessPasswordHash\", \"isMentionRestricted\", \"expiresAt\", TRUE, id, $7, $7\n        FROM file WHERE id = $8",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "Timestamp",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fca806f65ef78b8252938999f73388667b04919620c8ee82c80d5bb2d6f1e3ec"
+}
