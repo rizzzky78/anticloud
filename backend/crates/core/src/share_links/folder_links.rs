@@ -3,7 +3,8 @@
 //!
 //! Paths in URLs are relative to the shared folder (`?dir=a/b`), so the owner's tree layout is
 //! never exposed. Password-protected and mention-restricted files are left out: a folder link
-//! must not bypass a per-file gate set by someone else.
+//! must not bypass a per-file gate set by someone else. So are isolated folders below the shared
+//! one: they are closed to non-members, and whoever manages the parent is not always a member.
 
 use serde::Serialize;
 use sqlx::PgPool;
@@ -94,10 +95,13 @@ pub async fn list_folder_link_dir(db: &PgPool, root: &str, abs: &str) -> AppResu
         WHERE "folderPath" = $1 AND "deletedAt" IS NULL AND "isMentionRestricted" = false
             AND "accessPasswordHash" IS NULL
             AND ("expiresAt" IS NULL OR "expiresAt" > (now() AT TIME ZONE 'UTC'))
+            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')
+                AND ("folderPath" = iso.path OR starts_with("folderPath", iso.path || '/')))
         ORDER BY "displayName" ASC
         LIMIT $2"#,
         abs,
-        limit
+        limit,
+        root
     )
     .fetch_all(db)
     .await?;
@@ -106,16 +110,23 @@ pub async fn list_folder_link_dir(db: &PgPool, root: &str, abs: &str) -> AppResu
         WHERE starts_with("folderPath", $1 || '/') AND "deletedAt" IS NULL
             AND "isMentionRestricted" = false AND "accessPasswordHash" IS NULL
             AND ("expiresAt" IS NULL OR "expiresAt" > (now() AT TIME ZONE 'UTC'))
+            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')
+                AND ("folderPath" = iso.path OR starts_with("folderPath", iso.path || '/')))
         LIMIT $2"#,
         abs,
-        MAX_CHILD_ROWS
+        MAX_CHILD_ROWS,
+        root
     )
     .fetch_all(db)
     .await?;
     let rows = sqlx::query_scalar!(
-        "SELECT path FROM folder WHERE starts_with(path, $1 || '/') LIMIT $2",
+        "SELECT path FROM folder fo WHERE starts_with(path, $1 || '/')
+            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')
+                AND (fo.path = iso.path OR starts_with(fo.path, iso.path || '/')))
+        LIMIT $2",
         abs,
-        MAX_CHILD_ROWS
+        MAX_CHILD_ROWS,
+        root
     )
     .fetch_all(db)
     .await?;
@@ -164,7 +175,9 @@ pub async fn find_folder_link_file(db: &PgPool, root: &str, file_id: &str) -> Ap
         r#"SELECT id FROM file
         WHERE id = $2 AND ("folderPath" = $1 OR starts_with("folderPath", $1 || '/'))
             AND "deletedAt" IS NULL AND "isMentionRestricted" = false AND "accessPasswordHash" IS NULL
-            AND ("expiresAt" IS NULL OR "expiresAt" > (now() AT TIME ZONE 'UTC'))"#,
+            AND ("expiresAt" IS NULL OR "expiresAt" > (now() AT TIME ZONE 'UTC'))
+            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $1 || '/')
+                AND ("folderPath" = iso.path OR starts_with("folderPath", iso.path || '/')))"#,
         root,
         file_id
     )
@@ -193,7 +206,7 @@ pub struct ZipCandidate {
 
 /// Files of the subtree at `abs`, by folder then name, at most `MAX_ZIP_FILES + 1` so the
 /// caller can tell "too many".
-pub(crate) async fn zip_candidates(db: &PgPool, abs: &str) -> AppResult<Vec<ZipCandidate>> {
+pub(crate) async fn zip_candidates(db: &PgPool, root: &str, abs: &str) -> AppResult<Vec<ZipCandidate>> {
     let limit = i64::try_from(MAX_ZIP_FILES + 1).unwrap_or(i64::MAX);
     Ok(sqlx::query_as!(
         ZipCandidate,
@@ -204,10 +217,13 @@ pub(crate) async fn zip_candidates(db: &PgPool, abs: &str) -> AppResult<Vec<ZipC
         WHERE ("folderPath" = $1 OR starts_with("folderPath", $1 || '/'))
             AND "deletedAt" IS NULL AND "isMentionRestricted" = false AND "accessPasswordHash" IS NULL
             AND ("expiresAt" IS NULL OR "expiresAt" > (now() AT TIME ZONE 'UTC'))
+            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')
+                AND ("folderPath" = iso.path OR starts_with("folderPath", iso.path || '/')))
         ORDER BY "folderPath" ASC, "displayName" ASC
         LIMIT $2"#,
         abs,
-        limit
+        limit,
+        root
     )
     .fetch_all(db)
     .await?)

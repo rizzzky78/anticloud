@@ -491,7 +491,7 @@ pub async fn folder_access(db: &PgPool, user: AccessUser<'_>, path: &str) -> App
         });
     }
 
-    /* A legacy folder (no rows) is manageable only by someone owning every live file inside. */
+    /* A legacy folder (no rows) is manageable only by someone owning everything inside. */
     let can_manage = not_root
         && (grant.level.is_some_and(|level| level.at_least(Role::Admin))
             || (!grant.governed && owns_whole_subtree(db, user.id, path).await?));
@@ -517,19 +517,22 @@ pub async fn folder_access(db: &PgPool, user: AccessUser<'_>, path: &str) -> App
     })
 }
 
-/// True when the subtree has live files and every one is owned by `user_id`.
+/// True when the subtree has files and every one, trashed ones included, is owned by `user_id`,
+/// with no folder of someone else below: managing it reaches all of them.
 async fn owns_whole_subtree(db: &PgPool, user_id: &str, path: &str) -> AppResult<bool> {
     let row = sqlx::query!(
-        r#"SELECT COUNT(*) AS "total!", COUNT(*) FILTER (WHERE f."ownerId" = $1) AS "mine!"
+        r#"SELECT COUNT(*) AS "total!", COUNT(*) FILTER (WHERE f."ownerId" = $1) AS "mine!",
+            EXISTS (SELECT 1 FROM folder WHERE starts_with(path, $3) AND "ownerId" IS DISTINCT FROM $1)
+                AS "foreign_folder!"
         FROM file f
-        WHERE f."deletedAt" IS NULL AND (f."folderPath" = $2 OR starts_with(f."folderPath", $3))"#,
+        WHERE f."folderPath" = $2 OR starts_with(f."folderPath", $3)"#,
         user_id,
         path,
         format!("{path}/")
     )
     .fetch_one(db)
     .await?;
-    Ok(row.total > 0 && row.total == row.mine)
+    Ok(row.total > 0 && row.total == row.mine && !row.foreign_folder)
 }
 
 /// Fail with `403` unless `user` may place files into `path` (`assertCanUpload`).

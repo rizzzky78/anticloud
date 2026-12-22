@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 
-use crate::access::folders::{FolderAccess, child_path, folder_name, now_utc, parent_path};
+use crate::access::folders::{FolderAccess, ancestor_paths, child_path, folder_name, now_utc, parent_path};
 use crate::access::{AccessUser, access_for, assert_can_upload, folder_access, invalidate};
 use crate::audit::{AuditAction, AuditTarget};
 use crate::ctx::Ctx;
@@ -71,16 +71,19 @@ async fn ensure_folder_row(conn: &mut PgConnection, path: &str, owner_id: &str) 
         .await?)
 }
 
-/// Whether a folder row or live file already occupies `path` or below (`pathOccupied`).
-async fn path_occupied(db: &PgPool, path: &str) -> AppResult<bool> {
+/// Whether a folder row or live file already occupies `path` or below (`pathOccupied`). Other
+/// people's trashed files count too: whoever gets a folder row above them could restore them.
+async fn path_occupied(db: &PgPool, user_id: &str, path: &str) -> AppResult<bool> {
     let below = format!("{path}/");
     Ok(sqlx::query_scalar!(
         r#"SELECT (
             EXISTS (SELECT 1 FROM folder WHERE path = $1 OR starts_with(path, $2))
-            OR EXISTS (SELECT 1 FROM file WHERE "deletedAt" IS NULL AND ("folderPath" = $1 OR starts_with("folderPath", $2)))
+            OR EXISTS (SELECT 1 FROM file WHERE ("deletedAt" IS NULL OR "ownerId" IS DISTINCT FROM $3)
+                AND ("folderPath" = $1 OR starts_with("folderPath", $2)))
         ) AS "taken!""#,
         path,
-        below
+        below,
+        user_id
     )
     .fetch_one(db)
     .await?)
@@ -91,18 +94,66 @@ fn root_segment(path: &str) -> &str {
     path.split('/').find(|s| !s.is_empty()).unwrap_or("")
 }
 
+/// Id of the nearest `folder` row at or above a path: whose rules an upload was accepted under.
+pub async fn governing_folder(db: &PgPool, folder_path: &str) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM folder WHERE path = ANY($1) ORDER BY char_length(path) DESC LIMIT 1",
+        &ancestor_paths(folder_path)
+    )
+    .fetch_optional(db)
+    .await?)
+}
+
 /// Take the tree lock shared, inside the caller's transaction, before inserting a file into
-/// `folder_path`. A concurrent rename or move of that subtree holds it exclusively until it
-/// commits, so the insert lands either before the rewrite (and is rewritten with it) or after
-/// it. The upload route calls this before its row insert.
-pub async fn lock_folder_for_insert(conn: &mut PgConnection, folder_path: &str) -> AppResult<()> {
+/// `folder_path`. A concurrent rename, move or delete of that subtree holds it exclusively until
+/// it commits, so the insert lands either before the rewrite (and is rewritten with it) or after
+/// it: then `409` when `governed_by` ([`governing_folder`] before the upload) is no longer there,
+/// because the old path has lost its isolation and grants.
+pub async fn lock_folder_for_insert(
+    conn: &mut PgConnection,
+    folder_path: &str,
+    governed_by: Option<&str>,
+) -> AppResult<()> {
     sqlx::query!(
         r#"SELECT 1 AS "locked!" FROM pg_advisory_xact_lock_shared($1, hashtext($2))"#,
         TREE_LOCK_CLASS,
         root_segment(folder_path)
     )
+    .fetch_one(&mut *conn)
+    .await?;
+    let Some(folder_id) = governed_by else {
+        return Ok(());
+    };
+    let still_there = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM folder WHERE id = $1 AND path = ANY($2)) AS "exists!""#,
+        folder_id,
+        &ancestor_paths(folder_path)
+    )
     .fetch_one(conn)
     .await?;
+    if still_there {
+        Ok(())
+    } else {
+        Err(AppError::conflict(
+            "The folder was moved or deleted during the upload. Please upload again.",
+        ))
+    }
+}
+
+/// Take the tree lock exclusively for a rewrite of these paths.
+async fn lock_trees(conn: &mut PgConnection, paths: &[&str]) -> AppResult<()> {
+    /* Sorted, so two opposite moves cannot deadlock. */
+    let mut segments: Vec<&str> = paths.iter().map(|path| root_segment(path)).collect();
+    segments.sort_unstable();
+    for segment in segments {
+        sqlx::query!(
+            r#"SELECT 1 AS "locked!" FROM pg_advisory_xact_lock($1, hashtext($2))"#,
+            TREE_LOCK_CLASS,
+            segment
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+    }
     Ok(())
 }
 
@@ -466,13 +517,10 @@ pub async fn create_folder(
     let name = folder_name_param(name)?;
     assert_can_upload(&ctx.db, actor.access(), &parent).await?;
     let path = child_path(&parent, &name);
-    let exists = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM folder WHERE path = $1) AS "exists!""#,
-        path
-    )
-    .fetch_one(&ctx.db)
-    .await?;
-    if exists {
+    /* The new row makes the caller ADMIN of everything below it, so a legacy folder that
+    already holds something may only be claimed by whoever manages it. */
+    let existing = folder_access(&ctx.db, actor.access(), &path).await?;
+    if existing.exists || (!existing.can_manage && path_occupied(&ctx.db, actor.id, &path).await?) {
         return Err(AppError::conflict("A folder with this name already exists here"));
     }
     let resolved = match dedication {
@@ -604,24 +652,16 @@ async fn relocate(
             path: from.to_owned(),
         });
     }
-    if path_occupied(&ctx.db, to).await? {
+    require_manager(&ctx.db, actor.access(), from).await?;
+    if path_occupied(&ctx.db, actor.id, to).await? {
         return Err(AppError::conflict(
             "A folder or files already exist at the destination",
         ));
     }
-    require_manager(&ctx.db, actor.access(), from).await?;
 
     let below = format!("{from}/");
     let mut tx = ctx.db.begin().await?;
-    for segment in [root_segment(from), root_segment(to)] {
-        sqlx::query!(
-            r#"SELECT 1 AS "locked!" FROM pg_advisory_xact_lock($1, hashtext($2))"#,
-            TREE_LOCK_CLASS,
-            segment
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-    }
+    lock_trees(&mut tx, &[from, to]).await?;
     ensure_folder_row(&mut tx, from, actor.id).await?;
     sqlx::query!(
         "SELECT id FROM folder WHERE path = $1 OR starts_with(path, $2) FOR UPDATE",
@@ -699,6 +739,7 @@ pub async fn delete_folder(ctx: &Ctx, actor: &Actor<'_>, path: &str) -> AppResul
     require_manager(&ctx.db, actor.access(), &path).await?;
     let below = format!("{path}/");
     let mut tx = ctx.db.begin().await?;
+    lock_trees(&mut tx, &[&path]).await?;
     let trashed = sqlx::query!(
         r#"UPDATE file SET "deletedAt" = $3
         WHERE "deletedAt" IS NULL AND ("folderPath" = $1 OR starts_with("folderPath", $2))"#,

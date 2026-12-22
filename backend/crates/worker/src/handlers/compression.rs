@@ -8,7 +8,7 @@ use anticloud_core::compression::is_already_compressed;
 use anticloud_core::content::queue_scan;
 use anticloud_core::ctx::Ctx;
 use anticloud_core::error::{AppError, AppResult};
-use anticloud_core::model::{File, ScanStatus, Visibility};
+use anticloud_core::model::{File, ScanStatus};
 use anticloud_core::quota::bust_storage_usage;
 use anticloud_core::scan::{ScanPolicy, ScannedContent, initial_scan_status, scan_block};
 use anticloud_core::storage::{KeyPrefix, build_object_key};
@@ -38,10 +38,10 @@ pub async fn compress_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<serde_jso
     let target = build_object_key(None, KeyPrefix::Derived, None);
     let source = ctx.storage.get_stream(&original.object_key, None).await?;
     let gzip = GzipEncoder::new(source.into_async_read());
-    let (id, key, source_row) = (target.id.as_str(), target.key.as_str(), &original);
+    let (id, key, source_id) = (target.id.as_str(), target.key.as_str(), &original.id);
     ctx.storage
         .put_compensated(key, gzip, None, GZIP_MIME, |stored| async move {
-            insert_derivative(ctx, source_row, id, key, stored.size, &stored.sha256, policy).await
+            insert_derivative(ctx, source_id, id, key, stored.size, &stored.sha256, policy).await
         })
         .await
         .context("storing the compressed copy")?;
@@ -58,7 +58,7 @@ pub async fn compress_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<serde_jso
 /// read-only, linked through `derivedFromId`.
 async fn insert_derivative(
     ctx: &Ctx,
-    original: &File,
+    original_id: &str,
     id: &str,
     object_key: &str,
     size: u64,
@@ -67,28 +67,29 @@ async fn insert_derivative(
 ) -> AppResult<()> {
     let now = Utc::now().naive_utc();
     let size = i64::try_from(size).map_err(AppError::internal)?;
-    sqlx::query!(
+    // Every access rule is copied from the row as it is now: the gzip of a large file takes a
+    // while, and a lock or restriction set meanwhile must cover the copy too.
+    let inserted = sqlx::query!(
         r#"INSERT INTO file (id, "ownerId", "displayName", "folderPath", "objectKey", "mimeType", size,
-            sha256, "scanStatus", visibility, "guestAccess", "accessPasswordHash", "isReadOnly",
-            "derivedFromId", "createdAt", "updatedAt")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE, $13, $14, $14)"#,
+            sha256, "scanStatus", visibility, "guestAccess", "accessPasswordHash", "isMentionRestricted",
+            "expiresAt", "isReadOnly", "derivedFromId", "createdAt", "updatedAt")
+        SELECT $1, "ownerId", "displayName" || '.gz', "folderPath", $2, $3, $4, $5, $6, visibility,
+            "guestAccess", "accessPasswordHash", "isMentionRestricted", "expiresAt", TRUE, id, $7, $7
+        FROM file WHERE id = $8"#,
         id,
-        original.owner_id,
-        format!("{}.gz", original.display_name),
-        original.folder_path,
         object_key,
         GZIP_MIME,
         size,
         sha256,
         initial_scan_status(policy) as Option<ScanStatus>,
-        original.visibility as Visibility,
-        original.guest_access,
-        original.access_password_hash,
-        original.id,
         now,
+        original_id,
     )
     .execute(&ctx.db)
     .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::not_found("Original file not found"));
+    }
     Ok(())
 }
 
@@ -181,6 +182,46 @@ mod tests {
         assert_eq!(err.to_string(), "File type is already compressed");
         let err = compress_file(&ctx, "missing").await.unwrap_err();
         assert_eq!(err.to_string(), "Original file not found");
+        drop_bucket(&ctx.storage).await;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn the_copy_keeps_every_access_rule_of_its_source(db: PgPool) {
+        let ctx = test_ctx(db, &[]).await;
+        let owner = insert_user(&ctx.db, anticloud_core::model::Role::Viewer).await;
+        let key = put(&ctx.storage, b"for some eyes only", "text/plain").await;
+        let id = insert_file(
+            &ctx.db,
+            &NewFile {
+                owner_id: Some(&owner),
+                display_name: "plan.txt",
+                mime_type: "text/plain",
+                object_key: &key,
+                size: 18,
+                scan_status: None,
+                visibility: Visibility::Public,
+            },
+        )
+        .await;
+        sqlx::query(
+            r#"UPDATE file SET "isMentionRestricted" = TRUE, "accessPasswordHash" = 'hash',
+                "expiresAt" = '2999-01-01' WHERE id = $1"#,
+        )
+        .bind(&id)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+
+        let result = compress_file(&ctx, &id).await.unwrap();
+        let derived = File::find(&ctx.db, result["derivedFileId"].as_str().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let source = File::find(&ctx.db, &id).await.unwrap().unwrap();
+        assert!(derived.is_mention_restricted);
+        assert_eq!(derived.access_password_hash, source.access_password_hash);
+        assert!(source.expires_at.is_some());
+        assert_eq!(derived.expires_at, source.expires_at);
         drop_bucket(&ctx.storage).await;
     }
 }

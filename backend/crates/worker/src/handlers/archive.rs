@@ -156,7 +156,10 @@ mod tests {
         assert_eq!(names.lines().collect::<Vec<_>>(), ["a.txt", "manifest.txt"]);
         assert_eq!(
             unzip(&zip, &["-p"]).await,
-            "alphaBulk Download Manifest\n\n[INCLUDED] a.txt\n[EXCLUDED] b.txt: Access denied\n[EXCLUDED] c.txt: Blocked by antivirus\n[EXCLUDED] ID no-such-file: File not found\n"
+            format!(
+                "alphaBulk Download Manifest\n\n[INCLUDED] a.txt\n[EXCLUDED] ID {}: Access denied\n[EXCLUDED] c.txt: Blocked by antivirus\n[EXCLUDED] ID no-such-file: File not found\n",
+                ids[1]
+            )
         );
 
         let message = sqlx::query_scalar!(r#"SELECT message FROM notification WHERE "userId" = $1"#, user)

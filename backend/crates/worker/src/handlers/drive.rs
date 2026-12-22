@@ -7,10 +7,11 @@
 //! the job with an error result instead of burning attempts; everything else fails the attempt
 //! and goes through the job retry (`429`/`5xx` backoff included).
 
+use anticloud_core::access::{AccessUser, access_for};
 use anticloud_core::ctx::Ctx;
 use anticloud_core::drive::google::{MetadataPatch, Upload};
 use anticloud_core::drive::{DriveClient, DriveError, DriveJob};
-use anticloud_core::model::{DriveSharing, ScanStatus, Timestamp};
+use anticloud_core::model::{DriveSharing, Role, ScanStatus, Timestamp};
 use anticloud_core::scan::{ScanPolicy, ScannedContent, scan_block};
 use chrono::Utc;
 use serde_json::{Value, json};
@@ -58,6 +59,8 @@ struct Linked {
     deleted_at: Option<Timestamp>,
     scan_status: Option<ScanStatus>,
     uploader_id: Option<String>,
+    linker_role: Role,
+    linker_active: bool,
 }
 
 /// What a successful reconcile leaves on the link.
@@ -78,8 +81,11 @@ async fn sync_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<Value> {
             f."displayName" AS display_name, f."folderPath" AS folder_path, f."mimeType" AS mime_type,
             f."objectKey" AS object_key, f."deletedAt" AS deleted_at,
             f."scanStatus" AS "scan_status: ScanStatus",
-            COALESCE(f."contentUploadedById", f."ownerId") AS uploader_id
-        FROM drive_link l JOIN file f ON f.id = l."fileId" WHERE l."fileId" = $1"#,
+            COALESCE(f."contentUploadedById", f."ownerId") AS uploader_id,
+            u.role AS "linker_role: Role",
+            (f."ownerId" IS NOT DISTINCT FROM l."userId" AND u."disabledAt" IS NULL) AS "linker_active!"
+        FROM drive_link l JOIN file f ON f.id = l."fileId" JOIN "user" u ON u.id = l."userId"
+        WHERE l."fileId" = $1"#,
         file_id
     )
     .fetch_optional(&ctx.db)
@@ -87,7 +93,7 @@ async fn sync_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<Value> {
     let Some(linked) = linked else {
         return Ok(json!({ "skipped": "not linked" }));
     };
-    match reconcile(ctx, &linked).await {
+    match reconcile(ctx, file_id, &linked).await {
         Ok(Some(synced)) => {
             sqlx::query!(
                 r#"UPDATE drive_link SET "driveFileId" = $2, "webViewLink" = $3, "syncedObjectKey" = $4,
@@ -106,7 +112,7 @@ async fn sync_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<Value> {
                 Some(id) => json!({ "fileId": file_id, "driveFileId": id }),
             })
         }
-        Ok(None) => Ok(json!({ "fileId": file_id, "skipped": "content blocked by antivirus" })),
+        Ok(None) => Ok(json!({ "fileId": file_id, "skipped": "content blocked" })),
         Err(err) => {
             let message: String = err.to_string().chars().take(MAX_ERROR_CHARS).collect();
             let recorded = sqlx::query!(
@@ -128,9 +134,21 @@ async fn sync_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<Value> {
     }
 }
 
+/// Whether the linking user is active, still owns the file and can open it.
+async fn linker_can_read(ctx: &Ctx, file_id: &str, file: &Linked) -> Result<bool, DriveError> {
+    let user = AccessUser {
+        id: &file.user_id,
+        role: file.linker_role,
+    };
+    Ok(file.linker_active
+        && access_for(&ctx.db, &ctx.redis, Some(user), file_id)
+            .await?
+            .is_some())
+}
+
 /// Bring the Drive copy in line. `Ok(None)` = nothing could be pushed yet (blocked content
 /// without a copy).
-async fn reconcile(ctx: &Ctx, file: &Linked) -> Result<Option<Synced>, DriveError> {
+async fn reconcile(ctx: &Ctx, file_id: &str, file: &Linked) -> Result<Option<Synced>, DriveError> {
     // The scan guard: infected or not-yet-scanned content never reaches Drive, also in
     // non-strict mode. Metadata, trash state and sharing still sync; the content follows on a
     // later sync once the scan clears it, because `syncedObjectKey` is left as it was.
@@ -142,7 +160,10 @@ async fn reconcile(ctx: &Ctx, file: &Linked) -> Result<Option<Synced>, DriveErro
         scan_status: file.scan_status,
         uploader_id: file.uploader_id.as_deref(),
     };
-    let content_blocked = scan_block(policy, content, None).is_some();
+    // Nor does content its linker can no longer read: a disabled account, or an owner shut out by
+    // an isolated folder. Making the copy private or trashing it still goes through.
+    let content_blocked =
+        !linker_can_read(ctx, file_id, file).await? || scan_block(policy, content, None).is_some();
 
     let client = DriveClient::for_user(ctx, &file.user_id).await?;
     let existing = match file.drive_file_id.as_deref() {
@@ -225,10 +246,11 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
+    use anticloud_core::access::invalidate;
     use anticloud_core::crypto::better_auth;
     use anticloud_core::drive::google::DRIVE_SCOPE;
     use anticloud_core::ids::new_cuid;
-    use anticloud_core::model::{Role, Visibility};
+    use anticloud_core::model::Visibility;
     use axum::body::Bytes;
     use axum::extract::State;
     use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
@@ -716,6 +738,82 @@ mod tests {
         };
         let err = run(&ctx, job).await.unwrap_err();
         assert!(err.to_string().contains("Could not obtain a Google access token"));
+        drop_bucket(&ctx.storage).await;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_linker_without_access_gets_no_new_content(db: PgPool) {
+        let (fake, base) = mock_google().await;
+        let ctx = google_ctx(db, &base).await;
+        let former = insert_user(&ctx.db, Role::Viewer).await;
+        let owner = insert_user(&ctx.db, Role::Viewer).await;
+        link_google(&ctx, &former).await;
+        let key = put(&ctx.storage, b"before", "text/plain").await;
+        let file = insert_file(
+            &ctx.db,
+            &NewFile {
+                owner_id: Some(&former),
+                display_name: "handover.txt",
+                mime_type: "text/plain",
+                object_key: &key,
+                size: 6,
+                scan_status: None,
+                visibility: Visibility::Private,
+            },
+        )
+        .await;
+        sqlx::query(
+            r#"INSERT INTO drive_link (id, "fileId", "userId", sharing, "updatedAt")
+            VALUES ('l1', $1, $2, 'PUBLIC', now())"#,
+        )
+        .bind(&file)
+        .bind(&former)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+        let drive_id = sync(&ctx, &file).await["driveFileId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        // Moved into an isolated folder the linker is no member of, changed there, then closed.
+        let secret = put(&ctx.storage, b"after", "text/plain").await;
+        sqlx::query(r#"INSERT INTO folder (id, path, name, "ownerId", isolated) VALUES ('v', '/vault', 'vault', $1, TRUE)"#)
+            .bind(&owner)
+            .execute(&ctx.db)
+            .await
+            .unwrap();
+        sqlx::query(r#"UPDATE file SET "folderPath" = '/vault', "objectKey" = $2 WHERE id = $1"#)
+            .bind(&file)
+            .bind(&secret)
+            .execute(&ctx.db)
+            .await
+            .unwrap();
+        invalidate(&ctx.redis, None, Some(&file)).await.unwrap();
+        exec(
+            &ctx,
+            r#"UPDATE drive_link SET sharing = 'PRIVATE' WHERE "fileId" = $1"#,
+            &file,
+        )
+        .await;
+        sync(&ctx, &file).await;
+        {
+            let fake = fake.lock().unwrap();
+            assert_eq!(fake.files[&drive_id].content, b"before");
+            assert!(!fake.files[&drive_id].public, "closing the copy still works");
+        }
+
+        // A disabled owner is cut off the same way.
+        exec(&ctx, r#"UPDATE file SET "folderPath" = '/' WHERE id = $1"#, &file).await;
+        invalidate(&ctx.redis, None, Some(&file)).await.unwrap();
+        exec(
+            &ctx,
+            r#"UPDATE "user" SET "disabledAt" = now() WHERE id = $1"#,
+            &former,
+        )
+        .await;
+        sync(&ctx, &file).await;
+        assert_eq!(fake.lock().unwrap().uploads, 1);
         drop_bucket(&ctx.storage).await;
     }
 }

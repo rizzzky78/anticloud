@@ -197,6 +197,20 @@ async fn swap_content(
     Ok(())
 }
 
+/// Delete one history row, or `404` when a concurrent restore, delete or prune took it first:
+/// its object then belongs to someone else (possibly the live file) and must not be touched.
+async fn remove_version_row(conn: &mut sqlx::PgConnection, id: &str) -> AppResult<()> {
+    let removed = sqlx::query!("DELETE FROM file_version WHERE id = $1", id)
+        .execute(conn)
+        .await?
+        .rows_affected();
+    if removed == 1 {
+        Ok(())
+    } else {
+        Err(AppError::not_found("Version not found"))
+    }
+}
+
 /// `{ fileId, restoredVersion }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -279,9 +293,7 @@ pub async fn restore_version(
     };
     let mut tx = ctx.db.begin().await?;
     /* Release the target's object key before the file row takes it over. */
-    sqlx::query!("DELETE FROM file_version WHERE id = $1", target.id)
-        .execute(&mut *tx)
-        .await?;
+    remove_version_row(&mut tx, &target.id).await?;
     swap_content(&mut tx, &file, &content, actor.id).await?;
     snapshot(&mut tx, &file, previous_uploader.as_deref()).await?;
     tx.commit().await?;
@@ -304,7 +316,7 @@ pub async fn restore_version(
     )
     .await;
     bust_file_meta(&ctx.redis, &file.id).await;
-    prune_versions(ctx, &file.id).await?;
+    prune_versions(ctx, &file.id).await;
 
     bump_search_epoch(&ctx.redis).await;
     let (name, version) = (actor.name.to_owned(), target.version);
@@ -348,9 +360,7 @@ pub async fn delete_version(
     let file = assert_write_access(&ctx.db, &ctx.redis, actor.access(), file_id, false).await?;
     assert_not_read_only(file.is_read_only, actor.role)?;
 
-    sqlx::query!("DELETE FROM file_version WHERE id = $1", target.id)
-        .execute(&ctx.db)
-        .await?;
+    remove_version_row(&mut *ctx.db.acquire().await?, &target.id).await?;
     if let Err(err) = ctx.storage.remove(&target.object_key).await {
         tracing::error!(error = ?err.source_error(), "failed to remove a version object");
     }

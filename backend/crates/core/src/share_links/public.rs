@@ -217,8 +217,14 @@ pub async fn verify_share_otp(ctx: &Ctx, link_id: &str, code: &str) -> AppResult
     if !constant_time_eq(otp_hash(link_id, code).as_bytes(), stored.as_bytes()) {
         return Ok(OtpCheck::Invalid);
     }
-    let _: i64 = conn.del(&[&key, &tries_key]).await.map_err(AppError::internal)?;
-    Ok(OtpCheck::Ok)
+    // Whoever deletes the code consumed it; a concurrent submission of the same code did not.
+    let consumed: i64 = conn.del(&key).await.map_err(AppError::internal)?;
+    let _: i64 = conn.del(&tries_key).await.map_err(AppError::internal)?;
+    Ok(if consumed == 1 {
+        OtpCheck::Ok
+    } else {
+        OtpCheck::Expired
+    })
 }
 
 /// The grant cookie to set after a successful open.
@@ -929,7 +935,7 @@ pub async fn shared_folder_zip(
         return Ok(Err(Refusal::RateLimited(limit.reset_in)));
     }
 
-    let files = zip_candidates(&ctx.db, &abs).await?;
+    let files = zip_candidates(&ctx.db, &folder.path, &abs).await?;
     if files.is_empty() {
         return Ok(Err(Refusal::NotFound));
     }

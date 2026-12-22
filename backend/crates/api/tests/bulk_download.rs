@@ -47,7 +47,7 @@ async fn a_small_selection_streams_a_zip_with_its_manifest(db: PgPool) {
     let (_, other) = sign_in(&ctx, "VIEWER", None).await;
     let mine = upload(&app, &cookie, "a.txt", b"alpha").await;
     let foreign = upload(&app, &other, "b.txt", b"bravo").await;
-    let ids = vec![mine.clone(), mine, foreign, "no-such-file".to_owned()];
+    let ids = vec![mine.clone(), mine, foreign.clone(), "no-such-file".to_owned()];
 
     assert_eq!(bulk(&app, "", &ids).await.status(), StatusCode::UNAUTHORIZED);
     let response = bulk(&app, &cookie, &ids).await;
@@ -61,8 +61,10 @@ async fn a_small_selection_streams_a_zip_with_its_manifest(db: PgPool) {
     assert!(zip.starts_with(b"PK"));
     assert!(contains(&zip, "alpha"));
     assert!(!contains(&zip, "bravo"));
-    let manifest = "Bulk Download Manifest\n\n[INCLUDED] a.txt\n[EXCLUDED] b.txt: Access denied\n";
-    assert!(contains(&zip, manifest));
+    let manifest =
+        format!("Bulk Download Manifest\n\n[INCLUDED] a.txt\n[EXCLUDED] ID {foreign}: Access denied\n");
+    assert!(contains(&zip, &manifest));
+    assert!(!contains(&zip, "b.txt"), "a name the caller may not see");
     assert!(contains(&zip, "[EXCLUDED] ID no-such-file: File not found\n"));
     let audited: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM audit_log WHERE action = 'file.bulk_download' AND \"targetType\" = 'bulk'",

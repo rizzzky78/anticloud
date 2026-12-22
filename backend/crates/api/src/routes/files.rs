@@ -553,6 +553,7 @@ async fn unlock(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
     ip: ClientIp,
+    headers: HeaderMap,
     Path(id): Path<String>,
     ValidJson(body): ValidJson<UnlockBody>,
 ) -> ApiResult<Response> {
@@ -561,7 +562,8 @@ async fn unlock(
     let (result, cookie) = lifecycle::unlock(ctx, caller, &ip.0, &id, &body.password).await?;
     let mut response = Json(result).into_response();
     if let Some(cookie) = cookie {
-        let secure = if ctx.config.app_url.scheme() == "https" {
+        let origin = super::share_links::request_origin(&state, &headers);
+        let secure = if origin.starts_with("https://") {
             "; Secure"
         } else {
             ""

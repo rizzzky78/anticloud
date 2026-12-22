@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT \"folderPath\" FROM file\n        WHERE starts_with(\"folderPath\", $1 || '/') AND \"deletedAt\" IS NULL\n            AND \"isMentionRestricted\" = false AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')\n                AND (\"folderPath\" = iso.path OR starts_with(\"folderPath\", iso.path || '/')))\n        LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folderPath",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "folderPath"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8bdb19b52125d52e6a98a4e29a0aa9e3fe6b61d7cac53952e36ede2c1845a28d"
+}

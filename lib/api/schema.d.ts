@@ -2723,8 +2723,8 @@ export interface components {
              * @description Current content version.
              */
             version: number;
-            /** @description `PUBLIC` or `PRIVATE`. */
-            visibility: string;
+            /** @description Visibility. */
+            visibility: components["schemas"]["Visibility"];
         };
         /** @description Body of `GET /api/files`: a bucketed page, or a recycle-bin page for `view=trash`. */
         FileListing: components["schemas"]["FilePage"] | components["schemas"]["DeletedFilePage"];
