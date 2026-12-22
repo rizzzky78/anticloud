@@ -205,6 +205,9 @@ services:
     environment:
       CARGO_TARGET_DIR: /target
       CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-3}
+      # Some 30 test binaries: with debug info and incremental data /target passes 20 GB.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
       RUST_TEST_THREADS: ${RUST_TEST_THREADS:-2}
       # Compile the sqlx macros from the committed backend/.sqlx: the test database is
       # empty at build time (each #[sqlx::test] creates and migrates its own database).

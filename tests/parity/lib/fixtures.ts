@@ -36,7 +36,7 @@ const FILES: Record<string, { name: string; deleted?: boolean }> = {
   handbook: { name: "Employee Handbook.md" },
   reviewGuide: { name: "Performance Review Guidelines.md" },
   launchDeck: { name: "Q4 Launch Deck.pptx" },
-  launchBrief: { name: "Q4 Launch - Campaign Brief.md" },
+  launchBrief: { name: "Q4 Launch - Campaign Brief (final).md" },
   hero: { name: "hero-mountains.jpg" },
   desk: { name: "desk-flatlay.jpg" },
   laptop: { name: "workspace-laptop.jpg" },

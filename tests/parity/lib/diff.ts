@@ -19,6 +19,29 @@ export function errorCode(body: CapturedBody): string | null {
   return null;
 }
 
+/**
+ * Lists the TypeScript build reads without an ORDER BY, so their order was never a contract (Rust
+ * sorts them): the tags of a search result, and the user search.
+ */
+const UNORDERED = [
+  { entry: /^(search|list\.search)\b/, path: /\.tags$/ },
+  { entry: /^users\.search#/, path: /^\$\.data$/ },
+];
+
+/** By `username` for users, by value for strings. */
+function sorted(list: unknown[]): unknown[] {
+  const key = (v: unknown) => (v && typeof v === "object" ? String((v as { username?: unknown }).username) : String(v));
+  return [...list].sort((x, y) => key(x).localeCompare(key(y)));
+}
+
+function compareLists(a: unknown[], b: unknown[], path: string, ctx: MaskContext, out: Diff[], entry: string) {
+  if (a.length !== b.length) {
+    out.push({ entry, field: "body", path: `${path}.length`, a: a.length, b: b.length });
+  }
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) compareValues(a[i], b[i], `${path}[${i}]`, ctx, out, entry);
+}
+
 function compareValues(a: unknown, b: unknown, path: string, ctx: MaskContext, out: Diff[], entry: string) {
   if (out.length >= MAX_BODY_DIFFS) return;
   if (a === b) return;
@@ -27,11 +50,11 @@ function compareValues(a: unknown, b: unknown, path: string, ctx: MaskContext, o
     return;
   }
   if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) {
-      out.push({ entry, field: "body", path: `${path}.length`, a: a.length, b: b.length });
+    if (UNORDERED.some((u) => u.entry.test(entry) && u.path.test(path))) {
+      compareLists(sorted(a), sorted(b), path, ctx, out, entry);
+      return;
     }
-    const n = Math.min(a.length, b.length);
-    for (let i = 0; i < n; i++) compareValues(a[i], b[i], `${path}[${i}]`, ctx, out, entry);
+    compareLists(a, b, path, ctx, out, entry);
     return;
   }
   if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
@@ -106,7 +129,8 @@ function metricShape(text: string): string[] {
 export function diffCaptures(a: Capture, b: Capture, ctx: MaskContext): Diff[] {
   const entry = a.entry;
   if (a.error || b.error) {
-    return a.error === b.error ? [] : [{ entry, field: "transport", a: a.error ?? null, b: b.error ?? null }];
+    /** The same failure twice is still an entry that compared nothing. */
+    return [{ entry, field: "transport", a: a.error ?? null, b: b.error ?? null }];
   }
   const diffs: Diff[] = [];
   if (a.status !== b.status) diffs.push({ entry, field: "status", a: a.status, b: b.status });

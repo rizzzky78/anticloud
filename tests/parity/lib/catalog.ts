@@ -116,7 +116,6 @@ export function buildCatalog(fx: Fixtures): Catalog {
   everyRole("scan.status", () => action("scan-status", "getScanStatus", { fileId: f("file.hero") }));
   everyRole("search.query", () => action("search", "search", { query: "report" }));
   everyRole("search.mime-filter", () => action("search", "search", { query: "", filters: { mimeType: "image/jpeg" } }));
-  everyRole("stars.is-starred", () => action("stars", "isStarred", { fileId: f("file.hero") }));
   everyRole("versions.list", () => action("versions", "getFileVersions", { fileId: f("file.versioned") }));
 
   /** Reads with missing or malformed targets. */
@@ -182,6 +181,7 @@ export function buildCatalog(fx: Fixtures): Catalog {
   add("metrics.bearer", "anon", () => get("/api/metrics", undefined, { authorization: "Bearer {{secret.cronSecret}}" }));
   add("cron.expire.no-bearer", "anon", () => get("/api/cron/expire"));
   add("jobs.download", "superadmin", () => get(`/api/jobs/${f("job.archive")}/download`));
+  add("jobs.download", "viewer", () => get(`/api/jobs/${f("job.archive")}/download`));
   add("jobs.download", "guest", () => get(`/api/jobs/${f("job.archive")}/download`));
   add("jobs.download", "anon", () => get(`/api/jobs/${f("job.archive")}/download`));
   add("jobs.download.unknown", "superadmin", () => get("/api/jobs/parity-missing/download"));
@@ -339,7 +339,8 @@ export function buildCatalog(fx: Fixtures): Catalog {
 
   /** Mutation chains (each restores what it changes where it can). */
   add("stars.set", "viewer", () => action("stars", "setStarred", { fileId: f("file.hero"), starred: true }));
-  add("stars.after-set", "viewer", () => action("stars", "isStarred", { fileId: f("file.hero") }));
+  /** `isStarred` has no caller, so neither build ships it: read the star back from the listing. */
+  add("stars.after-set", "viewer", () => get("/api/files", { view: "starred" }));
   add("stars.unset", "viewer", () => action("stars", "setStarred", { fileId: f("file.hero"), starred: false }));
   add("tags.add", "viewer", () => action("tags", "addTag", { fileId: f("file.hero"), value: "parity" }));
   add("tags.add.again", "viewer", () => action("tags", "addTag", { fileId: f("file.hero"), value: "parity" }));

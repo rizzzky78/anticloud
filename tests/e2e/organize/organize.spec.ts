@@ -167,6 +167,23 @@ test.describe("organize: search", () => {
     await expect(page.getByRole("heading", { name: "No results" })).toBeVisible();
   });
 
+  test("loads further results while scrolling", async ({ page }) => {
+    const word = token("numbat");
+    const folder = `/search-${uid()}`;
+    // One more than a result page (50); newest first, so the first upload comes last.
+    for (let i = 1; i <= 51; i++) {
+      await apiUpload(page.request, test.info(), { name: `${word}-${i}.txt`, folderPath: folder });
+    }
+    const results = page.getByRole("link", { name: new RegExp(`^${word}-\\d+\\.txt$`) });
+    const nextPage = page.waitForResponse((r) => r.url().includes("/api/files?view=search"));
+    await page.goto(`/search?q=${word}`);
+    await expect(results.first()).toBeVisible();
+    await results.last().scrollIntoViewIfNeeded();
+    expect((await nextPage).status()).toBe(200);
+    await expect(results).toHaveCount(51);
+    await expect(page.getByRole("link", { name: `${word}-1.txt`, exact: true })).toBeVisible();
+  });
+
   test("never returns another user's private files", async ({ page, pageAs }) => {
     const word = token("secret");
     await apiUpload(page.request, test.info(), { name: `${word}.txt`, folderPath: `/search-${uid()}` });
