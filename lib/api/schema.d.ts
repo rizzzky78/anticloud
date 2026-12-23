@@ -461,7 +461,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page). */
+        /**
+         * Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page). `q`
+         *     matches the name, the signature and the owner and uploader emails.
+         */
         get: operations["list_quarantine"];
         put?: never;
         post?: never;
@@ -546,7 +549,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every user with usage and quotas (`getUsers`). */
+        /**
+         * One page of users with usage and quotas, newest first (`getUsers`). `q` matches name, email
+         *     and username.
+         */
         get: operations["list_users"];
         put?: never;
         /** Create an account with an initial password (`createUserAccount`). */
@@ -1583,7 +1589,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All groups with the caller's membership (`listGroups`). */
+        /**
+         * One page of groups with the caller's membership, alphabetical (`listGroups`). `q` matches the
+         *     name.
+         */
         get: operations["list_groups"];
         put?: never;
         /** Create a group (`createGroup`, system admins). */
@@ -2226,6 +2235,13 @@ export interface components {
             twoFactorEnabled: boolean;
             /** @description Username. */
             username?: string | null;
+        };
+        /** @description One page of the admin user list. */
+        AdminUsersPage: {
+            /** @description Pass as `cursor` for older accounts; `null` on the last page. */
+            nextCursor?: string | null;
+            /** @description Users, newest first. */
+            users: components["schemas"]["AdminUserRow"][];
         };
         /** @description The only shape that is ever serialised to a client. */
         ApiErrorBody: {
@@ -3023,6 +3039,13 @@ export interface components {
             /** @description Unique name. */
             name: string;
         };
+        /** @description One page of the group list. */
+        GroupsPage: {
+            /** @description Groups, alphabetical. */
+            groups: components["schemas"]["GroupSummary"][];
+            /** @description Pass as `cursor` for the next page; `null` on the last one. */
+            nextCursor?: string | null;
+        };
         /** @description `{ jobId }`. */
         JobIdResult: {
             /** @description The queued job. */
@@ -3345,10 +3368,17 @@ export interface components {
             gate?: components["schemas"]["ShareGateInfo"] | null;
             unavailable?: components["schemas"]["ShareLinkFailure"] | null;
         };
-        /** @description The quarantine page data. */
+        /** @description One page of the quarantine. */
         QuarantinePage: {
-            /** @description Files flagged `INFECTED` or `FAILED`, newest verdict first (at most 500). */
+            /**
+             * Format: int64
+             * @description Every `FAILED` file, whatever the page and the search.
+             */
+            failedCount: number;
+            /** @description Files flagged `INFECTED` or `FAILED`, newest verdict first. */
             files: components["schemas"]["QuarantinedFile"][];
+            /** @description Pass as `cursor` for older verdicts; `null` on the last page. */
+            nextCursor?: string | null;
             /** @description Scanning is configured, so rescans are possible. */
             scannerEnabled: boolean;
         };
@@ -5098,7 +5128,14 @@ export interface operations {
     };
     list_quarantine: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only rows matching this text (case-insensitive); blank lists everything. */
+                q?: string;
+                /** @description `nextCursor` of the previous page. */
+                cursor?: string;
+                /** @description Page size, 1 to 100 (default 50). */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5313,7 +5350,14 @@ export interface operations {
     };
     list_users: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only rows matching this text (case-insensitive); blank lists everything. */
+                q?: string;
+                /** @description `nextCursor` of the previous page. */
+                cursor?: string;
+                /** @description Page size, 1 to 100 (default 50). */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5325,7 +5369,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminUserRow"][];
+                    "application/json": components["schemas"]["AdminUsersPage"];
                 };
             };
         };
@@ -7267,7 +7311,14 @@ export interface operations {
     };
     list_groups: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only rows matching this text (case-insensitive); blank lists everything. */
+                q?: string;
+                /** @description `nextCursor` of the previous page. */
+                cursor?: string;
+                /** @description Page size, 1 to 100 (default 50). */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7279,7 +7330,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupSummary"][];
+                    "application/json": components["schemas"]["GroupsPage"];
                 };
             };
         };

@@ -1439,8 +1439,38 @@
         "tags": [
           "scan"
         ],
-        "summary": "Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page).",
+        "summary": "Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page). `q`\nmatches the name, the signature and the owner and uploader emails.",
         "operationId": "list_quarantine",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only rows matching this text (case-insensitive); blank lists everything.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1623,17 +1653,44 @@
         "tags": [
           "admin-users"
         ],
-        "summary": "Every user with usage and quotas (`getUsers`).",
+        "summary": "One page of users with usage and quotas, newest first (`getUsers`). `q` matches name, email\nand username.",
         "operationId": "list_users",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only rows matching this text (case-insensitive); blank lists everything.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AdminUserRow"
-                  }
+                  "$ref": "#/components/schemas/AdminUsersPage"
                 }
               }
             }
@@ -4133,17 +4190,44 @@
         "tags": [
           "groups"
         ],
-        "summary": "All groups with the caller's membership (`listGroups`).",
+        "summary": "One page of groups with the caller's membership, alphabetical (`listGroups`). `q` matches the\nname.",
         "operationId": "list_groups",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only rows matching this text (case-insensitive); blank lists everything.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/GroupSummary"
-                  }
+                  "$ref": "#/components/schemas/GroupsPage"
                 }
               }
             }
@@ -5653,6 +5737,29 @@
               "null"
             ],
             "description": "Username."
+          }
+        }
+      },
+      "AdminUsersPage": {
+        "type": "object",
+        "description": "One page of the admin user list.",
+        "required": [
+          "users"
+        ],
+        "properties": {
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for older accounts; `null` on the last page."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRow"
+            },
+            "description": "Users, newest first."
           }
         }
       },
@@ -7931,6 +8038,29 @@
           }
         }
       },
+      "GroupsPage": {
+        "type": "object",
+        "description": "One page of the group list.",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupSummary"
+            },
+            "description": "Groups, alphabetical."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last one."
+          }
+        }
+      },
       "JobIdResult": {
         "type": "object",
         "description": "`{ jobId }`.",
@@ -8749,18 +8879,31 @@
       },
       "QuarantinePage": {
         "type": "object",
-        "description": "The quarantine page data.",
+        "description": "One page of the quarantine.",
         "required": [
           "files",
+          "failedCount",
           "scannerEnabled"
         ],
         "properties": {
+          "failedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every `FAILED` file, whatever the page and the search."
+          },
           "files": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuarantinedFile"
             },
-            "description": "Files flagged `INFECTED` or `FAILED`, newest verdict first (at most 500)."
+            "description": "Files flagged `INFECTED` or `FAILED`, newest verdict first."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for older verdicts; `null` on the last page."
           },
           "scannerEnabled": {
             "type": "boolean",

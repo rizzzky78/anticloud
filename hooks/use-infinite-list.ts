@@ -14,6 +14,20 @@ export function uniqueById<T extends { id: string }>(rows: T[]): T[] {
   return [...new Map(rows.map((row) => [row.id, row])).values()];
 }
 
+/** Parser for the usual `{ [key]: rows, nextCursor }` response. */
+export function pageOf<T>(key: string) {
+  return (json: unknown): PageResult<T> => {
+    const data = (json ?? {}) as Record<string, unknown>;
+    return {
+      items: (data[key] as T[] | undefined) ?? [],
+      nextCursor: (data.nextCursor as string | null | undefined) ?? null,
+    };
+  };
+}
+
+/** Stable identity, so an empty list does not look changed on every render. */
+const NO_ITEMS: never[] = [];
+
 interface InfiniteListOptions<T> {
   /** Endpoint for further pages; `cursor=` is appended. Null disables paging. */
   url: string | null;
@@ -30,6 +44,8 @@ interface InfiniteListOptions<T> {
 }
 
 interface State<T> {
+  /** The endpoint these rows came from. */
+  url: string | null;
   items: T[];
   cursor: string | null;
   status: LoadStatus;
@@ -60,16 +76,14 @@ async function fetchPage<T>(
  * Cursor-paged list that continues a server-rendered first page. Returns only
  * the rows loaded after it; callers render `[...firstPage, ...items]` and
  * de-duplicate with `uniqueById`.
- * In-flight requests are aborted on unmount and on reset; remount the
- * consumer (React `key`) when the query itself (folder, sort, filters) changes.
+ * In-flight requests are aborted on unmount and on reset. When the query itself
+ * (folder, sort, filters) changes, either remount the consumer (React `key`) or
+ * change `url` together with `resetToken`: rows of another url are dropped at once.
  */
 export function useInfiniteList<T>({ url, initialCursor, resetToken, parse }: InfiniteListOptions<T>) {
-  const [state, setState] = useState<State<T>>({
-    items: [],
-    cursor: initialCursor,
-    status: "idle",
-    error: null,
-  });
+  const fresh: State<T> = { url, items: NO_ITEMS, cursor: initialCursor, status: "idle", error: null };
+  const [stored, setState] = useState<State<T>>(fresh);
+  const state = stored.url === url ? stored : fresh;
   const abortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const latest = useRef({ url, initialCursor, parse, state });
@@ -83,23 +97,24 @@ export function useInfiniteList<T>({ url, initialCursor, resetToken, parse }: In
     busyRef.current = true;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setState((s) => ({ ...s, status: "loading", error: null }));
+    setState({ ...state, status: "loading", error: null });
     try {
       const page = await fetchPage(url, state.cursor, ctrl.signal, parse);
       if (ctrl.signal.aborted) return;
-      setState((s) => ({
-        items: [...s.items, ...page.items],
+      setState({
+        url,
+        items: [...state.items, ...page.items],
         cursor: page.nextCursor,
         status: "idle",
         error: null,
-      }));
+      });
     } catch (err) {
       if (ctrl.signal.aborted) return;
-      setState((s) => ({
-        ...s,
+      setState({
+        ...state,
         status: "error",
         error: err instanceof Error ? err.message : "Failed to load more files",
-      }));
+      });
     } finally {
       if (abortRef.current === ctrl) {
         abortRef.current = null;
@@ -137,10 +152,10 @@ export function useInfiniteList<T>({ url, initialCursor, resetToken, parse }: In
           items.push(...page.items);
           cursor = page.nextCursor;
         }
-        finish({ items, cursor, status: "idle", error: null });
+        finish({ url, items, cursor, status: "idle", error: null });
       } catch {
         // Fall back to the fresh first page; scrolling loads the rest again.
-        finish({ items: [], cursor: initialCursor, status: "idle", error: null });
+        finish({ url, items: [], cursor: initialCursor, status: "idle", error: null });
       }
     })();
     return () => ctrl.abort();

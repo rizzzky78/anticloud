@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, CheckCircle2, KeyRound, Loader2, LogOut, MoreHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,37 +22,118 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/responsive-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
   deleteUserAccount,
   resetUserPassword,
   setUserDisabled,
   signOutUserEverywhere,
 } from "@/actions/admin-users";
+import { getUsers } from "@/actions/users";
+import { SEARCH_MAX_LENGTH } from "@/lib/list-query";
 import { unwrap } from "@/lib/result";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 
 interface AdminUserActionsProps {
   user: { id: string; name: string; disabledAt: string | null };
-  /** Other accounts that can receive this user's files on deletion. */
-  transferCandidates: { id: string; name: string; email: string }[];
+}
+
+interface TransferRecipient {
+  id: string;
+  name: string;
+  email: string;
 }
 
 type DialogKind = "password" | "disable" | "delete" | null;
 
+/** Searchable choice of who receives a deleted user's files: any other active account, or nobody. */
+function TransferPicker({
+  excludeId,
+  value,
+  onChange,
+}: {
+  excludeId: string;
+  value: TransferRecipient | null;
+  onChange: (recipient: TransferRecipient | null) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [people, setPeople] = useState<TransferRecipient[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(
+      () => {
+        setStatus("loading");
+        getUsers({ q: query.trim() })
+          .then(unwrap)
+          .then(({ users }) => {
+            if (cancelled) return;
+            setPeople(users.filter((u) => u.id !== excludeId && !u.disabledAt));
+            setStatus("ready");
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setPeople([]);
+            setStatus("error");
+          });
+      },
+      query ? 250 : 0,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query, excludeId]);
+
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs">Transfer files and folders to</Label>
+      <Command shouldFilter={false} label="Transfer files and folders to" className="h-auto rounded-lg border">
+        <CommandInput
+          placeholder="Search name, email or username…"
+          value={query}
+          maxLength={SEARCH_MAX_LENGTH}
+          onValueChange={setQuery}
+        />
+        <CommandList className="max-h-48 p-1">
+          <CommandItem value="none" data-checked={value === null} onSelect={() => onChange(null)}>
+            Nobody (keep as unowned)
+          </CommandItem>
+          {people.map((p) => (
+            <CommandItem
+              key={p.id}
+              value={p.id}
+              data-checked={value?.id === p.id}
+              onSelect={() => onChange({ id: p.id, name: p.name, email: p.email })}
+            >
+              <span className="truncate">
+                {p.name} ({p.email})
+              </span>
+            </CommandItem>
+          ))}
+        </CommandList>
+      </Command>
+      <p className="text-xs text-muted-foreground" aria-live="polite">
+        {status === "error"
+          ? "Could not load people. Change the search to try again."
+          : status === "ready" && people.length === 0
+            ? "No other active account matches."
+            : value
+              ? `Everything goes to ${value.name} (${value.email}).`
+              : "Files and folders stay unowned."}
+      </p>
+    </div>
+  );
+}
+
 /** Per-user lifecycle actions in the admin users table. */
-export function AdminUserActions({ user, transferCandidates }: AdminUserActionsProps) {
+export function AdminUserActions({ user }: AdminUserActionsProps) {
   const router = useRouter();
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
-  const [transferTo, setTransferTo] = useState("none");
+  const [transferTo, setTransferTo] = useState<TransferRecipient | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const run = (fn: () => Promise<unknown>, success: string) =>
@@ -196,22 +277,7 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
                   Choose who receives their files and folders, or leave them unowned.
                 </DialogDescription>
               </DialogHeader>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Transfer files and folders to</Label>
-                <Select value={transferTo} onValueChange={setTransferTo}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Nobody (keep as unowned)</SelectItem>
-                    {transferCandidates.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} ({c.email})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <TransferPicker excludeId={user.id} value={transferTo} onChange={setTransferTo} />
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialog(null)} disabled={isPending}>Cancel</Button>
                 <Button
@@ -221,7 +287,7 @@ export function AdminUserActions({ user, transferCandidates }: AdminUserActionsP
                       () =>
                         deleteUserAccount({
                           userId: user.id,
-                          transferToUserId: transferTo === "none" ? null : transferTo,
+                          transferToUserId: transferTo?.id ?? null,
                         }).then(unwrap),
                       `${user.name} was deleted`,
                     )

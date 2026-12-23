@@ -9,7 +9,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use super::types::{
-    GroupDetail, GroupMemberItem, GroupRef, GroupSummary, group_description, group_name, iso,
+    GroupDetail, GroupMemberItem, GroupRef, GroupSummary, GroupsPage, group_description, group_name, iso,
 };
 use crate::access::invalidate;
 use crate::audit::{self, AuditAction, AuditEntry, AuditTarget};
@@ -17,12 +17,11 @@ use crate::error::{AppError, AppErrorCode, AppResult};
 use crate::ids::new_cuid;
 use crate::model::Role;
 use crate::notify::{self, NotificationKind, NotifyInput};
+use crate::ops::trim_page;
 use crate::redis::RedisHandle;
+use crate::search::filter_pattern;
 use crate::session::AuthUser;
 use crate::shares::bump_search_epoch;
-
-/// Groups returned by [`list_groups`] (`take: 500`).
-const LIST_LIMIT: i64 = 500;
 
 /// Concurrent epoch bumps when a group delete touches many files or members.
 const INVALIDATE_CONCURRENCY: usize = 16;
@@ -89,24 +88,38 @@ async fn require_group_manager(db: &PgPool, user: &AuthUser, group_id: &str) -> 
     }
 }
 
-/// Every group (for sharing pickers and the groups page), alphabetical, at most 500, with the
-/// caller's membership (`listGroups`).
+/// One page of groups (for sharing pickers and the groups page), alphabetical, with the caller's
+/// membership (`listGroups`), optionally only those whose name contains `q`. Names are unique,
+/// so the cursor is the last name of the page.
 #[tracing::instrument(skip_all)]
-pub async fn list_groups(db: &PgPool, user_id: &str) -> AppResult<Vec<GroupSummary>> {
-    let rows = sqlx::query!(
+pub async fn list_groups(
+    db: &PgPool,
+    user_id: &str,
+    q: Option<&str>,
+    cursor: Option<&str>,
+    limit: i64,
+) -> AppResult<GroupsPage> {
+    let pattern = filter_pattern(q);
+    let after = cursor.filter(|c| !c.contains('\0'));
+    let mut rows = sqlx::query!(
         r#"SELECT g.id, g.name, g.description,
             (SELECT COUNT(*) FROM group_member c WHERE c."groupId" = g.id) AS "member_count!",
             mine."isManager" AS "is_manager?"
         FROM "group" g
         LEFT JOIN group_member mine ON mine."groupId" = g.id AND mine."userId" = $1
+        WHERE ($2::text IS NULL OR g.name ILIKE $2) AND ($3::text IS NULL OR g.name > $3)
         ORDER BY g.name ASC
-        LIMIT $2"#,
+        LIMIT $4"#,
         user_id,
-        LIST_LIMIT,
+        pattern,
+        after,
+        limit + 1,
     )
     .fetch_all(db)
     .await?;
-    Ok(rows
+    let has_more = trim_page(&mut rows, limit);
+    let next_cursor = rows.last().filter(|_| has_more).map(|last| last.name.clone());
+    let groups = rows
         .into_iter()
         .map(|g| GroupSummary {
             id: g.id,
@@ -116,7 +129,8 @@ pub async fn list_groups(db: &PgPool, user_id: &str) -> AppResult<Vec<GroupSumma
             is_member: g.is_manager.is_some(),
             is_manager: g.is_manager.unwrap_or(false),
         })
-        .collect())
+        .collect();
+    Ok(GroupsPage { groups, next_cursor })
 }
 
 /// One group with its member list, managers first (`getGroup`). Any signed-in user may read it.

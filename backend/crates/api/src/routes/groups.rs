@@ -5,7 +5,7 @@
 //! gate on the file through `FileAccess` (`VIEWER` to list, `ADMIN` to grant or revoke).
 
 use anticloud_core::groups::{
-    self, FileGroupGrant, GroupDetail, GroupGrantInput, GroupRef, GroupSummary, ShareRole,
+    self, FileGroupGrant, GroupDetail, GroupGrantInput, GroupRef, GroupsPage, ShareRole,
 };
 use anticloud_core::redis::RedisHandle;
 use axum::extract::{Path, State};
@@ -18,7 +18,7 @@ use validator::{Validate, ValidationError};
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{Admin, ClientIp, CurrentUser, FileAccess, ValidJson, Viewer};
+use crate::extract::{Admin, ClientIp, CurrentUser, FileAccess, ListQuery, ValidJson, ValidQuery, Viewer};
 
 /// Group routes.
 pub fn router() -> Router<AppState> {
@@ -129,14 +129,23 @@ pub struct Success {
 
 const SUCCESS: Success = Success { success: true };
 
-/// All groups with the caller's membership (`listGroups`).
-#[utoipa::path(get, path = "/api/v1/groups", tag = "groups",
-    responses((status = 200, body = Vec<GroupSummary>)))]
+/// One page of groups with the caller's membership, alphabetical (`listGroups`). `q` matches the
+/// name.
+#[utoipa::path(get, path = "/api/v1/groups", tag = "groups", params(ListQuery),
+    responses((status = 200, body = GroupsPage)))]
 async fn list_groups(
     State(db): State<PgPool>,
     CurrentUser(user): CurrentUser,
-) -> ApiResult<Json<Vec<GroupSummary>>> {
-    Ok(Json(groups::list_groups(&db, &user.id).await?))
+    ValidQuery(query): ValidQuery<ListQuery>,
+) -> ApiResult<Json<GroupsPage>> {
+    let page = groups::list_groups(
+        &db,
+        &user.id,
+        query.q.as_deref(),
+        query.cursor.as_deref(),
+        query.limit(),
+    );
+    Ok(Json(page.await?))
 }
 
 /// Create a group (`createGroup`, system admins).

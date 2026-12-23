@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.name, u.email, u.image, u.username, u.role AS \"role: Role\",\n                  u.\"createdAt\" AS created_at, u.\"storageQuota\" AS storage_quota,\n                  u.\"disabledAt\" AS disabled_at, u.\"disabledReason\" AS disabled_reason,\n                  u.\"twoFactorEnabled\" AS two_factor_enabled,\n                  COALESCE(usage.bytes, 0)::bigint AS \"storage_used!\"\n           FROM \"user\" u\n           LEFT JOIN (\n             SELECT owner_id, SUM(bytes) AS bytes FROM (\n               SELECT f.\"ownerId\" AS owner_id, f.size AS bytes FROM file f WHERE f.\"ownerId\" IS NOT NULL\n               UNION ALL\n               SELECT f.\"ownerId\", v.size FROM file_version v JOIN file f ON f.id = v.\"fileId\"\n               WHERE f.\"ownerId\" IS NOT NULL\n             ) t GROUP BY owner_id\n           ) usage ON usage.owner_id = u.id\n           ORDER BY u.\"createdAt\" DESC",
+  "query": "SELECT u.id, u.name, u.email, u.image, u.username, u.role AS \"role: Role\",\n                  u.\"createdAt\" AS created_at, u.\"storageQuota\" AS storage_quota,\n                  u.\"disabledAt\" AS disabled_at, u.\"disabledReason\" AS disabled_reason,\n                  u.\"twoFactorEnabled\" AS two_factor_enabled,\n                  (COALESCE((SELECT SUM(f.size) FROM file f WHERE f.\"ownerId\" = u.id), 0)\n                   + COALESCE((SELECT SUM(v.size) FROM file_version v JOIN file f ON f.id = v.\"fileId\"\n                               WHERE f.\"ownerId\" = u.id), 0))::bigint AS \"storage_used!\"\n           FROM \"user\" u\n           WHERE ($1::text IS NULL OR u.name ILIKE $1 OR u.email ILIKE $1 OR u.username ILIKE $1)\n             AND ($2::timestamp IS NULL OR u.\"createdAt\" < $2 OR (u.\"createdAt\" = $2 AND u.id < $3))\n           ORDER BY u.\"createdAt\" DESC, u.id DESC\n           LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -145,7 +145,12 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Text",
+        "Timestamp",
+        "Text",
+        "Int8"
+      ]
     },
     "nullable": [
       false,
@@ -162,5 +167,5 @@
       null
     ]
   },
-  "hash": "5e1b24f59f8891ae8acb0b845d16c6c0a9f48f5c5c795a1567e2cc67a1fe0ade"
+  "hash": "2eb307e29145e30a4951aea76beebc6095ee88e0e6cc6cdd5ecb74b3b222f72f"
 }

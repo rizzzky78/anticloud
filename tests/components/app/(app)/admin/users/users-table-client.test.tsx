@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { setSystemRole } from "@/actions/roles";
-import { setUserQuota } from "@/actions/users";
+import { getUsers, setUserQuota } from "@/actions/users";
 import { UsersTableClient } from "@/app/(app)/admin/users/users-table-client";
 import { formatDate } from "@/lib/format";
 import { comboboxShowing, deferred, fail, ok, setup } from "../../../../../helpers/components-render";
@@ -10,7 +10,7 @@ import { routerMock } from "../../../../../helpers/next-runtime";
 
 vi.mock("sonner", () => import("../../../../../helpers/components-sonner"));
 vi.mock("@/actions/roles", () => ({ setSystemRole: vi.fn() }));
-vi.mock("@/actions/users", () => ({ setUserQuota: vi.fn() }));
+vi.mock("@/actions/users", () => ({ getUsers: vi.fn(), setUserQuota: vi.fn() }));
 vi.mock("@/actions/admin-users", () => ({
   createUserAccount: vi.fn(),
   deleteUserAccount: vi.fn(),
@@ -73,17 +73,50 @@ describe("<UsersTableClient>", () => {
     expect(g).toHaveTextContent("—"); // no username
   });
 
-  it("searches by name, email or username", async () => {
-    const { user } = renderTable("SUPERADMIN", "u-root");
-    const search = screen.getByRole("textbox", { name: "Search users" });
-    await user.type(search, "ADA");
-    expect(screen.getAllByRole("row")).toHaveLength(2); // header + 1
-    await user.clear(search);
-    await user.type(search, "u-guest@");
-    expect(rowFor("Gus Guest")).toBeInTheDocument();
-    await user.clear(search);
-    await user.type(search, "nobody");
-    expect(screen.getByText("No users found matching your search.")).toBeInTheDocument();
+  describe("search", () => {
+    const table = (query: string, users = all) => (
+      <UsersTableClient initialUsers={users} query={query} currentUserRole="SUPERADMIN" currentUserId="u-root" />
+    );
+
+    it("runs on the server once typing stops, and clears", async () => {
+      const { user, rerender } = setup(table(""));
+      const search = screen.getByRole("textbox", { name: "Search users" });
+      await user.type(search, "a&b ");
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledTimes(1));
+      expect(routerMock.replace).toHaveBeenLastCalledWith("/files?q=a%26b", { scroll: false });
+      rerender(table("a&b", []));
+      expect(search).toHaveValue("a&b "); // the answer never rewrites what was typed
+      expect(screen.getByText("No users found matching your search.")).toBeInTheDocument();
+      await user.clear(search);
+      await waitFor(() => expect(routerMock.replace).toHaveBeenLastCalledWith("/files", { scroll: false }));
+    });
+
+    it("follows a query changed by navigation", () => {
+      const { rerender } = setup(table("ada", [admin]));
+      rerender(table(""));
+      expect(screen.getByRole("textbox", { name: "Search users" })).toHaveValue("");
+    });
+  });
+
+  describe("paging", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("appends the next page and drops it when the search changes", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(Response.json({ users: [viewer], nextCursor: null }));
+      vi.stubGlobal("fetch", fetchMock);
+      const table = (query: string, users: UserItem[], cursor: string | null) => (
+        <UsersTableClient initialUsers={users} initialCursor={cursor} query={query} currentUserRole="SUPERADMIN" currentUserId="u-root" />
+      );
+      const { user, rerender } = setup(table("", [root], "c1"));
+      await user.click(screen.getByRole("button", { name: "Load more users" }));
+      await waitFor(() => expect(rowFor("Vic Viewer")).toBeInTheDocument());
+      expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/admin/users?cursor=c1");
+
+      rerender(table("ada", [admin], null));
+      expect(screen.queryByText("Vic Viewer")).not.toBeInTheDocument();
+      expect(rowFor("Ada Admin")).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("role permissions", () => {
@@ -115,12 +148,13 @@ describe("<UsersTableClient>", () => {
     });
 
     it("offers only active other users as file-transfer targets on delete", async () => {
+      vi.mocked(getUsers).mockResolvedValue(ok({ users: all, nextCursor: null }) as never);
       const { user } = renderTable("SUPERADMIN", "u-root");
       await user.click(screen.getByRole("button", { name: "Account actions for Ada Admin" }));
       await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Delete account" }));
       const dialog = await screen.findByRole("dialog", { name: "Delete Ada Admin?" });
-      await user.click(comboboxShowing("Nobody (keep as unowned)", dialog));
-      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      await within(dialog).findByRole("option", { name: /Root Admin/ });
+      expect(within(dialog).getAllByRole("option").map((o) => o.textContent)).toEqual([
         "Nobody (keep as unowned)",
         "Root Admin (u-root@example.com)",
         "Vic Viewer (u-view@example.com)",

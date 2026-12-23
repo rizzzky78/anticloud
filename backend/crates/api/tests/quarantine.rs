@@ -109,6 +109,54 @@ async fn the_quarantine_lists_flagged_files_for_superadmins_only(db: PgPool) {
     assert_eq!(row["size"], "68");
     assert_eq!(row["owner"]["name"], "Test User");
     assert_eq!(row["uploader"], row["owner"]);
+    assert_eq!(page["failedCount"], 1);
+    assert_eq!(page["nextCursor"], Value::Null);
+    drop_bucket(&ctx).await;
+}
+
+/// Pages cover every flagged file once, newest verdict first and unscanned files last, although
+/// verdicts share a timestamp; the failed count spans pages and ignores the search.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_quarantine_is_paged_and_searchable(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (_, root) = sign_in(&ctx, "SUPERADMIN", None).await;
+    let (owner, _) = sign_in(&ctx, "VIEWER", None).await;
+    let mut tied = Vec::new();
+    for status in ["INFECTED", "FAILED", "FAILED"] {
+        tied.push(file(&ctx, &owner, Some(status)).await.0);
+    }
+    let (unscanned, _) = file(&ctx, &owner, Some("FAILED")).await;
+    sqlx::query(
+        r#"UPDATE file SET "scannedAt" = CASE WHEN id = $1 THEN NULL ELSE '2026-01-01'::timestamp END"#,
+    )
+    .bind(&unscanned)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+
+    let (mut seen, mut uri) = (Vec::new(), "/api/v1/admin/quarantine?limit=1".to_owned());
+    for _ in 0..4 {
+        let page = body_json(get(&app, &uri, Some(&root)).await).await;
+        assert_eq!(page["files"].as_array().unwrap().len(), 1);
+        assert_eq!(page["failedCount"], 3);
+        seen.push(page["files"][0]["id"].as_str().unwrap().to_owned());
+        let Some(cursor) = page["nextCursor"].as_str() else {
+            uri.clear();
+            break;
+        };
+        uri = format!("/api/v1/admin/quarantine?limit=1&cursor={cursor}");
+    }
+    assert!(uri.is_empty(), "the last page has no cursor");
+    assert_eq!(seen.last(), Some(&unscanned));
+    seen.pop();
+    seen.sort_unstable();
+    tied.sort_unstable();
+    assert_eq!(seen, tied);
+
+    let page = body_json(get(&app, "/api/v1/admin/quarantine?q=eicar", Some(&root)).await).await;
+    assert_eq!(page["files"].as_array().unwrap().len(), 1);
+    assert_eq!(page["failedCount"], 3);
     drop_bucket(&ctx).await;
 }
 

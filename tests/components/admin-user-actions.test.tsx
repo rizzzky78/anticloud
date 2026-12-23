@@ -7,8 +7,9 @@ import {
   setUserDisabled,
   signOutUserEverywhere,
 } from "@/actions/admin-users";
+import { getUsers } from "@/actions/users";
 import { AdminUserActions } from "@/components/admin-user-actions";
-import { comboboxShowing, deferred, fail, ok, setup } from "../helpers/components-render";
+import { deferred, fail, ok, setup } from "../helpers/components-render";
 import { routerMock } from "../helpers/next-runtime";
 
 vi.mock("sonner", () => import("../helpers/components-sonner"));
@@ -19,16 +20,21 @@ vi.mock("@/actions/admin-users", () => ({
   signOutUserEverywhere: vi.fn(),
 }));
 
-beforeEach(() => vi.clearAllMocks());
+vi.mock("@/actions/users", () => ({ getUsers: vi.fn() }));
 
 const active: React.ComponentProps<typeof AdminUserActions>["user"] = { id: "u-1", name: "Ana Lima", disabledAt: null };
 const candidates = [
-  { id: "u-2", name: "Bo Chen", email: "bo@example.com" },
-  { id: "u-3", name: "Cy Diaz", email: "cy@example.com" },
+  { id: "u-2", name: "Bo Chen", email: "bo@example.com", disabledAt: null },
+  { id: "u-3", name: "Cy Diaz", email: "cy@example.com", disabledAt: null },
 ];
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getUsers).mockResolvedValue(ok({ users: candidates, nextCursor: null }) as never);
+});
+
 function renderActions(user = active) {
-  return setup(<AdminUserActions user={user} transferCandidates={candidates} />);
+  return setup(<AdminUserActions user={user} />);
 }
 
 async function openMenu(u: ReturnType<typeof setup>["user"], name = "Ana Lima") {
@@ -190,25 +196,40 @@ describe("<AdminUserActions>", () => {
       const { user } = renderActions();
       await choose(user, "Delete account");
       const dialog = await screen.findByRole("dialog", { name: "Delete Ana Lima?" });
-      expect(comboboxShowing("Nobody (keep as unowned)", dialog)).toBeInTheDocument();
+      expect(within(dialog).getByText("Files and folders stay unowned.")).toBeInTheDocument();
       await user.click(within(dialog).getByRole("button", { name: "Delete account" }));
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Ana Lima was deleted"));
       expect(deleteUserAccount).toHaveBeenCalledWith({ userId: "u-1", transferToUserId: null });
       expect(routerMock.refresh).toHaveBeenCalled();
     });
 
-    it("lists the transfer candidates and sends the chosen one", async () => {
+    it("lists other active accounts and sends the chosen one, even when a later search hides it", async () => {
+      vi.mocked(getUsers).mockResolvedValue(
+        ok({
+          users: [
+            { ...active, email: "ana@example.com" },
+            ...candidates,
+            { id: "u-4", name: "Di Off", email: "di@example.com", disabledAt: "2026-11-01T00:00:00.000Z" },
+          ],
+          nextCursor: null,
+        }) as never,
+      );
       vi.mocked(deleteUserAccount).mockResolvedValue(ok(undefined) as never);
       const { user } = renderActions();
       await choose(user, "Delete account");
       const dialog = await screen.findByRole("dialog", { name: "Delete Ana Lima?" });
-      await user.click(comboboxShowing("Nobody (keep as unowned)", dialog));
-      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      await within(dialog).findByRole("option", { name: /Cy Diaz/ });
+      expect(within(dialog).getAllByRole("option").map((o) => o.textContent)).toEqual([
         "Nobody (keep as unowned)",
         "Bo Chen (bo@example.com)",
         "Cy Diaz (cy@example.com)",
       ]);
-      await user.click(screen.getByRole("option", { name: "Cy Diaz (cy@example.com)" }));
+      await user.click(within(dialog).getByRole("option", { name: "Cy Diaz (cy@example.com)" }));
+      vi.mocked(getUsers).mockResolvedValue(ok({ users: [candidates[0]], nextCursor: null }) as never);
+      await user.type(within(dialog).getByPlaceholderText("Search name, email or username…"), "bo");
+      await waitFor(() => expect(getUsers).toHaveBeenLastCalledWith({ q: "bo" }));
+      await waitFor(() => expect(within(dialog).queryByRole("option", { name: /Cy Diaz/ })).not.toBeInTheDocument());
+      expect(within(dialog).getByText("Everything goes to Cy Diaz (cy@example.com).")).toBeInTheDocument();
       await user.click(within(dialog).getByRole("button", { name: "Delete account" }));
       await waitFor(() => expect(deleteUserAccount).toHaveBeenCalledWith({ userId: "u-1", transferToUserId: "u-3" }));
     });

@@ -2,12 +2,17 @@ import { notFound } from "next/navigation";
 import { ShieldAlertIcon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
+import { searchTerm } from "@/lib/list-query";
 import { PageHeader } from "@/components/page-header";
 import { QuarantineClient, type QuarantinedFile } from "./quarantine-client";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminQuarantinePage() {
+export default async function AdminQuarantinePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[] }>;
+}) {
   const session = await getCurrentUser();
   const currentUser = session?.user;
 
@@ -16,8 +21,9 @@ export default async function AdminQuarantinePage() {
     notFound();
   }
 
-  /** Flagged files (INFECTED or FAILED, newest verdict first, at most 500) and the scanner state. */
-  const page = await call(api.GET("/api/v1/admin/quarantine"));
+  /** First page of flagged files (INFECTED or FAILED, newest verdict first) and the scanner state. */
+  const q = searchTerm((await searchParams).q);
+  const page = await call(api.GET("/api/v1/admin/quarantine", { params: { query: { q } } }));
 
   const serialized: QuarantinedFile[] = page.files.map((f) => ({
     id: f.id,
@@ -41,7 +47,13 @@ export default async function AdminQuarantinePage() {
         description="Files the antivirus scanner flagged or could not scan. Rescan, release false positives, or delete them."
       />
 
-      <QuarantineClient initialFiles={serialized} scannerEnabled={page.scannerEnabled} />
+      <QuarantineClient
+        initialFiles={serialized}
+        initialCursor={page.nextCursor ?? null}
+        query={q}
+        failedCount={page.failedCount}
+        scannerEnabled={page.scannerEnabled}
+      />
     </div>
   );
 }

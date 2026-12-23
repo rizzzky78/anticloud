@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { api, call } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { SEARCH_MAX_LENGTH } from "@/lib/list-query";
 import { safeAction } from "@/lib/result";
 
 /**
@@ -66,10 +67,27 @@ const groupNameSchema = z
 
 const groupIdSchema = z.object({ groupId: z.string().min(1) });
 
-/** All groups (for sharing pickers and the groups page), alphabetical. */
+const listQuerySchema = z.object({ q: z.string().max(SEARCH_MAX_LENGTH).optional() });
+
+/** First page of groups for the groups page, alphabetical, optionally filtered by name. */
+export const getGroupsPage = safeAction(
+  async (payload: unknown = {}): Promise<{ groups: GroupSummary[]; nextCursor: string | null }> => {
+    const { q } = listQuerySchema.parse(payload);
+    const page = await call(api.GET("/api/v1/groups", { params: { query: { q } } }));
+    return { groups: page.groups.map(summary), nextCursor: page.nextCursor ?? null };
+  },
+);
+
+/** Every group, alphabetical, for the sharing pickers: follows the cursor to the end. */
 export const listGroups = safeAction(async (): Promise<GroupSummary[]> => {
-  const groups = await call(api.GET("/api/v1/groups"));
-  return groups.map(summary);
+  const groups: GroupSummary[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await call(api.GET("/api/v1/groups", { params: { query: { cursor, limit: 100 } } }));
+    groups.push(...page.groups.map(summary));
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return groups;
 });
 
 /** One group with its member list. */

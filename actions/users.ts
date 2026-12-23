@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { api, call } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { SEARCH_MAX_LENGTH } from "@/lib/list-query";
 import { safeAction } from "@/lib/result";
 
 /**
@@ -10,6 +11,8 @@ import { safeAction } from "@/lib/result";
  * R12.2). Zod is a first pass for the UX message only; Rust re-validates and its error is
  * returned as it is.
  */
+
+const listQuerySchema = z.object({ q: z.string().max(SEARCH_MAX_LENGTH).optional() });
 
 type UserHit = components["schemas"]["UserHit"];
 type Role = components["schemas"]["Role"];
@@ -30,11 +33,14 @@ export const searchUsers = safeAction(async (query: string): Promise<UserSearchH
 });
 
 /**
- * List all users. Admin or Superadmin only.
+ * First page of users, newest first, optionally only those whose name, email or username
+ * contains `q`. Further pages load from the same endpoint with `nextCursor`. Admin or
+ * Superadmin only.
  */
-export const getUsers = safeAction(async () => {
-  const users = await call(api.GET("/api/v1/admin/users"));
-  return users.map((u) => ({
+export const getUsers = safeAction(async (payload: unknown = {}) => {
+  const { q } = listQuerySchema.parse(payload);
+  const page = await call(api.GET("/api/v1/admin/users", { params: { query: { q } } }));
+  const users = page.users.map((u) => ({
     id: u.id,
     name: u.name,
     email: u.email,
@@ -50,6 +56,7 @@ export const getUsers = safeAction(async () => {
     storageQuotaSetting: u.storageQuotaSetting ?? null,
     storageQuotaEffective: u.storageQuotaEffective ?? null,
   }));
+  return { users, nextCursor: page.nextCursor ?? null };
 });
 
 const setQuotaSchema = z.object({

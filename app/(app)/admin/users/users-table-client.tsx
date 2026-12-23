@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -59,6 +59,10 @@ import { toast } from "sonner";
 import { setSystemRole } from "@/actions/roles";
 import { errorMessage, unwrap } from "@/lib/result";
 import { useChanged } from "@/hooks/use-changed";
+import { pageOf, uniqueById, useInfiniteList } from "@/hooks/use-infinite-list";
+import { useSearchQuery } from "@/hooks/use-search-query";
+import { listUrl, SEARCH_MAX_LENGTH } from "@/lib/list-query";
+import { LoadMore } from "@/components/load-more";
 import { formatDate } from "@/lib/format";
 import { Role } from "@prisma/client";
 
@@ -78,25 +82,47 @@ interface UserItem {
   twoFactorEnabled: boolean;
 }
 
+const parsePage = pageOf<UserItem>("users");
+
 type QuotaMode = "default" | "unlimited" | "custom";
 
 const MIB = 1024 * 1024;
 
 interface UsersTableClientProps {
+  /** Server-rendered first page of `query`, newest first. */
   initialUsers: UserItem[];
+  initialCursor?: string | null;
+  /** Search the first page was rendered with. */
+  query?: string;
   currentUserRole: string;
   currentUserId: string;
 }
 
 export function UsersTableClient({
   initialUsers,
+  initialCursor = null,
+  query = "",
   currentUserRole,
   currentUserId,
 }: UsersTableClientProps) {
   const router = useRouter();
-  const [users, setUsers] = useState<UserItem[]>(initialUsers);
-  // Server refreshes (after create/disable/delete) deliver new props.
-  if (useChanged(initialUsers)) setUsers(initialUsers);
+  const { term, setTerm, isPending: isSearching } = useSearchQuery(query);
+  const more = useInfiniteList<UserItem>({
+    url: listUrl("/api/v1/admin/users", query),
+    initialCursor,
+    resetToken: initialUsers,
+    parse: parsePage,
+  });
+  /** Roles changed here show at once; the rows re-fetched by the refresh replace them. */
+  const [newRoles, setNewRoles] = useState<Record<string, Role>>({});
+  if (useChanged(more.items)) setNewRoles({});
+  const users = useMemo(
+    () =>
+      uniqueById([...initialUsers, ...more.items]).map((u) =>
+        newRoles[u.id] ? { ...u, role: newRoles[u.id] } : u,
+      ),
+    [initialUsers, more.items, newRoles],
+  );
   const [quotaUser, setQuotaUser] = useState<UserItem | null>(null);
   const [quotaMode, setQuotaMode] = useState<QuotaMode>("default");
   const [quotaMb, setQuotaMb] = useState("");
@@ -138,7 +164,6 @@ export function UsersTableClient({
       setSavingQuota(false);
     }
   };
-  const [searchTerm, setSearchTerm] = useState("");
   const [isPending, startTransition] = useTransition();
 
   // Dialog State
@@ -149,16 +174,6 @@ export function UsersTableClient({
     oldRole: Role;
     newRole: Role;
   } | null>(null);
-
-  // Filter users by search term
-  const filteredUsers = users.filter((u) => {
-    const term = searchTerm.toLowerCase();
-    return (
-      u.name.toLowerCase().includes(term) ||
-      u.email.toLowerCase().includes(term) ||
-      (u.username && u.username.toLowerCase().includes(term))
-    );
-  });
 
   const getRoleBadge = (role: Role) => {
     switch (role) {
@@ -227,9 +242,7 @@ export function UsersTableClient({
         unwrap(await setSystemRole({ userId, newRole }));
 
         // Update local state
-        setUsers((prev) =>
-          prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u)),
-        );
+        setNewRoles((prev) => ({ ...prev, [userId]: newRole }));
 
         toast.success(`Successfully updated ${userName}'s role to ${newRole}`);
         router.refresh();
@@ -267,12 +280,17 @@ export function UsersTableClient({
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex w-full items-center sm:max-w-sm">
-          <Search className="absolute left-3 size-4 text-muted-foreground" />
+          {isSearching ? (
+            <Loader2 className="absolute left-3 size-4 animate-spin text-muted-foreground" />
+          ) : (
+            <Search className="absolute left-3 size-4 text-muted-foreground" />
+          )}
           <Input
             placeholder="Search name, email or username…"
             aria-label="Search users"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            value={term}
+            maxLength={SEARCH_MAX_LENGTH}
+            onChange={(e) => setTerm(e.target.value)}
             className="pl-9 border-0"
           />
         </div>
@@ -296,7 +314,7 @@ export function UsersTableClient({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredUsers.length === 0 ? (
+              {users.length === 0 ? (
                 <TableRow>
                   <TableCell
                     colSpan={6}
@@ -306,7 +324,7 @@ export function UsersTableClient({
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredUsers.map((user) => {
+                users.map((user) => {
                   const isCurrent = user.id === currentUserId;
                   const editable = canModifyRole(user);
 
@@ -465,12 +483,7 @@ export function UsersTableClient({
                         )}
                         {editable && (
                           <span className="inline-flex shrink-0">
-                            <AdminUserActions
-                              user={user}
-                              transferCandidates={users
-                                .filter((u) => u.id !== user.id && !u.disabledAt)
-                                .map((u) => ({ id: u.id, name: u.name, email: u.email }))}
-                            />
+                            <AdminUserActions user={user} />
                           </span>
                         )}
                         </div>
@@ -481,6 +494,16 @@ export function UsersTableClient({
               )}
             </TableBody>
           </Table>
+          {(more.hasMore || more.items.length > 0) && (
+            <LoadMore
+              hasMore={more.hasMore}
+              status={more.status}
+              error={more.error}
+              onLoadMore={more.loadMore}
+              loadedCount={users.length}
+              noun="users"
+            />
+          )}
           </ScrollArea>
         </CardContent>
       </Card>

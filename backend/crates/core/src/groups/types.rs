@@ -38,6 +38,16 @@ pub struct GroupSummary {
     pub is_manager: bool,
 }
 
+/// One page of the group list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupsPage {
+    /// Groups, alphabetical.
+    pub groups: Vec<GroupSummary>,
+    /// Pass as `cursor` for the next page; `null` on the last one.
+    pub next_cursor: Option<String>,
+}
+
 /// One member of a group (`GroupMemberItem`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]

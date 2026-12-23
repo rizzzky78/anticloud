@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Crown,
@@ -48,7 +48,6 @@ import {
   createGroup,
   deleteGroup,
   getGroup,
-  listGroups,
   removeGroupMember,
   setGroupManager,
   updateGroup,
@@ -57,9 +56,19 @@ import {
 } from "@/actions/groups";
 import { errorMessage, unwrap } from "@/lib/result";
 import { useChanged } from "@/hooks/use-changed";
+import { pageOf, uniqueById, useInfiniteList } from "@/hooks/use-infinite-list";
+import { useSearchQuery } from "@/hooks/use-search-query";
+import { listUrl, SEARCH_MAX_LENGTH } from "@/lib/list-query";
+import { LoadMore } from "@/components/load-more";
+
+const parsePage = pageOf<GroupSummary>("groups");
 
 interface GroupsClientProps {
+  /** Server-rendered first page of `query`, alphabetical. */
   initialGroups: GroupSummary[];
+  initialCursor?: string | null;
+  /** Name filter the first page was rendered with. */
+  query?: string;
   currentUserId: string;
   isAdmin: boolean;
 }
@@ -81,10 +90,22 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsClientProps) {
+export function GroupsClient({
+  initialGroups,
+  initialCursor = null,
+  query = "",
+  currentUserId,
+  isAdmin,
+}: GroupsClientProps) {
   const router = useRouter();
-  const [groups, setGroups] = useState(initialGroups);
-  const [filter, setFilter] = useState("");
+  const { term, setTerm, isPending: isSearching } = useSearchQuery(query);
+  const more = useInfiniteList<GroupSummary>({
+    url: listUrl("/api/v1/groups", query),
+    initialCursor,
+    resetToken: initialGroups,
+    parse: parsePage,
+  });
+  const groups = useMemo(() => uniqueById([...initialGroups, ...more.items]), [initialGroups, more.items]);
   const [selectedId, setSelectedId] = useState<string | null>(initialGroups[0]?.id ?? null);
   const [detail, setDetail] = useState<GroupDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(initialGroups.length > 0);
@@ -101,10 +122,6 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
   // Member search
   const [memberQuery, setMemberQuery] = useState("");
   const [memberHits, setMemberHits] = useState<UserHit[]>([]);
-
-  const refreshGroups = useCallback(async () => {
-    setGroups(unwrap(await listGroups()));
-  }, []);
 
   const loadDetail = useCallback(
     (groupId: string) =>
@@ -173,12 +190,12 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
       if (editMode === "create") {
         const { groupId } = unwrap(await createGroup({ name: formName, description: formDescription }));
         toast.success(`Group "${formName.trim()}" created`);
-        await refreshGroups();
+        router.refresh();
         setSelectedId(groupId);
       } else if (detail) {
         unwrap(await updateGroup({ groupId: detail.id, name: formName, description: formDescription }));
         toast.success("Group updated");
-        await refreshGroups();
+        router.refresh();
         await loadDetail(detail.id);
       }
       setEditOpen(false);
@@ -190,7 +207,6 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
       unwrap(await deleteGroup({ groupId: detail.id }));
       toast.success(`Group "${detail.name}" deleted`);
       setDeleteOpen(false);
-      await refreshGroups();
       setSelectedId(null);
       router.refresh();
     }, "Failed to delete group");
@@ -202,7 +218,8 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
       toast.success(`${user.name} added`);
       setMemberQuery("");
       setMemberHits([]);
-      await Promise.all([loadDetail(detail.id), refreshGroups()]);
+      router.refresh();
+      await loadDetail(detail.id);
     }, "Failed to add member");
 
   const removeMember = (userId: string, name: string) =>
@@ -211,7 +228,7 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
       unwrap(await removeGroupMember({ groupId: detail.id, userId }));
       const leaving = userId === currentUserId;
       toast.success(leaving ? `You left "${detail.name}"` : `${name} removed`);
-      await refreshGroups();
+      router.refresh();
       if (leaving && !detail.canManage) setSelectedId(null);
       else await loadDetail(detail.id);
     }, "Failed to remove member");
@@ -234,17 +251,16 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
     }
   };
 
-  const visibleGroups = groups.filter((g) =>
-    g.name.toLowerCase().includes(filter.trim().toLowerCase()),
-  );
-
   return (
     <div className="grid items-start gap-4 sm:gap-6 @3xl/main:grid-cols-3">
       {/* Group list */}
       <Card className="min-w-0 overflow-hidden py-0 @3xl/main:col-span-1">
         <CardHeader className="border-b py-4 space-y-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-sm font-semibold">All groups ({groups.length})</CardTitle>
+            <CardTitle className="text-sm font-semibold">
+              {query ? "Matching groups" : "All groups"} ({groups.length}
+              {more.hasMore && "+"})
+            </CardTitle>
             {isAdmin && (
               <Button size="sm" onClick={openCreate}>
                 <Plus className="size-4 mr-1" /> New
@@ -252,10 +268,15 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
             )}
           </div>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            {isSearching ? (
+              <Loader2 className="absolute left-3 top-[calc(50%-0.5rem)] size-4 animate-spin text-muted-foreground" />
+            ) : (
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            )}
             <Input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              value={term}
+              maxLength={SEARCH_MAX_LENGTH}
+              onChange={(e) => setTerm(e.target.value)}
               placeholder="Filter groups…"
               aria-label="Filter groups"
               className="pl-9"
@@ -263,16 +284,16 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          {visibleGroups.length === 0 ? (
+          {groups.length === 0 ? (
             <div className="flex flex-col items-center gap-1 p-8 text-center text-muted-foreground">
               <UsersRound className="size-8 text-muted-foreground/30" />
-              <span className="text-sm">No groups yet</span>
-              {isAdmin && <span className="text-xs">Create one to share files with a team.</span>}
+              <span className="text-sm">{query ? "No group matches the filter" : "No groups yet"}</span>
+              {isAdmin && !query && <span className="text-xs">Create one to share files with a team.</span>}
             </div>
           ) : (
             <ScrollArea className="max-h-[40dvh] @3xl/main:max-h-[60dvh]">
             <ul className="divide-y">
-              {visibleGroups.map((g) => (
+              {groups.map((g) => (
                 <li key={g.id}>
                   <button
                     type="button"
@@ -298,6 +319,16 @@ export function GroupsClient({ initialGroups, currentUserId, isAdmin }: GroupsCl
                 </li>
               ))}
             </ul>
+            {(more.hasMore || more.items.length > 0) && (
+              <LoadMore
+                hasMore={more.hasMore}
+                status={more.status}
+                error={more.error}
+                onLoadMore={more.loadMore}
+                loadedCount={groups.length}
+                noun="groups"
+              />
+            )}
             </ScrollArea>
           )}
         </CardContent>

@@ -10,6 +10,6 @@ pub use service::{
     set_group_manager, update_group,
 };
 pub use types::{
-    FileGroupGrant, GroupDetail, GroupGrantInput, GroupMemberItem, GroupRef, GroupSummary, ShareRole,
-    group_description, group_name, parse_expiry,
+    FileGroupGrant, GroupDetail, GroupGrantInput, GroupMemberItem, GroupRef, GroupSummary, GroupsPage,
+    ShareRole, group_description, group_name, parse_expiry,
 };

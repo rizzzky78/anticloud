@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id, f.\"displayName\" AS display_name, f.\"mimeType\" AS mime_type, f.size,\n            f.\"scanStatus\" AS \"scan_status!: ScanStatus\", f.\"scanSignature\" AS scan_signature,\n            f.\"scannedAt\" AS scanned_at, f.\"scanEngine\" AS scan_engine, f.\"deletedAt\" AS deleted_at,\n            o.name AS \"owner_name?\", o.email AS \"owner_email?\",\n            u.name AS \"uploader_name?\", u.email AS \"uploader_email?\"\n        FROM file f\n        LEFT JOIN \"user\" o ON o.id = f.\"ownerId\"\n        LEFT JOIN \"user\" u ON u.id = COALESCE(f.\"contentUploadedById\", f.\"ownerId\")\n        WHERE f.\"scanStatus\" IN ('INFECTED', 'FAILED')\n        ORDER BY f.\"scannedAt\" DESC NULLS LAST, f.\"createdAt\" DESC\n        LIMIT $1",
+  "query": "SELECT f.id, f.\"displayName\" AS display_name, f.\"mimeType\" AS mime_type, f.size,\n            f.\"scanStatus\" AS \"scan_status!: ScanStatus\", f.\"scanSignature\" AS scan_signature,\n            f.\"scannedAt\" AS scanned_at, f.\"scanEngine\" AS scan_engine, f.\"deletedAt\" AS deleted_at,\n            COALESCE(f.\"scannedAt\", 'epoch') AS \"sort_at!\",\n            o.name AS \"owner_name?\", o.email AS \"owner_email?\",\n            u.name AS \"uploader_name?\", u.email AS \"uploader_email?\"\n        FROM file f\n        LEFT JOIN \"user\" o ON o.id = f.\"ownerId\"\n        LEFT JOIN \"user\" u ON u.id = COALESCE(f.\"contentUploadedById\", f.\"ownerId\")\n        WHERE f.\"scanStatus\" IN ('INFECTED', 'FAILED')\n            AND ($1::text IS NULL OR f.\"displayName\" ILIKE $1 OR f.\"scanSignature\" ILIKE $1\n                OR o.email ILIKE $1 OR u.email ILIKE $1)\n            AND ($2::timestamp IS NULL OR COALESCE(f.\"scannedAt\", 'epoch') < $2\n                OR (COALESCE(f.\"scannedAt\", 'epoch') = $2 AND f.id < $3))\n        ORDER BY COALESCE(f.\"scannedAt\", 'epoch') DESC, f.id DESC\n        LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -117,6 +117,12 @@
       },
       {
         "ordinal": 9,
+        "name": "sort_at!",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
         "name": "owner_name?",
         "type_info": "Text",
         "origin": {
@@ -127,7 +133,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "owner_email?",
         "type_info": "Text",
         "origin": {
@@ -138,7 +144,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "uploader_name?",
         "type_info": "Text",
         "origin": {
@@ -149,7 +155,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "uploader_email?",
         "type_info": "Text",
         "origin": {
@@ -162,6 +168,9 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
+        "Timestamp",
+        "Text",
         "Int8"
       ]
     },
@@ -175,11 +184,12 @@
       true,
       true,
       true,
+      null,
       false,
       false,
       false,
       false
     ]
   },
-  "hash": "222a916f68f4500a3b29043f7c80b5af8457ab67f0d332ea2f4d38af1f35466c"
+  "hash": "c66b9b5b205258a007cbb3e498402bbfcbed6f0d7f12df684373b58df9be5f92"
 }

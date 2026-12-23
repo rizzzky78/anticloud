@@ -20,13 +20,12 @@ use crate::files::lifecycle::hard_delete;
 use crate::files::meta::bust_file_meta;
 use crate::model::ScanStatus;
 use crate::notify::{NotificationKind, NotifyInput, notify};
+use crate::ops::{decode_cursor, encode_cursor, trim_page};
 use crate::scan::{ScanPhase, get_scan_phase};
-use crate::search::invalidate_user_search_cache;
+use crate::search::{filter_pattern, invalidate_user_search_cache};
 
 /// Rows processed per round trip by the bulk rescan.
 const BATCH_SIZE: i64 = 500;
-/// ponytail: one page of flagged files (as the TS page); add paging if a quarantine outgrows it.
-const MAX_ROWS: i64 = 500;
 
 /// Current antivirus status of a file's content (`getScanStatus`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -95,12 +94,16 @@ pub struct QuarantinedFile {
     pub uploader: Option<QuarantineUser>,
 }
 
-/// The quarantine page data.
+/// One page of the quarantine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QuarantinePage {
-    /// Files flagged `INFECTED` or `FAILED`, newest verdict first (at most 500).
+    /// Files flagged `INFECTED` or `FAILED`, newest verdict first.
     pub files: Vec<QuarantinedFile>,
+    /// Pass as `cursor` for older verdicts; `null` on the last page.
+    pub next_cursor: Option<String>,
+    /// Every `FAILED` file, whatever the page and the search.
+    pub failed_count: i64,
     /// Scanning is configured, so rescans are possible.
     pub scanner_enabled: bool,
 }
@@ -147,24 +150,44 @@ pub async fn scan_status(ctx: &Ctx, file_id: &str) -> AppResult<ScanStatusView> 
     })
 }
 
-/// The quarantine page: files flagged `INFECTED` or `FAILED`, newest verdict first.
-pub async fn list(ctx: &Ctx) -> AppResult<QuarantinePage> {
-    let rows = sqlx::query!(
+/// One page of files flagged `INFECTED` or `FAILED`, newest verdict first (unfinished scans
+/// last), optionally only those whose name, signature, owner email or uploader email contains `q`.
+pub async fn list(ctx: &Ctx, q: Option<&str>, cursor: Option<&str>, limit: i64) -> AppResult<QuarantinePage> {
+    let pattern = filter_pattern(q);
+    let (cursor_at, cursor_id) = decode_cursor(cursor).unzip();
+    let mut rows = sqlx::query!(
         r#"SELECT f.id, f."displayName" AS display_name, f."mimeType" AS mime_type, f.size,
             f."scanStatus" AS "scan_status!: ScanStatus", f."scanSignature" AS scan_signature,
             f."scannedAt" AS scanned_at, f."scanEngine" AS scan_engine, f."deletedAt" AS deleted_at,
+            COALESCE(f."scannedAt", 'epoch') AS "sort_at!",
             o.name AS "owner_name?", o.email AS "owner_email?",
             u.name AS "uploader_name?", u.email AS "uploader_email?"
         FROM file f
         LEFT JOIN "user" o ON o.id = f."ownerId"
         LEFT JOIN "user" u ON u.id = COALESCE(f."contentUploadedById", f."ownerId")
         WHERE f."scanStatus" IN ('INFECTED', 'FAILED')
-        ORDER BY f."scannedAt" DESC NULLS LAST, f."createdAt" DESC
-        LIMIT $1"#,
-        MAX_ROWS
+            AND ($1::text IS NULL OR f."displayName" ILIKE $1 OR f."scanSignature" ILIKE $1
+                OR o.email ILIKE $1 OR u.email ILIKE $1)
+            AND ($2::timestamp IS NULL OR COALESCE(f."scannedAt", 'epoch') < $2
+                OR (COALESCE(f."scannedAt", 'epoch') = $2 AND f.id < $3))
+        ORDER BY COALESCE(f."scannedAt", 'epoch') DESC, f.id DESC
+        LIMIT $4"#,
+        pattern,
+        cursor_at,
+        cursor_id,
+        limit + 1,
     )
     .fetch_all(&ctx.db)
     .await?;
+    let has_more = trim_page(&mut rows, limit);
+    let next_cursor = rows
+        .last()
+        .filter(|_| has_more)
+        .map(|last| encode_cursor(last.sort_at, &last.id));
+    let failed_count =
+        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM file WHERE "scanStatus" = 'FAILED'"#)
+            .fetch_one(&ctx.db)
+            .await?;
     let user = |name: Option<String>, email: Option<String>| {
         Some(QuarantineUser {
             name: name?,
@@ -189,6 +212,8 @@ pub async fn list(ctx: &Ctx) -> AppResult<QuarantinePage> {
         .collect();
     Ok(QuarantinePage {
         files,
+        next_cursor,
+        failed_count,
         scanner_enabled: ctx.config.clamav_enabled(),
     })
 }

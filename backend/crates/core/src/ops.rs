@@ -195,7 +195,7 @@ struct TimeCursor {
     id: String,
 }
 
-fn encode_cursor(at: Timestamp, id: &str) -> String {
+pub(crate) fn encode_cursor(at: Timestamp, id: &str) -> String {
     let json = serde_json::to_vec(&TimeCursor {
         d: iso(at),
         id: id.to_owned(),
@@ -205,11 +205,19 @@ fn encode_cursor(at: Timestamp, id: &str) -> String {
 }
 
 /// `None` for a missing or malformed cursor (the first page is served).
-fn decode_cursor(raw: Option<&str>) -> Option<(Timestamp, String)> {
+pub(crate) fn decode_cursor(raw: Option<&str>) -> Option<(Timestamp, String)> {
     let raw = raw.filter(|r| !r.is_empty() && r.len() <= 512)?;
     let bytes = URL_SAFE_NO_PAD.decode(raw).ok()?;
     let cursor: TimeCursor = serde_json::from_slice(&bytes).ok()?;
     Some((parse_iso(&cursor.d)?, cursor.id))
+}
+
+/// Cut rows fetched with `LIMIT limit + 1` down to the page; `true` when a next page exists.
+pub(crate) fn trim_page<T>(rows: &mut Vec<T>, limit: i64) -> bool {
+    let limit = usize::try_from(limit).unwrap_or(0);
+    let has_more = rows.len() > limit;
+    rows.truncate(limit);
+    has_more
 }
 
 /// Integer value of a Redis counter (`parseInt(raw || "0")`).
@@ -245,8 +253,7 @@ pub async fn list_jobs(ctx: &Ctx, filter: &JobFilter) -> AppResult<JobsPage> {
     )
     .fetch_all(&ctx.db)
     .await?;
-    let has_more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit;
-    rows.truncate(usize::try_from(limit).unwrap_or(0));
+    let has_more = trim_page(&mut rows, limit);
     let next_cursor = rows
         .last()
         .filter(|_| has_more)
@@ -359,8 +366,7 @@ pub async fn admin_recycle_bin(db: &PgPool, cursor: Option<&str>) -> AppResult<A
     )
     .fetch_all(db)
     .await?;
-    let has_more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > TRASH_PAGE_SIZE;
-    rows.truncate(usize::try_from(TRASH_PAGE_SIZE).unwrap_or(0));
+    let has_more = trim_page(&mut rows, TRASH_PAGE_SIZE);
     let next_cursor = rows
         .last()
         .filter(|_| has_more)

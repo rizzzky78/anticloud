@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { searchUsers } from "@/actions/users";
@@ -7,7 +7,6 @@ import {
   createGroup,
   deleteGroup,
   getGroup,
-  listGroups,
   removeGroupMember,
   setGroupManager,
   updateGroup,
@@ -26,7 +25,6 @@ vi.mock("@/actions/groups", () => ({
   createGroup: vi.fn(),
   deleteGroup: vi.fn(),
   getGroup: vi.fn(),
-  listGroups: vi.fn(),
   removeGroupMember: vi.fn(),
   setGroupManager: vi.fn(),
   updateGroup: vi.fn(),
@@ -62,12 +60,19 @@ beforeEach(() => {
     const { groupId } = input as { groupId: string };
     return details[groupId] ? ok(details[groupId]) : fail("NOT_FOUND", "Group not found");
   });
-  vi.mocked(listGroups).mockImplementation(async () => ok(Object.values(details).map(({ members: _m, canManage: _c, ...s }) => s)));
   vi.mocked(searchUsers).mockResolvedValue(ok([]) as never);
 });
 
-function renderGroups({ groups = [finance, ops, legal], isAdmin = false } = {}) {
-  return setup(<GroupsClient initialGroups={groups} currentUserId={ME} isAdmin={isAdmin} />);
+/** Renders the page; `router.refresh()` delivers the current `details` as a new first page. */
+function renderGroups({ groups = [finance, ops, legal], isAdmin = false, cursor = null as string | null, query = "" } = {}) {
+  const ui = (list: GroupSummary[]) => (
+    <GroupsClient initialGroups={list} initialCursor={cursor} query={query} currentUserId={ME} isAdmin={isAdmin} />
+  );
+  const view = setup(ui(groups));
+  routerMock.refresh.mockImplementation(() =>
+    view.rerender(ui(Object.values(details).map(({ members: _m, canManage: _c, ...s }) => s))),
+  );
+  return view;
 }
 const groupButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
 
@@ -97,11 +102,33 @@ describe("<GroupsClient>", () => {
       expect(screen.queryByRole("button", { name: "New" })).not.toBeInTheDocument();
     });
 
-    it("filters groups by name", async () => {
+    it("filters on the server, once typing stops", async () => {
       const { user } = renderGroups();
       await user.type(screen.getByRole("textbox", { name: "Filter groups" }), " leg ");
-      expect(groupButton("Legal")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /^Finance/ })).not.toBeInTheDocument();
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledTimes(1));
+      expect(routerMock.replace).toHaveBeenCalledWith("/files?q=leg", { scroll: false });
+    });
+
+    it("says when no group matches the filter", () => {
+      renderGroups({ groups: [], isAdmin: true, query: "zzz" });
+      expect(screen.getByRole("textbox", { name: "Filter groups" })).toHaveValue("zzz");
+      expect(screen.getByText("No group matches the filter")).toBeInTheDocument();
+      expect(screen.queryByText("Create one to share files with a team.")).not.toBeInTheDocument();
+    });
+
+    describe("paging", () => {
+      afterEach(() => vi.unstubAllGlobals());
+
+      it("appends the next page of the same filter", async () => {
+        const fetchMock = vi.fn().mockResolvedValue(Response.json({ groups: [legal], nextCursor: null }));
+        vi.stubGlobal("fetch", fetchMock);
+        const { user } = renderGroups({ groups: [finance], cursor: "Finance", query: "a" });
+        expect(screen.getByText("Matching groups (1+)")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Load more groups" }));
+        await waitFor(() => expect(groupButton("Legal")).toBeInTheDocument());
+        expect(screen.getByText("Matching groups (2)")).toBeInTheDocument();
+        expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/groups?q=a&cursor=Finance");
+      });
     });
 
     it("loads another group's details when selected", async () => {
@@ -292,7 +319,7 @@ describe("<GroupsClient>", () => {
       expect(addGroupMember).toHaveBeenCalledWith({ groupId: "g1", userId: "u-dee" });
       expect(input).toHaveValue("");
       expect(await screen.findByText("Members (3)")).toBeInTheDocument();
-      expect(listGroups).toHaveBeenCalled();
+      expect(routerMock.refresh).toHaveBeenCalled();
     });
 
     it("clears results when a later search fails", async () => {

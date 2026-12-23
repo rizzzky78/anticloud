@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -37,6 +37,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { deleteQuarantinedFile, releaseFile, rescanFailed, rescanFile } from "@/actions/scan";
+import { LoadMore } from "@/components/load-more";
+import { pageOf, uniqueById, useInfiniteList } from "@/hooks/use-infinite-list";
+import { useSearchQuery } from "@/hooks/use-search-query";
+import { listUrl, SEARCH_MAX_LENGTH } from "@/lib/list-query";
 import { unwrap } from "@/lib/result";
 import { formatBytes, formatDate, formatRelativeDate } from "@/lib/format";
 
@@ -60,8 +64,19 @@ export interface QuarantinedFile {
   uploader: QuarantineUser | null;
 }
 
+const parsePage = pageOf<QuarantinedFile>("files");
+
+/** One verdict on a file: a later scan of the same file is a new one. */
+const verdictKey = (file: QuarantinedFile) => `${file.id}@${file.scannedAt}`;
+
 interface QuarantineClientProps {
+  /** Server-rendered first page of `query`, newest verdict first. */
   initialFiles: QuarantinedFile[];
+  initialCursor?: string | null;
+  /** Search the first page was rendered with. */
+  query?: string;
+  /** Every file whose scan failed, loaded here or not. */
+  failedCount: number;
   /** False when CLAMAV_HOST is unset: rescans are disabled, release and delete still work. */
   scannerEnabled: boolean;
 }
@@ -88,32 +103,40 @@ function StatusBadge({ status }: { status: QuarantinedFile["scanStatus"] }) {
   );
 }
 
-export function QuarantineClient({ initialFiles, scannerEnabled }: QuarantineClientProps) {
+export function QuarantineClient({
+  initialFiles,
+  initialCursor = null,
+  query = "",
+  failedCount,
+  scannerEnabled,
+}: QuarantineClientProps) {
   const router = useRouter();
-  const [files, setFiles] = useState<QuarantinedFile[]>(initialFiles);
-  const [searchTerm, setSearchTerm] = useState("");
+  const { term, setTerm, isPending: isSearching } = useSearchQuery(query);
+  const more = useInfiniteList<QuarantinedFile>({
+    url: listUrl("/api/v1/admin/quarantine", query),
+    initialCursor,
+    resetToken: initialFiles,
+    parse: parsePage,
+  });
+  /** Verdicts handled here vanish at once, before the refresh lands. */
+  const [handled, setHandled] = useState<ReadonlySet<string>>(() => new Set());
+  const files = useMemo(
+    () => uniqueById([...initialFiles, ...more.items]).filter((f) => !handled.has(verdictKey(f))),
+    [initialFiles, more.items, handled],
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [releaseTarget, setReleaseTarget] = useState<QuarantinedFile | null>(null);
   const [isBulkPending, startBulk] = useTransition();
   const [isReleasePending, startRelease] = useTransition();
 
-  const failedCount = files.filter((f) => f.scanStatus === "FAILED").length;
-  const term = searchTerm.toLowerCase();
-  const filteredFiles = files.filter(
-    (f) =>
-      f.displayName.toLowerCase().includes(term) ||
-      (f.scanSignature?.toLowerCase().includes(term) ?? false) ||
-      (f.owner?.email.toLowerCase().includes(term) ?? false) ||
-      (f.uploader?.email.toLowerCase().includes(term) ?? false),
-  );
-
-  const removeRow = (fileId: string) => setFiles((prev) => prev.filter((f) => f.id !== fileId));
+  const hide = (gone: QuarantinedFile[]) =>
+    setHandled((prev) => new Set([...prev, ...gone.map(verdictKey)]));
 
   const handleRescan = async (file: QuarantinedFile) => {
     setBusyId(file.id);
     try {
       unwrap(await rescanFile({ fileId: file.id }));
-      removeRow(file.id);
+      hide([file]);
       toast.success(`Rescan queued for "${file.displayName}"`);
       router.refresh();
     } catch (err) {
@@ -127,7 +150,7 @@ export function QuarantineClient({ initialFiles, scannerEnabled }: QuarantineCli
     startBulk(async () => {
       try {
         const { files: fileCount, versions } = unwrap(await rescanFailed());
-        setFiles((prev) => prev.filter((f) => f.scanStatus !== "FAILED"));
+        hide(files.filter((f) => f.scanStatus === "FAILED"));
         toast.success(
           `Rescan queued for ${fileCount} ${fileCount === 1 ? "file" : "files"}` +
             (versions > 0 ? ` and ${versions} ${versions === 1 ? "version" : "versions"}` : ""),
@@ -145,7 +168,7 @@ export function QuarantineClient({ initialFiles, scannerEnabled }: QuarantineCli
     startRelease(async () => {
       try {
         unwrap(await releaseFile({ fileId: target.id }));
-        removeRow(target.id);
+        hide([target]);
         setReleaseTarget(null);
         toast.success(`Released "${target.displayName}"`);
         router.refresh();
@@ -159,12 +182,17 @@ export function QuarantineClient({ initialFiles, scannerEnabled }: QuarantineCli
     <div className="space-y-4">
       <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
         <div className="relative flex w-full items-center sm:max-w-sm">
-          <Search className="absolute left-3 size-4 text-muted-foreground" />
+          {isSearching ? (
+            <Loader2 className="absolute left-3 size-4 animate-spin text-muted-foreground" />
+          ) : (
+            <Search className="absolute left-3 size-4 text-muted-foreground" />
+          )}
           <Input
             placeholder="Search by name, signature or email…"
             aria-label="Search quarantined files"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            value={term}
+            maxLength={SEARCH_MAX_LENGTH}
+            onChange={(e) => setTerm(e.target.value)}
             className="pl-9 border-0"
           />
         </div>
@@ -207,22 +235,24 @@ export function QuarantineClient({ initialFiles, scannerEnabled }: QuarantineCli
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredFiles.length === 0 ? (
+                {files.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="h-32 pt-8 text-center text-muted-foreground">
                       <div className="flex flex-col items-center justify-center space-y-1">
                         <ShieldCheck className="size-8 text-muted-foreground/30 stroke-[1.5]" />
-                        <span className="text-sm font-medium">Quarantine is empty</span>
+                        <span className="text-sm font-medium">
+                          {query ? "No matches" : "Quarantine is empty"}
+                        </span>
                         <span className="text-xs text-muted-foreground/80">
-                          {files.length === 0
-                            ? "No file is flagged or awaiting a failed scan."
-                            : "No quarantined file matches the search."}
+                          {query
+                            ? "No quarantined file matches the search."
+                            : "No file is flagged or awaiting a failed scan."}
                         </span>
                       </div>
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredFiles.map((file) => (
+                  files.map((file) => (
                     <TableRow key={file.id}>
                       <TableCell className="font-medium">
                         <div className="flex min-w-0 flex-col">
@@ -309,7 +339,10 @@ export function QuarantineClient({ initialFiles, scannerEnabled }: QuarantineCli
                             fileId={file.id}
                             displayName={file.displayName}
                             deleteAction={deleteQuarantinedFile}
-                            onDeleted={removeRow}
+                            onDeleted={() => {
+                              hide([file]);
+                              router.refresh();
+                            }}
                           />
                         </div>
                       </TableCell>
@@ -318,6 +351,15 @@ export function QuarantineClient({ initialFiles, scannerEnabled }: QuarantineCli
                 )}
               </TableBody>
             </Table>
+            {(more.hasMore || more.items.length > 0) && (
+              <LoadMore
+                hasMore={more.hasMore}
+                status={more.status}
+                error={more.error}
+                onLoadMore={more.loadMore}
+                loadedCount={files.length}
+              />
+            )}
           </ScrollArea>
         </CardContent>
       </Card>

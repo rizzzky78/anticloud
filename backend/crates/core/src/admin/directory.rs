@@ -11,9 +11,10 @@ use crate::audit::{AuditAction, AuditEntry, AuditTarget, record};
 use crate::ctx::Ctx;
 use crate::error::{AppError, AppResult};
 use crate::model::{Role, Timestamp};
+use crate::ops::{decode_cursor, encode_cursor, trim_page};
 use crate::paths::{js_trim, truncate_utf16, utf16_len};
 use crate::quota::effective_quota;
-use crate::search::{ilike_pattern, iso};
+use crate::search::{filter_pattern, ilike_pattern, iso};
 use crate::session::AuthUser;
 
 /// Largest per-user quota an admin can set, in MiB.
@@ -63,6 +64,16 @@ pub struct AdminUserRow {
     pub storage_quota_setting: Option<String>,
     /// Effective quota in bytes, `null` = unlimited.
     pub storage_quota_effective: Option<String>,
+}
+
+/// One page of the admin user list.
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminUsersPage {
+    /// Users, newest first.
+    pub users: Vec<AdminUserRow>,
+    /// Pass as `cursor` for older accounts; `null` on the last page.
+    pub next_cursor: Option<String>,
 }
 
 /// Search users by name, email or username for sharing and mentions (`searchUsers`). Fewer
@@ -119,31 +130,46 @@ struct UserListRow {
     storage_used: i64,
 }
 
-/// Every user, newest first, with storage usage and quotas (`getUsers` + `usageByOwner`).
-/// Usage counts live and trashed files plus their versions, like `usageByOwner`.
-pub async fn list_users(ctx: &Ctx) -> AppResult<Vec<AdminUserRow>> {
-    let rows = sqlx::query_as!(
+/// One page of users, newest first, with storage usage and quotas (`getUsers` +
+/// `usageByOwner`), optionally only those whose name, email or username contains `q`.
+/// Usage counts live and trashed files plus their versions, like `usageByOwner`; it is summed
+/// per listed user, so a page never aggregates the whole file table.
+pub async fn list_users(
+    ctx: &Ctx,
+    q: Option<&str>,
+    cursor: Option<&str>,
+    limit: i64,
+) -> AppResult<AdminUsersPage> {
+    let pattern = filter_pattern(q);
+    let (cursor_at, cursor_id) = decode_cursor(cursor).unzip();
+    let mut rows = sqlx::query_as!(
         UserListRow,
         r#"SELECT u.id, u.name, u.email, u.image, u.username, u.role AS "role: Role",
                   u."createdAt" AS created_at, u."storageQuota" AS storage_quota,
                   u."disabledAt" AS disabled_at, u."disabledReason" AS disabled_reason,
                   u."twoFactorEnabled" AS two_factor_enabled,
-                  COALESCE(usage.bytes, 0)::bigint AS "storage_used!"
+                  (COALESCE((SELECT SUM(f.size) FROM file f WHERE f."ownerId" = u.id), 0)
+                   + COALESCE((SELECT SUM(v.size) FROM file_version v JOIN file f ON f.id = v."fileId"
+                               WHERE f."ownerId" = u.id), 0))::bigint AS "storage_used!"
            FROM "user" u
-           LEFT JOIN (
-             SELECT owner_id, SUM(bytes) AS bytes FROM (
-               SELECT f."ownerId" AS owner_id, f.size AS bytes FROM file f WHERE f."ownerId" IS NOT NULL
-               UNION ALL
-               SELECT f."ownerId", v.size FROM file_version v JOIN file f ON f.id = v."fileId"
-               WHERE f."ownerId" IS NOT NULL
-             ) t GROUP BY owner_id
-           ) usage ON usage.owner_id = u.id
-           ORDER BY u."createdAt" DESC"#
+           WHERE ($1::text IS NULL OR u.name ILIKE $1 OR u.email ILIKE $1 OR u.username ILIKE $1)
+             AND ($2::timestamp IS NULL OR u."createdAt" < $2 OR (u."createdAt" = $2 AND u.id < $3))
+           ORDER BY u."createdAt" DESC, u.id DESC
+           LIMIT $4"#,
+        pattern,
+        cursor_at,
+        cursor_id,
+        limit + 1,
     )
     .fetch_all(&ctx.db)
     .await?;
+    let has_more = trim_page(&mut rows, limit);
+    let next_cursor = rows
+        .last()
+        .filter(|_| has_more)
+        .map(|last| encode_cursor(last.created_at, &last.id));
     let default_mb = ctx.config.default_storage_quota_mb;
-    Ok(rows
+    let users = rows
         .into_iter()
         .map(|u| AdminUserRow {
             storage_quota_effective: effective_quota(u.role, u.storage_quota, default_mb)
@@ -161,7 +187,8 @@ pub async fn list_users(ctx: &Ctx) -> AppResult<Vec<AdminUserRow>> {
             username: u.username,
             role: u.role,
         })
-        .collect())
+        .collect();
+    Ok(AdminUsersPage { users, next_cursor })
 }
 
 /// Set a user's storage quota in MiB (`setUserQuota`): `None` = deployment default, `0` =

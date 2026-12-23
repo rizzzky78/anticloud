@@ -16,7 +16,7 @@ use axum::{Json, Router};
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{CurrentUser, FileAccess, Guest, RequireRole, Superadmin};
+use crate::extract::{CurrentUser, FileAccess, Guest, ListQuery, RequireRole, Superadmin, ValidQuery};
 
 /// Scan and quarantine routes.
 pub fn router() -> Router<AppState> {
@@ -89,16 +89,28 @@ async fn scan_status(
     Ok(Json(quarantine::scan_status(&state.0, &access.file_id).await?))
 }
 
-/// Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page).
+/// Files flagged `INFECTED` or `FAILED`, newest verdict first (the quarantine page). `q`
+/// matches the name, the signature and the owner and uploader emails.
 #[utoipa::path(
     get,
     path = "/api/v1/admin/quarantine",
     operation_id = "list_quarantine",
     tag = "scan",
+    params(ListQuery),
     responses((status = 200, body = QuarantinePage), (status = 401), (status = 403, description = "Not a superadmin"))
 )]
-async fn list(State(state): State<AppState>, _: RequireRole<Superadmin>) -> ApiResult<Json<QuarantinePage>> {
-    Ok(Json(quarantine::list(&state.0).await?))
+async fn list(
+    State(state): State<AppState>,
+    _: RequireRole<Superadmin>,
+    ValidQuery(query): ValidQuery<ListQuery>,
+) -> ApiResult<Json<QuarantinePage>> {
+    let page = quarantine::list(
+        &state.0,
+        query.q.as_deref(),
+        query.cursor.as_deref(),
+        query.limit(),
+    );
+    Ok(Json(page.await?))
 }
 
 /// Release a false positive: `CLEAN`, audited, the uploader notified (`releaseFile`).

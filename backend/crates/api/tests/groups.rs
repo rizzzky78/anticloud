@@ -280,10 +280,13 @@ async fn a_group_manager_can_add_members_but_not_delete_the_group(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        json!([{
-            "id": group, "name": "Design", "description": "Brand work",
-            "memberCount": 2, "isMember": true, "isManager": true
-        }])
+        json!({
+            "groups": [{
+                "id": group, "name": "Design", "description": "Brand work",
+                "memberCount": 2, "isMember": true, "isManager": true
+            }],
+            "nextCursor": null
+        })
     );
 
     let (status, _) = h
@@ -371,6 +374,54 @@ async fn removing_a_member_revokes_group_access_on_the_next_request(db: PgPool) 
     assert_eq!((status, body), (StatusCode::OK, json!({ "success": true })));
     let (_, body) = h.send(Some(&owner), Method::GET, &grants, None).await;
     assert_eq!(body, json!([]));
+    h.cleanup().await;
+}
+
+/// The cursor walks every group once in name order, the search spans pages, and its wildcards
+/// are literal.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_group_list_is_paged_and_searchable(db: PgPool) {
+    let mut h = Harness::new(db);
+    let admin = h.user("ADMIN").await;
+    for name in ["Delta & Co", "Alpha", "100% Remote", "Charlie", "Bravo"] {
+        let body = Some(json!({ "name": name }));
+        let (status, _) = h.send(Some(&admin), Method::POST, "/api/v1/groups", body).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (mut names, mut uri) = (Vec::new(), "/api/v1/groups?limit=2".to_owned());
+    for _ in 0..3 {
+        let (status, body) = h.send(Some(&admin), Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        for group in body["groups"].as_array().unwrap() {
+            names.push(group["name"].as_str().unwrap().to_owned());
+        }
+        let Some(cursor) = body["nextCursor"].as_str() else {
+            uri.clear();
+            break;
+        };
+        uri = format!("/api/v1/groups?limit=2&cursor={}", cursor.replace(' ', "%20"));
+    }
+    assert!(uri.is_empty(), "the last page has no cursor");
+    assert_eq!(names, ["100% Remote", "Alpha", "Bravo", "Charlie", "Delta & Co"]);
+
+    for (q, expected) in [
+        ("%20ALPH%20", 1),
+        ("%25", 1),
+        ("nothing", 0),
+        ("%20", 5),
+        ("a%00lpha", 1),
+    ] {
+        let uri = format!("/api/v1/groups?q={q}");
+        let (status, body) = h.send(Some(&admin), Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{q}: {body}");
+        assert_eq!(body["groups"].as_array().unwrap().len(), expected, "{q}");
+    }
+    for query in ["limit=0", "limit=101", "limit=x"] {
+        let uri = format!("/api/v1/groups?{query}");
+        let (status, _) = h.send(Some(&admin), Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    }
     h.cleanup().await;
 }
 

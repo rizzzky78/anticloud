@@ -124,6 +124,20 @@ describe("useInfiniteList", () => {
     expect(result.current).toMatchObject({ status: "error", error: "Failed to fetch" });
   });
 
+  it("drops the loaded rows at once when the query changes, without fetching", async () => {
+    fetchMock.mockResolvedValueOnce(page(["a"], "c2"));
+    const { result, rerender } = renderList();
+    await act(() => result.current.loadMore());
+    rerender({ url: "/api/rows?q=x", initialCursor: "x1", resetToken: 2, parse });
+    expect(result.current.items).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(page(["x"], null));
+    await act(() => result.current.loadMore());
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/rows?q=x&cursor=x1", expect.anything());
+    expect(result.current.items).toEqual([{ id: "x" }]);
+  });
+
   it("re-fetches as many rows as were loaded when the first page changes", async () => {
     fetchMock.mockResolvedValueOnce(page(["a", "b"], "c2")).mockResolvedValueOnce(page(["c"], "c3"));
     const { result, rerender } = renderList();

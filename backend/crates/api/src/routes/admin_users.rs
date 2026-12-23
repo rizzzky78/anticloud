@@ -4,7 +4,7 @@
 //! Every route needs a system ADMIN or SUPERADMIN (`RequireRole<Admin>`: `401`, then `403`).
 //! Superadmin-only rules, validation and the auth-bridge ordering live in `core::admin`.
 
-use anticloud_core::admin::{self, AccountDeleted, AdminUserRow, NewAccount, SystemRole};
+use anticloud_core::admin::{self, AccountDeleted, AdminUserRow, AdminUsersPage, NewAccount, SystemRole};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
@@ -15,7 +15,7 @@ use validator::Validate;
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{Admin, ClientIp, RequireRole, ValidJson, ValidQuery};
+use crate::extract::{Admin, ClientIp, ListQuery, RequireRole, ValidJson, ValidQuery};
 
 /// Admin user routes.
 pub fn router() -> Router<AppState> {
@@ -53,6 +53,7 @@ pub fn router() -> Router<AppState> {
         Success,
         AccountDeleted,
         AdminUserRow,
+        AdminUsersPage,
         SystemRole
     ))
 )]
@@ -150,14 +151,22 @@ fn user_ref(user_id: String) -> Json<UserRef> {
     Json(UserRef { user_id })
 }
 
-/// Every user with usage and quotas (`getUsers`).
-#[utoipa::path(get, path = "/api/v1/admin/users", tag = "admin-users",
-    responses((status = 200, body = Vec<AdminUserRow>)))]
+/// One page of users with usage and quotas, newest first (`getUsers`). `q` matches name, email
+/// and username.
+#[utoipa::path(get, path = "/api/v1/admin/users", tag = "admin-users", params(ListQuery),
+    responses((status = 200, body = AdminUsersPage)))]
 async fn list_users(
     State(state): State<AppState>,
     _admin: RequireRole<Admin>,
-) -> ApiResult<Json<Vec<AdminUserRow>>> {
-    Ok(Json(admin::list_users(&state.0).await?))
+    ValidQuery(query): ValidQuery<ListQuery>,
+) -> ApiResult<Json<AdminUsersPage>> {
+    let page = admin::list_users(
+        &state.0,
+        query.q.as_deref(),
+        query.cursor.as_deref(),
+        query.limit(),
+    );
+    Ok(Json(page.await?))
 }
 
 /// Create an account with an initial password (`createUserAccount`).

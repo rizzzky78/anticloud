@@ -161,8 +161,10 @@ async fn a_manager_can_add_members_but_not_delete_the_group(db: PgPool) {
     let seen_by_outsider = groups::get_group(&db, &outsider, &group).await.unwrap();
     assert!(!seen_by_outsider.summary.is_member && !seen_by_outsider.can_manage);
 
-    let listed = groups::list_groups(&db, &member.id).await.unwrap();
-    let ops = listed.iter().find(|g| g.id == group).unwrap();
+    let listed = groups::list_groups(&db, &member.id, None, None, 100)
+        .await
+        .unwrap();
+    let ops = listed.groups.iter().find(|g| g.id == group).unwrap();
     assert!(ops.is_member && !ops.is_manager);
     assert_eq!(ops.member_count, 2);
 

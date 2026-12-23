@@ -109,6 +109,62 @@ async fn credential(db: &PgPool, id: &str) -> Option<String> {
         .unwrap()
 }
 
+/// Pages cover every account once, newest first, although two share a creation time; usage adds
+/// trashed files and versions; the search spans name, email and username.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_user_list_is_paged_and_searchable(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (admin, cookie) = sign_in(&ctx, "ADMIN", None).await;
+    let (older, _) = sign_in(&ctx, "VIEWER", None).await;
+    let (tied, _) = sign_in(&ctx, "VIEWER", None).await;
+    sqlx::query(
+        r#"UPDATE "user" SET "createdAt" = CASE WHEN id = $1 THEN '2026-02-01'::timestamp
+            ELSE '2026-01-01'::timestamp END"#,
+    )
+    .bind(&admin)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE "user" SET username = 'zed_50%', name = 'Zoe Quill' WHERE id = $1"#)
+        .bind(&older)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO file (id, "ownerId", "displayName", "objectKey", "mimeType", size, "deletedAt", "updatedAt")
+        VALUES ('f1', $1, 'a', 'k1', 'text/plain', 40, NULL, now()), ('f2', $1, 'b', 'k2', 'text/plain', 2, now(), now())"#,
+    )
+    .bind(&older)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+
+    let (mut seen, mut uri) = (Vec::new(), "/api/v1/admin/users?limit=1".to_owned());
+    for _ in 0..3 {
+        let (status, body) = call(&app, "GET", &uri, &cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["users"].as_array().unwrap().len(), 1);
+        seen.push(body["users"][0]["id"].as_str().unwrap().to_owned());
+        let Some(cursor) = body["nextCursor"].as_str() else {
+            uri.clear();
+            break;
+        };
+        uri = format!("/api/v1/admin/users?limit=1&cursor={cursor}");
+    }
+    assert!(uri.is_empty(), "the last page has no cursor");
+    let mut expected = [older.clone(), tied];
+    expected.sort_unstable_by(|a, b| b.cmp(a));
+    assert_eq!(seen, [admin, expected[0].clone(), expected[1].clone()]);
+
+    for q in ["ZOE", "zed_50%25"] {
+        let (_, body) = call(&app, "GET", &format!("/api/v1/admin/users?q={q}"), &cookie, None).await;
+        assert_eq!(body["users"].as_array().unwrap().len(), 1, "{q}");
+        assert_eq!(body["users"][0]["id"], older.as_str());
+        assert_eq!(body["users"][0]["storageUsed"], "42");
+    }
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn admins_run_the_account_lifecycle_through_the_bridge(db: PgPool) {
     let (bridge, url) = bridge_stub().await;
@@ -269,7 +325,7 @@ async fn admins_run_the_account_lifecycle_through_the_bridge(db: PgPool) {
 
     let (status, body) = call(&app, "GET", users, &admin_cookie, None).await;
     assert_eq!(status, StatusCode::OK);
-    let row = body
+    let row = body["users"]
         .as_array()
         .unwrap()
         .iter()

@@ -326,6 +326,14 @@ pub(crate) fn ilike_pattern(query: &str) -> String {
     pattern
 }
 
+/// `ILIKE` pattern of a list's search box: `None` (no filter) for a missing or blank query.
+/// NUL is dropped, since Postgres text cannot hold it.
+pub(crate) fn filter_pattern(query: Option<&str>) -> Option<String> {
+    let query = query?.replace('\0', "");
+    let trimmed = crate::paths::js_trim(&query);
+    (!trimmed.is_empty()).then(|| ilike_pattern(trimmed))
+}
+
 /// Append the rank expression (binds the tsquery again; a `WHERE` cannot use the alias).
 fn push_rank(qb: &mut QueryBuilder<Postgres>, ts_query: Option<&str>) {
     match ts_query {

@@ -26,6 +26,7 @@ use axum::http::header::{AUTHORIZATION, COOKIE};
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use secrecy::ExposeSecret;
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -285,6 +286,29 @@ where
             .await
             .map_err(|_| ApiError(AppError::bad_request("Invalid query parameters")))?;
         validated(value).map(Self)
+    }
+}
+
+/// Paging and search of a list endpoint.
+#[derive(Debug, Deserialize, Validate, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListQuery {
+    /// Only rows matching this text (case-insensitive); blank lists everything.
+    #[validate(length(max = 200, message = "Search is too long"))]
+    pub q: Option<String>,
+    /// `nextCursor` of the previous page.
+    #[validate(length(max = 512, message = "Invalid cursor"))]
+    pub cursor: Option<String>,
+    /// Page size, 1 to 100 (default 50).
+    #[validate(range(min = 1, max = 100, message = "Limit must be between 1 and 100"))]
+    pub limit: Option<i64>,
+}
+
+impl ListQuery {
+    /// The requested page size or the default.
+    #[must_use]
+    pub fn limit(&self) -> i64 {
+        self.limit.unwrap_or(50)
     }
 }
 
