@@ -226,7 +226,7 @@ describe("<AdminUserActions>", () => {
       ]);
       await user.click(within(dialog).getByRole("option", { name: "Cy Diaz (cy@example.com)" }));
       vi.mocked(getUsers).mockResolvedValue(ok({ users: [candidates[0]], nextCursor: null }) as never);
-      await user.type(within(dialog).getByPlaceholderText("Search name, email or username…"), "bo");
+      await user.type(within(dialog).getByPlaceholderText("Search name, email or usernameâ€¦"), "bo");
       await waitFor(() => expect(getUsers).toHaveBeenLastCalledWith({ q: "bo" }));
       await waitFor(() => expect(within(dialog).queryByRole("option", { name: /Cy Diaz/ })).not.toBeInTheDocument());
       expect(within(dialog).getByText("Everything goes to Cy Diaz (cy@example.com).")).toBeInTheDocument();

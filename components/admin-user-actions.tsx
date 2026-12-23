@@ -91,7 +91,7 @@ function TransferPicker({
       <Label className="text-xs">Transfer files and folders to</Label>
       <Command shouldFilter={false} label="Transfer files and folders to" className="h-auto rounded-lg border">
         <CommandInput
-          placeholder="Search name, email or username…"
+          placeholder="Search name, email or usernameâ€¦"
           value={query}
           maxLength={SEARCH_MAX_LENGTH}
           onValueChange={setQuery}
