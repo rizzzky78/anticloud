@@ -17,9 +17,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarGroupContent,
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
@@ -42,6 +39,8 @@ import {
   GlobeIcon,
   LogInIcon,
   UserPlusIcon,
+  ImageDownIcon,
+  EraserIcon,
 } from "lucide-react";
 
 interface AppSidebarUser {
@@ -51,6 +50,11 @@ interface AppSidebarUser {
   image?: string | null;
   role?: string | null;
 }
+
+const toolItems = [
+  { title: "Compress images", url: "/tools/compress", icon: <ImageDownIcon /> },
+  { title: "Remove background", url: "/tools/remove-background", icon: <EraserIcon /> },
+];
 
 const adminNavItems = [
   { title: "Users & Roles", url: "/admin/users", icon: <UsersIcon /> },
@@ -139,33 +143,9 @@ export function AppSidebar({
         <SidebarContent>
           <NavMain items={navMain} />
 
-          {isAdmin && (
-            <SidebarGroup>
-              <SidebarGroupLabel>Admin</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {adminNavItems.map((item) => (
-                    <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton
-                        asChild
-                        className="h-11 md:h-9"
-                        tooltip={item.title}
-                        isActive={
-                          pathname === item.url ||
-                          pathname.startsWith(item.url + "/")
-                        }
-                      >
-                        <Link href={item.url}>
-                          {item.icon}
-                          <span>{item.title}</span>
-                        </Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          )}
+          <NavMain label="Tools" items={toolItems.map((item) => ({ ...item, disabled: isGuest }))} />
+
+          {isAdmin && <NavMain label="Admin" items={adminNavItems} />}
 
           {!isGuest && (
           <NavSecondary

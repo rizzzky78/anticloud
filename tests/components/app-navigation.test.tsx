@@ -230,6 +230,14 @@ describe("<AppSidebar>", () => {
     expect(activeLinks()).toEqual(["Jobs"]);
   });
 
+  it("links the image tools for signed-in users", () => {
+    navigationState.pathname = "/tools/compress";
+    withSidebar(<AppSidebar user={{ ...base, role: "VIEWER" }} />);
+    expect(screen.getByRole("link", { name: "Compress images" })).toHaveAttribute("href", "/tools/compress");
+    expect(screen.getByRole("link", { name: "Remove background" })).toHaveAttribute("href", "/tools/remove-background");
+    expect(activeLinks()).toEqual(["Compress images"]);
+  });
+
   it("opens the upload dialog targeting the current folder", async () => {
     navigationState.searchParams = new URLSearchParams("folderPath=%2Fdocs%2F2026");
     const { user } = withSidebar(<AppSidebar user={{ ...base, role: "VIEWER" }} />);
@@ -243,7 +251,7 @@ describe("<AppSidebar>", () => {
     withSidebar(<AppSidebar user={null} />);
     expect(screen.getByRole("link", { name: "Anticloud" })).toHaveAttribute("href", "/public");
     expect(screen.getByRole("link", { name: "Public files" })).toHaveAttribute("href", "/public");
-    for (const name of ["Files", "Recent", "Starred", "Shared", "Search", "Recycle Bin", "Storage"]) {
+    for (const name of ["Files", "Recent", "Starred", "Shared", "Search", "Recycle Bin", "Storage", "Compress images", "Remove background"]) {
       expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
