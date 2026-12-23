@@ -44,6 +44,11 @@ const nextConfig: NextConfig = {
         has: [{ type: "header", key: "x-forwarded-proto", value: "https" }],
         headers: httpsOnlyHeaders,
       },
+      // File names carry the content hash (lib/image-tools/background-model.ts).
+      {
+        source: "/models/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
     ];
   },
 };

@@ -64,6 +64,16 @@ COPY prisma.config.ts ./prisma.config.ts
 RUN bunx prisma generate
 
 # -----------------------------------------------------------------------------
+# 1c. Background-removal model — downloaded from a pinned revision and checked
+#     against its SHA-256. Only the script and the pin are copied, so app code
+#     changes never download it again.
+# -----------------------------------------------------------------------------
+FROM base AS models
+COPY scripts/fetch-models.ts ./scripts/fetch-models.ts
+COPY lib/image-tools/background-model.ts ./lib/image-tools/background-model.ts
+RUN bun run scripts/fetch-models.ts
+
+# -----------------------------------------------------------------------------
 # 2. Builder — generate the Prisma client and build the standalone bundle.
 # -----------------------------------------------------------------------------
 FROM prisma AS builder
@@ -112,6 +122,7 @@ RUN addgroup --system --gid 1001 nextjs && \
     adduser --system --uid 1001 --ingroup nextjs nextjs
 
 # --- Next.js standalone runtime artifacts ---------------------------------
+COPY --from=models /app/public/models ./public/models
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static

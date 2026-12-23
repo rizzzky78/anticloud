@@ -62,5 +62,8 @@ STACK.md
 # demo seed media cache + generated credentials
 /.seed-cache/
 
+# Background-removal model (98 MB): bun run fetch:models
+/public/models/
+
 # Rust workspace build output
 /backend/target/

@@ -83,6 +83,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done. Tick steps as you finish 
 ## P26 — Previews for all file types
 - [~] 26.1 infra (Gotenberg + worker tools) · 26.2 schema · 26.3 renderer pipeline · 26.4 producers + lifecycle · 26.5 serving + UI fallback · 26.6 backfill + docs — implemented and merged; acceptance pending `prisma migrate` + manual checks
 
+## P27 — Image tools
+- [x] 27.1 prove the model in a browser (HTTP and secure) · 27.2 model delivery
+- [ ] 27.3 shared parts · 27.4 compressor · 27.5 background remover · 27.6 build, docs and check on both live addresses
+
 ---
 
 # UI Progress

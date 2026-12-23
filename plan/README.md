@@ -40,6 +40,7 @@ This plan is split into **phases**. Each phase is a self-contained file with ord
 | 24 | Google Drive Integration (optional) | [phase-24-google-drive.md](phase-24-google-drive.md) | 9, 13, 16, 19 | — |
 | 25 | Antivirus Scanning (ClamAV) | [phase-25-antivirus.md](phase-25-antivirus.md) | 12, 13, 21, 23, 24 | — |
 | 26 | Previews for All File Types | [phase-26-file-previews.md](phase-26-file-previews.md) | 12, 18 (integrates with 25) | — |
+| 27 | Image Tools (background remover, bulk compressor) | [phase-27-image-tools.md](phase-27-image-tools.md) | 26 | — |
 
 ## Rust Backend
 

@@ -59,5 +59,8 @@ docker-compose.*.yml
 playwright.config.ts
 vitest.config.mts
 
+# Fetched and checked inside the image (Dockerfile, stage `models`)
+public/models
+
 # Rust workspace has its own build context
 backend/
