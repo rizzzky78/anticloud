@@ -1,16 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { retryDeadJob } from "@/actions/jobs";
 import { JobsClient } from "@/app/(app)/admin/jobs/jobs-client";
 import { deferred, fail, ok, setup } from "../../../../../helpers/components-render";
+import { routerMock } from "../../../../../helpers/next-runtime";
 
 vi.mock("sonner", () => import("../../../../../helpers/components-sonner"));
 vi.mock("@/actions/jobs", () => ({ retryDeadJob: vi.fn() }));
 
 beforeEach(() => vi.clearAllMocks());
 
-type Job = React.ComponentProps<typeof JobsClient>["initialJobs"][number];
+type Pages = React.ComponentProps<typeof JobsClient>["pages"];
+type Job = Pages["all"]["jobs"][number];
 function job(over: Partial<Job> & { id: string }): Job {
   return {
     type: "BULK_ARCHIVE",
@@ -36,8 +38,21 @@ const jobs = [
   job({ id: "job-dead-000000005", status: "DEAD_LETTER", type: "TTL_EXPIRY", error: "Exceeded retries", attempts: 3 }),
 ];
 
-function renderJobs(list = jobs) {
-  return setup(<JobsClient initialJobs={list} queueDepth={7} cacheHitRate={93.456} />);
+/** What the server sends: the first page of every tab. */
+function pagesOf(list: Job[], over: Partial<Pages> = {}): Pages {
+  const only = (status: Job["status"]) => ({ jobs: list.filter((j) => j.status === status), nextCursor: null });
+  return {
+    all: { jobs: list, nextCursor: null },
+    pending: only("PENDING"),
+    running: only("RUNNING"),
+    completed: only("COMPLETED"),
+    failed: only("FAILED"),
+    dlq: only("DEAD_LETTER"),
+    ...over,
+  };
+}
+function renderJobs(list = jobs, over?: Partial<Pages>) {
+  return setup(<JobsClient pages={pagesOf(list, over)} queueDepth={7} cacheHitRate={93.456} />);
 }
 const bodyRows = () => screen.getAllByRole("row").slice(1);
 const rowFor = (idPrefix: string) => screen.getByText(`${idPrefix.slice(0, 12)}…`).closest("tr")!;
@@ -116,6 +131,7 @@ describe("<JobsClient>", () => {
     await user.click(within(rowFor("job-dead-000000005")).getByRole("button", { name: "Retry job" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Job re-queued"));
     expect(retryDeadJob).toHaveBeenCalledWith({ jobId: "job-dead-000000005" });
+    expect(routerMock.refresh).toHaveBeenCalled();
     const row = rowFor("job-dead-000000005");
     expect(row).toHaveTextContent("Pending");
     expect(row).toHaveTextContent("0 / 3");
@@ -142,6 +158,27 @@ describe("<JobsClient>", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Only superadmins can retry jobs"));
     expect(rowFor("job-failed-0000004")).toHaveTextContent("Failed");
     expect(within(rowFor("job-failed-0000004")).getByRole("button", { name: "Retry job" })).toBeEnabled();
+  });
+
+  describe("paging", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("loads older jobs of the open tab only and marks capped counts", async () => {
+      const older = job({ id: "job-older-0000006", status: "FAILED", error: "Old failure" });
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ jobs: [older], nextCursor: null }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const { user } = renderJobs(jobs, { failed: { jobs: [jobs[3]], nextCursor: "c1" } });
+      await user.click(screen.getByRole("tab", { name: /^Failed\s*1\+$/ }));
+      await user.click(screen.getByRole("button", { name: "Load more jobs" }));
+      await waitFor(() => expect(bodyRows()).toHaveLength(2));
+      expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/admin/jobs?limit=50&status=FAILED&cursor=c1");
+      expect(screen.queryByRole("button", { name: "Load more jobs" })).not.toBeInTheDocument();
+    });
   });
 
   it("inspects a job with timings, error, payload and result", async () => {

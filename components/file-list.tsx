@@ -24,6 +24,7 @@ import type { FileBucket, FileListEntry } from "@/lib/api/types";
 import { FileRow } from "@/components/file-row";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -467,7 +468,9 @@ export function FileList({
           <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             Folders
           </h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-2 sm:gap-3">
+          {/* The 4px inset keeps card shadows and focus rings clear of the clipping edge. */}
+          <ScrollArea className="-m-1 max-h-56">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-2 p-1 sm:gap-3">
             {subfolders.map((path) => {
               const folderName = getFolderName(path);
               return (
@@ -489,10 +492,14 @@ export function FileList({
               );
             })}
           </div>
+          </ScrollArea>
         </div>
       )}
 
       {/* Files Section */}
+      {loaded.length > 0 && (
+      <ScrollArea className="-m-1 max-h-[70dvh]">
+      <div className="flex flex-col gap-5 p-1 sm:gap-6">
       {buckets.map((bucket) => {
         if (bucket.files.length === 0) return null;
         return (
@@ -503,7 +510,8 @@ export function FileList({
                 : bucket.label}
             </h2>
             {viewMode === "list" ? (
-              <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+              /* `clip`, not `hidden`: a scroll container here would unstick the header. */
+              <div className="overflow-clip rounded-xl border bg-card shadow-xs">
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow>
@@ -595,6 +603,9 @@ export function FileList({
           loadedCount={loaded.length}
           skeleton={<FileRowsSkeleton rows={viewMode === "grid" ? 4 : 3} view={viewMode} />}
         />
+      )}
+      </div>
+      </ScrollArea>
       )}
 
       <AppFileViewer

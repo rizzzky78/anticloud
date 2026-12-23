@@ -22,9 +22,9 @@ import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { MimeIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate } from "@/lib/format";
 import type { DeletedFileEntry, DeletedFilePage } from "@/lib/api/types";
-import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
+import { uniqueById, useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
 import { LoadMore } from "@/components/load-more";
-import { TableCardSkeleton } from "@/components/loading-rows";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface TrashClientProps {
   initialFiles: DeletedFileEntry[];
@@ -78,14 +78,10 @@ export function TrashClient({ initialFiles, initialCursor }: TrashClientProps) {
   const [removedIds, setRemovedIds] = useState<Set<string>>(() => new Set());
   const removeFile = (id: string) =>
     setRemovedIds((prev) => new Set(prev).add(id));
-  const files = useMemo(() => {
-    const seen = new Set<string>();
-    return [...initialFiles, ...more.items].filter((f) => {
-      if (seen.has(f.id) || removedIds.has(f.id)) return false;
-      seen.add(f.id);
-      return true;
-    });
-  }, [initialFiles, more.items, removedIds]);
+  const files = useMemo(
+    () => uniqueById([...initialFiles, ...more.items]).filter((f) => !removedIds.has(f.id)),
+    [initialFiles, more.items, removedIds],
+  );
   const [searchTerm, setSearchTerm] = useState("");
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -125,6 +121,7 @@ export function TrashClient({ initialFiles, initialCursor }: TrashClientProps) {
 
       <Card className="overflow-hidden border border-border/80 py-0 shadow-xs">
         <CardContent className="p-0">
+          <ScrollArea className="max-h-[min(36rem,65dvh)]">
           <Table className="table-fixed">
             <TableHeader>
               <TableRow>
@@ -228,24 +225,18 @@ export function TrashClient({ initialFiles, initialCursor }: TrashClientProps) {
               )}
             </TableBody>
           </Table>
+          {(more.hasMore || more.items.length > 0) && (
+            <LoadMore
+              hasMore={more.hasMore}
+              status={more.status}
+              error={more.error}
+              onLoadMore={more.loadMore}
+              loadedCount={files.length}
+            />
+          )}
+          </ScrollArea>
         </CardContent>
       </Card>
-
-      {(more.hasMore || more.items.length > 0) && (
-        <LoadMore
-          hasMore={more.hasMore}
-          status={more.status}
-          error={more.error}
-          onLoadMore={more.loadMore}
-          loadedCount={files.length}
-          skeleton={
-            <TableCardSkeleton
-              rows={3}
-              cols={["hidden w-24 sm:table-cell", "hidden w-36 @3xl/main:table-cell", "hidden w-36 md:table-cell"]}
-            />
-          }
-        />
-      )}
     </div>
   );
 }

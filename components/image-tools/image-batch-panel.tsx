@@ -6,6 +6,7 @@ import { ImageBatchRow } from "@/components/image-tools/image-batch-row";
 import { ImageCompareDialog } from "@/components/image-tools/image-compare-dialog";
 import { ImageDropZone } from "@/components/image-tools/image-drop-zone";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   isBusy,
@@ -87,7 +88,8 @@ export function ImageBatchPanel<R extends BatchResult>({
               </p>
             </div>
 
-            <ul className="divide-y rounded-xl border bg-card">
+            <ScrollArea className="max-h-[min(36rem,65dvh)] rounded-xl border bg-card">
+            <ul className="divide-y">
               {items.map((item) => (
                 <ImageBatchRow
                   key={item.id}
@@ -104,6 +106,7 @@ export function ImageBatchPanel<R extends BatchResult>({
                 </ImageBatchRow>
               ))}
             </ul>
+            </ScrollArea>
           </>
         )}
       </div>

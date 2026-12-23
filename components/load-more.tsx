@@ -16,12 +16,15 @@ interface LoadMoreProps {
   noun?: string;
   /** Placeholder rows shown while the next page loads. */
   skeleton?: React.ReactNode;
+  /** Off: only the button loads, e.g. while a client-side filter could page through everything. */
+  auto?: boolean;
 }
 
 /**
  * Infinite-scroll footer: an IntersectionObserver sentinel that loads the next
  * page shortly before it scrolls into view, a "Load more" button fallback
  * (keyboard users, no-IO browsers), inline retry on errors and an end state.
+ * Inside a `ScrollArea` it watches that area instead of the window.
  */
 export function LoadMore({
   hasMore,
@@ -31,9 +34,10 @@ export function LoadMore({
   loadedCount,
   noun = "files",
   skeleton,
+  auto = true,
 }: LoadMoreProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const armed = hasMore && status === "idle";
+  const armed = auto && hasMore && status === "idle";
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -42,7 +46,11 @@ export function LoadMore({
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) onLoadMore();
       },
-      { rootMargin: "0px 0px 800px 0px" },
+      {
+        /** `rootMargin` only grows the root, so a nested scroller has to be the root itself. */
+        root: el.closest("[data-slot=scroll-area-viewport]") ?? undefined,
+        rootMargin: "0px 0px 800px 0px",
+      },
     );
     io.observe(el);
     return () => io.disconnect();

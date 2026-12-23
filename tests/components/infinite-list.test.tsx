@@ -259,6 +259,21 @@ describe("<LoadMore>", () => {
       expect(onLoadMore).toHaveBeenCalledTimes(1);
     });
 
+    it("watches the surrounding scroll area instead of the window", () => {
+      setup(
+        <div data-slot="scroll-area-viewport" data-testid="viewport">
+          <LoadMore hasMore status="idle" onLoadMore={vi.fn()} loadedCount={50} />
+        </div>,
+      );
+      expect(observers[0].options?.root).toBe(screen.getByTestId("viewport"));
+    });
+
+    it("leaves loading to the button when auto is off", () => {
+      renderFooter({ auto: false });
+      expect(observers).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Load more files" })).toBeInTheDocument();
+    });
+
     it("re-arms after each page and disconnects the previous observer", () => {
       const { rerender, onLoadMore } = renderFooter();
       rerender(<LoadMore hasMore status="idle" onLoadMore={onLoadMore} loadedCount={100} />);

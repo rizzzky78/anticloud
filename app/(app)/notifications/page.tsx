@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useCallback } from "react";
+import { useState, useEffect, useRef, useTransition, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -36,6 +36,8 @@ import {
 } from "@/actions/notifications";
 import { errorMessage, unwrap } from "@/lib/result";
 import { useChanged } from "@/hooks/use-changed";
+import { uniqueById, type LoadStatus } from "@/hooks/use-infinite-list";
+import { LoadMore } from "@/components/load-more";
 
 interface NotificationItem {
   id: string;
@@ -56,7 +58,10 @@ export default function NotificationsPage() {
   const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreStatus, setMoreStatus] = useState<LoadStatus>("idle");
+  const [moreError, setMoreError] = useState<string | null>(null);
+  /** Bumped by every first-page load, so replies for an earlier tab are dropped. */
+  const loadRun = useRef(0);
   const [loadError, setLoadError] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -70,39 +75,48 @@ export default function NotificationsPage() {
 
   // Fetch the first page of a tab; the caller shows the loading state
   const fetchNotifications = useCallback(
-    (tab: "all" | "unread") =>
-      getNotifications({ unreadOnly: tab === "unread", limit: 20 })
-        .then((result) => {
-          const data = unwrap(result);
-          setNotifications(data.notifications);
-          setNextCursor(data.nextCursor);
-        })
-        .catch(() => setLoadError(true))
-        .finally(() => setLoading(false)),
+    async (tab: "all" | "unread") => {
+      const run = ++loadRun.current;
+      try {
+        const data = unwrap(await getNotifications({ unreadOnly: tab === "unread", limit: 20 }));
+        if (run !== loadRun.current) return;
+        setNotifications(data.notifications);
+        setNextCursor(data.nextCursor);
+      } catch {
+        if (run !== loadRun.current) return;
+        setLoadError(true);
+      }
+      setLoading(false);
+    },
     [],
   );
 
   const showLoading = () => {
     setLoading(true);
     setLoadError(false);
+    setMoreStatus("idle");
   };
 
-  // Fetch more notifications for pagination
+  // Fetch the next page as the list is scrolled
   const fetchMoreNotifications = async () => {
-    if (!nextCursor || loadingMore) return;
-    setLoadingMore(true);
+    if (!nextCursor || moreStatus === "loading") return;
+    const run = loadRun.current;
+    setMoreStatus("loading");
+    setMoreError(null);
     try {
       const data = unwrap(await getNotifications({
         unreadOnly: activeTab === "unread",
         limit: 20,
         cursor: nextCursor,
       }));
-      setNotifications((prev) => [...prev, ...data.notifications]);
+      if (run !== loadRun.current) return;
+      setNotifications((prev) => uniqueById([...prev, ...data.notifications]));
       setNextCursor(data.nextCursor);
+      setMoreStatus("idle");
     } catch (err) {
-      toast.error(errorMessage(err, "Failed to load more notifications"));
-    } finally {
-      setLoadingMore(false);
+      if (run !== loadRun.current) return;
+      setMoreError(errorMessage(err, "Failed to load more notifications"));
+      setMoreStatus("error");
     }
   };
 
@@ -146,6 +160,7 @@ export default function NotificationsPage() {
         );
         if (activeTab === "unread") {
           setNotifications([]);
+          setNextCursor(undefined);
         }
         setUnreadCount(0);
         toast.success("All notifications marked as read");
@@ -255,7 +270,7 @@ export default function NotificationsPage() {
                   <RefreshCw className="mr-2 size-3.5" /> Try again
                 </Button>
               </div>
-            ) : notifications.length === 0 ? (
+            ) : notifications.length === 0 && !nextCursor ? (
               <div className="flex flex-col items-center justify-center px-4 py-16 text-center sm:py-20">
                 <Inbox className="mb-4 size-12 stroke-[1.2] text-muted-foreground/30" />
                 <h2 className="text-base font-semibold text-foreground">
@@ -314,24 +329,17 @@ export default function NotificationsPage() {
                   );
                 })}
               </ul>
+              {nextCursor && (
+                <LoadMore
+                  hasMore
+                  status={moreStatus}
+                  error={moreError}
+                  onLoadMore={fetchMoreNotifications}
+                  loadedCount={notifications.length}
+                  noun="notifications"
+                />
+              )}
               </ScrollArea>
-            )}
-
-            {nextCursor && !loading && !loadError && (
-              <div className="border-t border-border/40 p-3 text-center sm:p-4">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={loadingMore}
-                  onClick={fetchMoreNotifications}
-                  className="w-full cursor-pointer text-xs font-medium max-sm:h-10 sm:w-auto"
-                >
-                  {loadingMore && (
-                    <Loader2 className="mr-2 size-3.5 animate-spin" />
-                  )}
-                  {loadingMore ? "Loading…" : "Load more"}
-                </Button>
-              </div>
             )}
           </CardContent>
         </Tabs>

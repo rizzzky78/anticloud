@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -537,7 +538,8 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
         ) : sessions.length === 0 ? (
           <p className="text-sm text-muted-foreground">No active sessions found.</p>
         ) : (
-          <ItemGroup className="gap-0 overflow-hidden rounded-lg border border-border/80">
+          <ScrollArea className="max-h-96 rounded-lg border border-border/80">
+          <ItemGroup className="gap-0">
             {sessions.map((s) => {
               const current = s.token === currentToken;
               const Icon = isMobile(s.userAgent) ? Smartphone : Laptop;
@@ -583,6 +585,7 @@ function SessionsCard({ currentToken }: { currentToken: string | null }) {
               );
             })}
           </ItemGroup>
+          </ScrollArea>
         )}
       </CardContent>
     </Card>

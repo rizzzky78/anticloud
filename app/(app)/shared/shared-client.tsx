@@ -23,6 +23,7 @@ import { leaveShare } from "@/actions/roles";
 import { unwrap } from "@/lib/result";
 import type { SharedByMeEntry, SharedFolderEntry, SharedWithMeEntry } from "@/lib/api/types";
 import { LoadMore } from "@/components/load-more";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { AppFileViewer, usePreviewParam, viewerLinkClick } from "@/components/file-viewer";
 
 /** Rows rendered per step; the rest mount as the user scrolls. */
@@ -159,7 +160,8 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
 
       <TabsContent value="with-me" className="space-y-4">
         {folders.filter((f) => f.name.toLowerCase().includes(q)).length > 0 && (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 @3xl/main:grid-cols-3">
+          <ScrollArea className="-mx-1 max-h-56">
+          <div className="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2 sm:gap-3 @3xl/main:grid-cols-3">
             {folders
               .filter((f) => f.name.toLowerCase().includes(q))
               .map((f) => (
@@ -183,9 +185,11 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 </Link>
               ))}
           </div>
+          </ScrollArea>
         )}
         <Card className="py-0">
           <CardContent className="p-0">
+            <ScrollArea className="max-h-[min(36rem,65dvh)]">
             <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
@@ -266,21 +270,23 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 )}
               </TableBody>
             </Table>
+            {incomingWindow.hasMore && (
+              <LoadMore
+                hasMore
+                status="idle"
+                onLoadMore={incomingWindow.showMore}
+                loadedCount={incomingWindow.limit}
+              />
+            )}
+            </ScrollArea>
           </CardContent>
         </Card>
-        {incomingWindow.hasMore && (
-          <LoadMore
-            hasMore
-            status="idle"
-            onLoadMore={incomingWindow.showMore}
-            loadedCount={incomingWindow.limit}
-          />
-        )}
       </TabsContent>
 
       <TabsContent value="by-me" className="space-y-4">
         <Card className="py-0">
           <CardContent className="p-0">
+            <ScrollArea className="max-h-[min(36rem,65dvh)]">
             <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
@@ -341,16 +347,17 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                 )}
               </TableBody>
             </Table>
+            {outgoingWindow.hasMore && (
+              <LoadMore
+                hasMore
+                status="idle"
+                onLoadMore={outgoingWindow.showMore}
+                loadedCount={outgoingWindow.limit}
+              />
+            )}
+            </ScrollArea>
           </CardContent>
         </Card>
-        {outgoingWindow.hasMore && (
-          <LoadMore
-            hasMore
-            status="idle"
-            onLoadMore={outgoingWindow.showMore}
-            loadedCount={outgoingWindow.limit}
-          />
-        )}
       </TabsContent>
     </Tabs>
     <AppFileViewer files={viewerFiles} viewer={viewer} />

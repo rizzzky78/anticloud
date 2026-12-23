@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   FileText,
   Search,
   Filter,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   Info,
   X,
@@ -40,9 +38,16 @@ import {
   DialogDescription,
 } from "@/components/responsive-dialog";
 import { formatRelativeDate } from "@/lib/format";
-import { getAuditLogs } from "@/actions/audit";
+import { getAuditLogs, type AuditQueryInput } from "@/actions/audit";
 import { errorMessage, unwrap } from "@/lib/result";
+import { LoadMore } from "@/components/load-more";
+import { uniqueById, type LoadStatus } from "@/hooks/use-infinite-list";
 import { toast } from "sonner";
+
+/** Rows per request. */
+const PAGE_SIZE = 25;
+
+type AuditFilters = Partial<Omit<AuditQueryInput, "page" | "limit">>;
 
 interface AuditLogItem {
   id: string;
@@ -78,7 +83,13 @@ export function AuditClient({
   const [logs, setLogs] = useState<AuditLogItem[]>(initialLogs);
   const [total, setTotal] = useState(initialTotal);
   const [totalPages, setTotalPages] = useState(initialTotalPages);
+  /** Last page loaded; pages 1 to `page` are on screen. */
   const [page, setPage] = useState(1);
+  const [appliedFilters, setAppliedFilters] = useState<AuditFilters>({});
+  const [moreStatus, setMoreStatus] = useState<LoadStatus>("idle");
+  const [moreError, setMoreError] = useState<string | null>(null);
+  /** Bumped by every new search, so a page requested before it is dropped. */
+  const searchRun = useRef(0);
 
   // Filters state
   const [actorQuery, setActorQuery] = useState("");
@@ -90,28 +101,36 @@ export function AuditClient({
   const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const handleSearch = (targetPage = 1) => {
+  /** Replace the list with the first page of `filters`; later pages load on scroll. */
+  const search = (filters: AuditFilters, failure: string, onSuccess?: () => void) => {
+    searchRun.current += 1;
+    setMoreStatus("idle");
     startTransition(async () => {
       try {
-        const result = unwrap(await getAuditLogs({
-          actorQuery: actorQuery.trim() || undefined,
-          targetId: targetId.trim() || undefined,
-          action: action === "all" ? undefined : action,
-          startDate: startDate || undefined,
-          endDate: endDate || undefined,
-          page: targetPage,
-          limit: 25,
-        }));
-
+        const result = unwrap(await getAuditLogs({ ...filters, page: 1, limit: PAGE_SIZE }));
         setLogs(result.logs);
         setTotal(result.total);
         setTotalPages(result.totalPages);
-        setPage(targetPage);
+        setPage(1);
+        setAppliedFilters(filters);
+        onSuccess?.();
       } catch (err) {
-        toast.error(errorMessage(err, "Failed to search audit logs"));
+        toast.error(errorMessage(err, failure));
       }
     });
   };
+
+  const handleSearch = () =>
+    search(
+      {
+        actorQuery: actorQuery.trim() || undefined,
+        targetId: targetId.trim() || undefined,
+        action: action === "all" ? undefined : action,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      },
+      "Failed to search audit logs",
+    );
 
   const handleClearFilters = () => {
     setActorQuery("");
@@ -119,23 +138,31 @@ export function AuditClient({
     setAction("all");
     setStartDate("");
     setEndDate("");
-    
-    // Trigger search with cleared values
-    startTransition(async () => {
-      try {
-        const result = unwrap(await getAuditLogs({
-          page: 1,
-          limit: 25,
-        }));
-        setLogs(result.logs);
-        setTotal(result.total);
-        setTotalPages(result.totalPages);
-        setPage(1);
-        toast.success("Filters cleared");
-      } catch (err) {
-        toast.error(errorMessage(err, "Failed to clear filters"));
-      }
-    });
+    search({}, "Failed to clear filters", () => toast.success("Filters cleared"));
+  };
+
+  /** Next page of the applied filters, not of whatever is typed in the form. */
+  const loadMore = async () => {
+    if (moreStatus === "loading") return;
+    const run = searchRun.current;
+    setMoreStatus("loading");
+    setMoreError(null);
+    try {
+      const result = unwrap(
+        await getAuditLogs({ ...appliedFilters, page: page + 1, limit: PAGE_SIZE }),
+      );
+      /** A new search replaced the list meanwhile. */
+      if (run !== searchRun.current) return;
+      setLogs((prev) => uniqueById([...prev, ...result.logs]));
+      setTotal(result.total);
+      setTotalPages(result.totalPages);
+      setPage(page + 1);
+      setMoreStatus("idle");
+    } catch (err) {
+      if (run !== searchRun.current) return;
+      setMoreError(errorMessage(err, "Failed to load more logs"));
+      setMoreStatus("error");
+    }
   };
 
   const getActionBadge = (actionName: string) => {
@@ -248,7 +275,7 @@ export function AuditClient({
             <Button
               variant="default"
               size="sm"
-              onClick={() => handleSearch(1)}
+              onClick={handleSearch}
               disabled={isPending}
               className="h-10 cursor-pointer gap-1 text-xs sm:h-8"
             >
@@ -357,41 +384,23 @@ export function AuditClient({
                 )}
               </TableBody>
             </Table>
+            {!isPending && page < totalPages && (
+              <LoadMore
+                hasMore
+                status={moreStatus}
+                error={moreError}
+                onLoadMore={loadMore}
+                loadedCount={logs.length}
+                noun="logs"
+              />
+            )}
             </ScrollArea>
           </div>
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/40 px-3 py-3 sm:px-4 sm:py-4">
-              <span className="text-xs text-muted-foreground">
-                Showing logs {page * 25 - 24} - {Math.min(page * 25, total)} of {total}
-              </span>
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  disabled={page === 1 || isPending}
-                  onClick={() => handleSearch(page - 1)}
-                  className="size-10 cursor-pointer md:size-8"
-                  aria-label="Previous page"
-                >
-                  <ChevronLeft className="size-4" />
-                </Button>
-                <span className="text-xs font-semibold px-2">
-                  Page {page} of {totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  disabled={page === totalPages || isPending}
-                  onClick={() => handleSearch(page + 1)}
-                  className="size-10 cursor-pointer md:size-8"
-                  aria-label="Next page"
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            </div>
+          {!isPending && logs.length > 0 && (
+            <p className="border-t border-border/40 px-3 py-3 text-xs text-muted-foreground sm:px-4">
+              Showing {logs.length.toLocaleString()} of {total.toLocaleString()} logs
+            </p>
           )}
         </CardContent>
       </Card>

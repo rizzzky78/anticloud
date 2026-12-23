@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight, Clock, Download, Eye, FolderIcon, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
 import { formatDate } from "@/lib/format";
@@ -140,7 +141,8 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
         {listing.folders.length === 0 && listing.files.length === 0 ? (
           <EmptyState title="This folder is empty" description="Nothing has been shared here yet." />
         ) : (
-          <ul className="divide-y rounded-lg border">
+          <ScrollArea className="max-h-[min(36rem,65dvh)] rounded-lg border">
+          <ul className="divide-y">
             {listing.folders.map((f) => (
               <li key={f.dir}>
                 <Link
@@ -165,6 +167,7 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
               }))}
             />
           </ul>
+          </ScrollArea>
         )}
         {listing.truncated && (
           <p className="mt-3 text-xs text-muted-foreground">

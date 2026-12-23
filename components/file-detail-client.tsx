@@ -7,6 +7,7 @@ import { formatBytes, formatRelativeDate, isPast } from "@/lib/format";
 import { isAdminOrAbove } from "@/lib/ui-access";
 import { MimeIcon } from "@/components/file-list-types";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -767,7 +768,8 @@ export function FileDetailClient({
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                         Derived Versions
                       </p>
-                      <div className="space-y-2.5">
+                      <ScrollArea className="-m-1 max-h-96">
+                      <div className="space-y-2.5 p-1">
                         {derivatives.map((d) => {
                           const originalSize = BigInt(file.size);
                           const compressedSize = BigInt(d.size);
@@ -819,6 +821,7 @@ export function FileDetailClient({
                           );
                         })}
                       </div>
+                      </ScrollArea>
                     </div>
                   )}
 

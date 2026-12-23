@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { deleteFilePermanently, recoverFile } from "@/actions/file-config";
@@ -42,6 +42,25 @@ describe("<RecycleBinClient> (admin)", () => {
     const b = rowFor("b.pdf");
     expect(b).toHaveTextContent("System / Unowned");
     expect(b).toHaveTextContent("Unowned");
+  });
+
+  describe("paging", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("appends the next page after the server-rendered one", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ files: [item({ id: "b" })], nextCursor: null }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const { user } = setup(<RecycleBinClient initialFiles={[item({ id: "a" })]} initialCursor="c1" />);
+      await user.click(screen.getByRole("button", { name: "Load more files" }));
+      expect(await screen.findByTitle("b.pdf")).toBeInTheDocument();
+      expect(screen.getByTitle("a.pdf")).toBeInTheDocument();
+      expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/admin/recycle-bin?cursor=c1");
+    });
   });
 
   it("filters by file name", async () => {

@@ -2,13 +2,39 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
 import { JobsClient } from "./jobs-client";
+import { JOB_TABS, JOBS_PAGE_SIZE, type JobTab } from "./job-tabs";
 import { BriefcaseIcon } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 
 export const dynamic = "force-dynamic";
 
-/** The console shows the newest jobs of every type and state. */
-const RECENT_JOBS = 50;
+/** Newest jobs of one tab, plus the queue depth and cache hit rate telemetry. */
+async function firstPage(tab: JobTab) {
+  const page = await call(
+    api.GET("/api/v1/admin/jobs", {
+      params: { query: { limit: JOBS_PAGE_SIZE, status: JOB_TABS[tab] } },
+    }),
+  );
+  return {
+    queueDepth: page.queueDepth,
+    cacheHitRate: page.cacheHitRate,
+    nextCursor: page.nextCursor ?? null,
+    jobs: page.jobs.map((j) => ({
+      id: j.id,
+      type: j.type,
+      status: j.status,
+      payload: j.payload,
+      attempts: j.attempts,
+      maxAttempts: j.maxAttempts,
+      result: j.result ?? null,
+      error: j.error ?? null,
+      startedAt: j.startedAt ?? null,
+      completedAt: j.completedAt ?? null,
+      createdAt: j.createdAt,
+      updatedAt: j.updatedAt,
+    })),
+  };
+}
 
 export default async function AdminJobsPage() {
   const session = await getCurrentUser();
@@ -19,25 +45,14 @@ export default async function AdminJobsPage() {
     notFound();
   }
 
-  /** Recent jobs plus the queue depth and cache hit rate telemetry, in one call. */
-  const page = await call(
-    api.GET("/api/v1/admin/jobs", { params: { query: { limit: RECENT_JOBS } } }),
-  );
-
-  const serializedJobs = page.jobs.map((j) => ({
-    id: j.id,
-    type: j.type,
-    status: j.status,
-    payload: j.payload,
-    attempts: j.attempts,
-    maxAttempts: j.maxAttempts,
-    result: j.result ?? null,
-    error: j.error ?? null,
-    startedAt: j.startedAt ?? null,
-    completedAt: j.completedAt ?? null,
-    createdAt: j.createdAt,
-    updatedAt: j.updatedAt,
-  }));
+  const [all, pending, running, completed, failed, dlq] = await Promise.all([
+    firstPage("all"),
+    firstPage("pending"),
+    firstPage("running"),
+    firstPage("completed"),
+    firstPage("failed"),
+    firstPage("dlq"),
+  ]);
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -48,9 +63,9 @@ export default async function AdminJobsPage() {
       />
 
       <JobsClient
-        initialJobs={serializedJobs}
-        queueDepth={page.queueDepth}
-        cacheHitRate={page.cacheHitRate}
+        pages={{ all, pending, running, completed, failed, dlq }}
+        queueDepth={all.queueDepth}
+        cacheHitRate={all.cacheHitRate}
       />
     </div>
   );

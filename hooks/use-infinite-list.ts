@@ -9,6 +9,11 @@ export interface PageResult<T> {
 
 export type LoadStatus = "idle" | "loading" | "error";
 
+/** One row per id, in first-seen order: pages can overlap when rows move between loads. */
+export function uniqueById<T extends { id: string }>(rows: T[]): T[] {
+  return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
 interface InfiniteListOptions<T> {
   /** Endpoint for further pages; `cursor=` is appended. Null disables paging. */
   url: string | null;
@@ -54,7 +59,7 @@ async function fetchPage<T>(
 /**
  * Cursor-paged list that continues a server-rendered first page. Returns only
  * the rows loaded after it; callers render `[...firstPage, ...items]` and
- * de-duplicate by id (keyset pages can overlap when rows move between loads).
+ * de-duplicate with `uniqueById`.
  * In-flight requests are aborted on unmount and on reset; remount the
  * consumer (React `key`) when the query itself (folder, sort, filters) changes.
  */

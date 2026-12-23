@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -28,6 +28,8 @@ import { recoverFile } from "@/actions/file-config";
 import { errorMessage, unwrap } from "@/lib/result";
 import { PermanentDeleteButton } from "@/components/permanent-delete-button";
 import { formatBytes, formatDate } from "@/lib/format";
+import { uniqueById, useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
+import { LoadMore } from "@/components/load-more";
 
 interface DeletedFileItem {
   id: string;
@@ -40,6 +42,13 @@ interface DeletedFileItem {
 
 interface RecycleBinClientProps {
   initialFiles: DeletedFileItem[];
+  /** Cursor for the page after `initialFiles`; null on the last page. */
+  initialCursor?: string | null;
+}
+
+function parsePage(json: unknown): PageResult<DeletedFileItem> {
+  const data = (json ?? {}) as { files?: DeletedFileItem[]; nextCursor?: string | null };
+  return { items: data.files ?? [], nextCursor: data.nextCursor ?? null };
 }
 
 /** Time left in the 30-day recycle window. */
@@ -71,9 +80,21 @@ function getRemainingTime(deletedAtStr: string) {
   return { text: "< 1 hour left", variant: "destructive" as const };
 }
 
-export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
+export function RecycleBinClient({ initialFiles, initialCursor = null }: RecycleBinClientProps) {
   const router = useRouter();
-  const [files, setFiles] = useState<DeletedFileItem[]>(initialFiles);
+  const more = useInfiniteList<DeletedFileItem>({
+    url: "/api/v1/admin/recycle-bin",
+    initialCursor,
+    resetToken: initialFiles,
+    parse: parsePage,
+  });
+  // Rows restored/purged here vanish at once, before the refresh lands.
+  const [removedIds, setRemovedIds] = useState<Set<string>>(() => new Set());
+  const removeFile = (id: string) => setRemovedIds((prev) => new Set(prev).add(id));
+  const files = useMemo(
+    () => uniqueById([...initialFiles, ...more.items]).filter((f) => !removedIds.has(f.id)),
+    [initialFiles, more.items, removedIds],
+  );
   const [searchTerm, setSearchTerm] = useState("");
   const [isPending, startTransition] = useTransition();
 
@@ -87,9 +108,7 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
       try {
         unwrap(await recoverFile({ fileId }));
 
-        // Remove from local list
-        setFiles((prev) => prev.filter((f) => f.id !== fileId));
-
+        removeFile(fileId);
         toast.success(`Successfully restored "${displayName}"`);
         router.refresh();
       } catch (err) {
@@ -207,9 +226,7 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
                         <PermanentDeleteButton
                           fileId={file.id}
                           displayName={file.displayName}
-                          onDeleted={(id) =>
-                            setFiles((prev) => prev.filter((f) => f.id !== id))
-                          }
+                          onDeleted={removeFile}
                         />
                         <Button
                           variant="outline"
@@ -236,6 +253,15 @@ export function RecycleBinClient({ initialFiles }: RecycleBinClientProps) {
               )}
             </TableBody>
           </Table>
+          {(more.hasMore || more.items.length > 0) && (
+            <LoadMore
+              hasMore={more.hasMore}
+              status={more.status}
+              error={more.error}
+              onLoadMore={more.loadMore}
+              loadedCount={files.length}
+            />
+          )}
           </ScrollArea>
         </CardContent>
       </Card>

@@ -56,7 +56,7 @@ describe("<AuditClient>", () => {
   it("shows an empty state", () => {
     renderAudit([]);
     expect(screen.getByText("No audit logs found")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more logs" })).not.toBeInTheDocument();
   });
 
   it("inspects an entry's metadata", async () => {
@@ -153,31 +153,41 @@ describe("<AuditClient>", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Database unavailable"));
   });
 
-  it("paginates with the current filters", async () => {
+  it("appends further pages of the applied filters until the last one", async () => {
     const first = Array.from({ length: 25 }, (_, i) => log({ id: `a${i}` }));
-    vi.mocked(getAuditLogs).mockResolvedValue(page([log({ id: "b1", action: "user.sign_in" })], 60, 3));
-    const { user } = renderAudit(first, 60, 3);
-    expect(screen.getByText("Showing logs 1 - 25 of 60")).toBeInTheDocument();
-    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    const { user } = renderAudit(first, 27, 2);
+    expect(screen.getByText("Showing 25 of 27 logs")).toBeInTheDocument();
 
+    // Typed but not applied: must not leak into the next page.
     await user.type(screen.getByLabelText("Actor"), "ana");
-    const next = () => screen.getByRole("button", { name: "Next page" });
-    const prev = () => screen.getByRole("button", { name: "Previous page" });
-    await user.click(next());
-    await waitFor(() => expect(screen.getByText("Page 2 of 3")).toBeInTheDocument());
-    expect(getAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ actorQuery: "ana", page: 2, limit: 25 }));
-    expect(screen.getByText("Showing logs 26 - 50 of 60")).toBeInTheDocument();
+    // Offset pages shift when new entries arrive, so a row can come back.
+    vi.mocked(getAuditLogs).mockResolvedValue(page([log({ id: "a24" }), log({ id: "b1" }), log({ id: "b2" })], 27, 2));
+    await user.click(screen.getByRole("button", { name: "Load more logs" }));
+    expect(await screen.findByText("Showing 27 of 27 logs")).toBeInTheDocument();
+    expect(getAuditLogs).toHaveBeenCalledWith({ page: 2, limit: 25 });
+    expect(screen.getAllByRole("row")).toHaveLength(28);
+    expect(screen.queryByRole("button", { name: "Load more logs" })).not.toBeInTheDocument();
+  });
 
-    // Wait for the transition to settle (buttons re-enabled) before paging on.
-    await waitFor(() => expect(next()).toBeEnabled());
-    await user.click(next());
-    await waitFor(() => expect(screen.getByText("Page 3 of 3")).toBeInTheDocument());
-    expect(screen.getByText("Showing logs 51 - 60 of 60")).toBeInTheDocument();
-    await waitFor(() => expect(prev()).toBeEnabled());
-    expect(next()).toBeDisabled();
+  it("offers a retry when a further page fails, keeping the rows", async () => {
+    vi.mocked(getAuditLogs).mockResolvedValue(fail("INTERNAL", "Database unavailable"));
+    const { user } = renderAudit([log({ id: "l1" })], 30, 2);
+    await user.click(screen.getByRole("button", { name: "Load more logs" }));
+    expect(await screen.findByText("Database unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByText("Ana Lima")).toBeInTheDocument();
+  });
 
-    await user.click(prev());
-    await waitFor(() => expect(screen.getByText("Page 2 of 3")).toBeInTheDocument());
+  it("drops a further page that arrives after a new search", async () => {
+    const stale = deferred<Awaited<ReturnType<typeof getAuditLogs>>>();
+    vi.mocked(getAuditLogs).mockReturnValueOnce(stale.promise);
+    const { user } = renderAudit([log({ id: "l1" })], 30, 2);
+    await user.click(screen.getByRole("button", { name: "Load more logs" }));
+    vi.mocked(getAuditLogs).mockResolvedValue(page([log({ id: "n1" })], 1, 1));
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(await screen.findByText("Showing 1 of 1 logs")).toBeInTheDocument();
+    stale.resolve(page([log({ id: "old" })], 30, 2));
+    await stale.promise;
+    expect(screen.getByText("Showing 1 of 1 logs")).toBeInTheDocument();
   });
 });
