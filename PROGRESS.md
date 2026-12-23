@@ -85,7 +85,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done. Tick steps as you finish 
 
 ## P27 — Image tools
 - [x] 27.1 prove the model in a browser (HTTP and secure) · 27.2 model delivery
-- [ ] 27.3 shared parts · 27.4 compressor · 27.5 background remover · 27.6 build, docs and check on both live addresses
+- [x] 27.3 shared parts · 27.4 compressor · 27.5 background remover
+- [ ] 27.6 build and docs done; open: both tools checked on the intranet address and through the tunnel
 
 ---
 

@@ -11,7 +11,8 @@ them:
 3. **Calling the Rust API** from pages and server actions.
 
 Before adding a module, check that it belongs to one of these. A new rule, query or
-stored file belongs in `backend/`.
+stored file belongs in `backend/`. The one exception is [`image-tools/`](image-tools):
+those images are processed in the browser and never reach any server.
 
 ## Calling the Rust API
 
@@ -55,6 +56,22 @@ stored file belongs in `backend/`.
 | [`ui-access.ts`](ui-access.ts) | Whether to show a control. Display only, never an access check. |
 | [`view-preferences.ts`](view-preferences.ts), [`theme-palettes.ts`](theme-palettes.ts) | Layout and colour preferences, stored in the browser. |
 | [`format.ts`](format.ts), [`utils.ts`](utils.ts) | Sizes, dates and `cn()` class merging. |
+
+## Image tools
+
+Behind `/tools/compress` and `/tools/remove-background`
+([plan](../plan/phase-27-image-tools.md)). Images stay in the open tab.
+
+| Module | Responsibility | Rule |
+|---|---|---|
+| [`formats.ts`](image-tools/formats.ts), [`mask.ts`](image-tools/mask.ts) | File detection, output size and naming, target-size search, mask arithmetic. | Pure, unit tested. |
+| [`compress.worker.ts`](image-tools/compress.worker.ts), [`background.worker.ts`](image-tools/background.worker.ts) | The two workers, using `decode.ts`, `encode.ts` and `model-store.ts`. | All WASM runs here: the page's CSP forbids it on the page. |
+| [`worker-pool.ts`](image-tools/worker-pool.ts), [`worker-host.ts`](image-tools/worker-host.ts) | Queue, cancel and crash recovery on the page side, and its worker counterpart. | |
+| [`source.ts`](image-tools/source.ts), [`save.ts`](image-tools/save.ts) | Prepare a picked file for a worker; download one result or a ZIP. | Page side only. |
+| [`background-model.ts`](image-tools/background-model.ts) | The pinned model: revision, hash, size, input. | Import-free, because `scripts/fetch-models.ts` runs it in Docker. |
+
+Everything must keep working on plain HTTP, so no WebGPU-only path, Cache API,
+`crypto.randomUUID` or `SharedArrayBuffer`.
 
 ## Conventions
 

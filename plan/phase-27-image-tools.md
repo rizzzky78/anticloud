@@ -1,6 +1,6 @@
 # Phase 27: Image Tools (Background Remover, Bulk Compressor)
 
-**Status:** approved (D1–D3 as recommended), in progress.
+**Status:** built and tested in a browser; the check on the two live addresses is open (27.6).
 
 **Goal:** two tools for signed-in users that run entirely in the browser. Images are never uploaded, and results exist only in the open tab until they are downloaded or the page is closed.
 
@@ -108,7 +108,7 @@ Any code adapted from BG0 or Pic Smaller keeps its license notice.
 - Animated GIF, WebP, AVIF and PNG are skipped with a clear message, never silently flattened.
 - An image over 100 megapixels is refused, the same cap as the backend.
 - One bad file fails alone; the batch continues. Each item can be retried, cancelled or removed.
-- Up to 4 workers, fewer on small devices. Only images being processed are decoded in memory. A crashed worker is replaced.
+- Up to 3 workers (each holds a whole decoded image), 2 on phones and tablets. Only images being processed are decoded in memory. A crashed worker is replaced.
 - Changing a setting marks finished results as outdated until they are run again.
 - ZIP keeps folder structure and gives duplicate names a free one.
 - Leaving the page with undownloaded results asks for confirmation.
@@ -116,7 +116,9 @@ Any code adapted from BG0 or Pic Smaller keeps its license notice.
 ## 5. Background remover behaviour
 
 - Same drop zone and item list. Images run one at a time through one worker.
-- First use shows model download progress; later visits read the browser cache.
+- First use shows model download progress; later visits read it from IndexedDB, because the Cache API is missing on plain HTTP and browsers may not keep a file this large in their HTTP cache.
+- Changing the background, softness, crop or format reuses the mask already found.
+- iPhones and iPads get a clear "not available" message, because the model needs more memory than they allow.
 - The image is scaled to 512 × 512 for the model. A second pass on the cropped subject sharpens edges; if it fails, the first mask is kept. The mask is applied to the **full-resolution original**.
 - Options: transparent or solid-colour background, edge softness, crop to subject, PNG or WebP output.
 - Before/after comparison per image; download one or a ZIP.
@@ -147,13 +149,13 @@ Not included: manual erase/restore brush, saving results to Anticloud, JPEG XL, 
 - **Accept:** a wrong hash fails the build; code-only changes do not download the model again.
 
 ### 27.3 Shared parts
-- `lib/image-tools/formats.ts` (byte detection, animation check, naming), `lib/image-tools/decode.ts`, `lib/image-tools/zip.ts`.
+- `lib/image-tools/formats.ts` (byte detection, animation check, naming), `lib/image-tools/decode.ts`, `lib/image-tools/save.ts`, `lib/image-tools/worker-pool.ts`, `hooks/use-image-batch.ts`.
 - `components/image-tools/image-drop-zone.tsx`; export `fromFileList` from `upload-dialog.tsx`.
 - Sidebar group "Tools" in `components/app-sidebar.tsx`, disabled for guests like the other entries.
 - Unit tests for detection, animation check and naming.
 
 ### 27.4 Compressor
-- `lib/image-tools/compress.worker.ts`, `lib/image-tools/compress-pool.ts`, `components/image-tools/compress-client.tsx`, `components/image-tools/compress-settings.tsx`, `app/(app)/tools/compress/page.tsx`.
+- `lib/image-tools/compress.worker.ts`, `lib/image-tools/encode.ts`, `components/image-tools/compress-client.tsx`, `components/image-tools/compress-settings.tsx`, `app/(app)/tools/compress/page.tsx`.
 - Unit test for the target-size search.
 - **Accept:** every input format in section 4 produces every output format; the network panel shows no request carrying image data.
 
@@ -165,6 +167,18 @@ Not included: manual erase/restore brush, saving results to Anticloud, JPEG XL, 
 - Index row in `plan/README.md`, section in `PROGRESS.md`, setup note in `SETUP.md` for `scripts/fetch-models.ts`.
 - Both tools completed end to end on the deployed app, on the HTTP intranet address **and** through the Cloudflare tunnel, before the phase is ticked (user, or Claude when asked).
 - One `next build`, because worker and WASM bundling under Turbopack is the main unknown that reading code cannot settle.
+- **Result:** Turbopack compiled and bundled both workers and all codecs. The build then stopped at its type check because the Prisma client is not generated on this machine; the new files have no type errors. The built workers were driven through the real components in Chromium, on `localhost` and on a plain-HTTP LAN address:
+
+| Check | Result |
+|---|---|
+| JPEG, PNG, WebP, AVIF, GIF, BMP, ICO, SVG, HEIC, TIFF into JPEG, PNG, WebP, AVIF | all 40 decode, with the right size, rotation and type |
+| Lossless PNG, WebP, AVIF | identical to the source, pixel for pixel |
+| 24-megapixel JPEG | two to JPEG (plus a small one) in 2.2 s; one to AVIF in 10.7 s |
+| Background removal, secure, WebGPU, edges refined | four photos in 23 s including the model download |
+| Background removal, plain HTTP, WASM | two photos in 25 s including the model download; one after a reload in 17 s without downloading again |
+| Requests carrying image data | none |
+
+  Not checked: Firefox, Safari, Android, and the deployed app.
 
 ## 7. Risks
 

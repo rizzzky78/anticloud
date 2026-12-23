@@ -173,7 +173,8 @@ docker compose --env-file .env up -d --build
 
 This builds the web and Rust images, applies the schema migrations and starts
 everything. The first build compiles every Rust dependency and is slow; later builds
-reuse the cache.
+reuse the cache. The web image also downloads the background-removal model (98.5 MB)
+from Hugging Face once, so the first build needs internet access.
 
 Check status and logs:
 
@@ -206,6 +207,8 @@ docker compose -f docker-compose.yml -f docker-compose.desktop.yml --env-file .e
 
 - **`bun run dev` alone is not enough.** It serves the pages, but the browser also
   calls `/api/*`, and only the gateway routes those paths to the Rust API.
+- Run `bun run fetch:models` once before `bun run dev`, or *Tools → Remove background*
+  reports that it is not installed. Docker builds do this themselves.
 - This setup relies on Docker Desktop. On plain Linux, `docker-compose.local.yml`
   publishes its ports on `127.0.0.1` only, which containers cannot reach. Use services
   bound to the host gateway instead, as in §2.
@@ -596,4 +599,5 @@ need `Authorization: Bearer <CRON_SECRET>`.
 | Files stay "Scanning…" after first boot   | freshclam is still downloading signatures: wait for `anticloud-clamav` to turn `healthy`. Scans that ran out of retries show as failed in Admin → Quarantine; use **Rescan failed**. |
 | Downloads return 423                      | The file is infected (blocked for everyone) or awaiting a scan in strict mode. Check Admin → Quarantine. |
 | Office files have no preview              | `GOTENBERG_URL` unset or `anticloud-gotenberg` down. Fix it, then run `backfill thumbnails --retry-failed` (§6). |
+| Remove background is slow, or says it runs on the processor | Expected on a plain `http://` address and in Firefox or Safari: browsers give no access to the graphics chip there. Open the `https://` address in Chrome or Edge. |
 | Docker build fails with "no space left on device" | See the disk space table in §2.                                            |
