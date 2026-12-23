@@ -141,7 +141,7 @@ function resolveConflicts(review: ConflictReview): UploadEntry[] {
 }
 
 /** Files from an `<input>`; folder picks carry `webkitRelativePath` ("root/sub/file.txt"). */
-function fromFileList(list: FileList): PickedFile[] {
+export function fromFileList(list: FileList): PickedFile[] {
   return Array.from(list, (file) => ({
     file,
     relativeDir: (file.webkitRelativePath ?? "").split("/").slice(0, -1).join("/"),
