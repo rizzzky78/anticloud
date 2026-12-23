@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { BACKGROUND_MODEL } from "../lib/image-tools/background-model";
 
 const SOURCE = `https://huggingface.co/${BACKGROUND_MODEL.repo}/resolve/${BACKGROUND_MODEL.revision}/${BACKGROUND_MODEL.file}`;
-const target = join(import.meta.dir, "..", "public", BACKGROUND_MODEL.path);
+const target = join(import.meta.dirname, "..", "public", BACKGROUND_MODEL.path);
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
