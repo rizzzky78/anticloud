@@ -133,7 +133,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
                 duration: 6000,
               });
             }
-          } else if (job.status === "FAILED" || job.status === "DEAD_LETTER") {
+          } else if (job.status === "DEAD_LETTER") {
             toast.error(`${job.type === "COMPRESSION" ? "Compression" : "Archive"} job failed`, {
               description: job.error || "An error occurred during execution.",
             });
@@ -154,10 +154,11 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [jobIds]);
 
-  // 4. Polling interval for active jobs
+  // 4. Polling interval for active jobs. FAILED is active too: the worker retries it
+  // after a pause and only DEAD_LETTER is final.
   useEffect(() => {
     const activeJobs = jobs.filter(
-      (job) => job.status === "PENDING" || job.status === "RUNNING"
+      (job) => job.status === "PENDING" || job.status === "RUNNING" || job.status === "FAILED"
     );
 
     if (activeJobs.length === 0) return;

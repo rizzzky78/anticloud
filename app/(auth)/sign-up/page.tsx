@@ -31,8 +31,8 @@ const schema = z
       .min(3, "Username must be at least 3 characters")
       .max(30, "Username must be at most 30 characters")
       .regex(
-        /^[a-zA-Z0-9_-]+$/,
-        "Only letters, numbers, underscores, and hyphens allowed",
+        /^[a-zA-Z0-9_.]+$/,
+        "Only letters, numbers, dots, and underscores allowed",
       ),
     email: z.string().email("Invalid email address"),
     password: z

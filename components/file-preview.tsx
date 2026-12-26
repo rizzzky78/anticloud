@@ -29,6 +29,8 @@ import { cn } from "@/lib/utils";
 
 export interface FilePreviewProps {
   fileId: string;
+  /** Content version: gives new content a new URL, so a replaced file is never shown from memory. */
+  version?: number;
   name: string;
   mimeType: string;
   size: number | string;
@@ -60,9 +62,9 @@ function Unavailable({ icon: Icon, title, hint }: { icon: typeof FileQuestion; t
  * Renders any supported file inside the app. Content always comes from the
  * same-origin `/api/files/[id]` endpoint, which re-checks access per request.
  */
-export function FilePreview({ fileId, name, mimeType, size, fill, expanded, handoff }: FilePreviewProps) {
+export function FilePreview({ fileId, version, name, mimeType, size, fill, expanded, handoff }: FilePreviewProps) {
   const kind = previewKindFor(mimeType, name);
-  const src = `/api/files/${fileId}`;
+  const src = `/api/files/${fileId}${version ? `?v=${version}` : ""}`;
 
   if (!kind) {
     return (

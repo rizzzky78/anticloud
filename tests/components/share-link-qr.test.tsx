@@ -70,7 +70,11 @@ describe("useCopy", () => {
     try {
       stubClipboard();
       const { result } = renderHook(() => useCopy());
-      await act(() => result.current[1]("k", "text"));
+      let isCopied: boolean | undefined;
+      await act(async () => {
+        isCopied = await result.current[1]("k", "text");
+      });
+      expect(isCopied).toBe(true);
       expect(result.current[0]).toBe("k");
       act(() => vi.advanceTimersByTime(1600));
       expect(result.current[0]).toBeNull();

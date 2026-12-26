@@ -217,9 +217,18 @@ describe("<AppSidebar>", () => {
     expect(screen.queryByRole("link", { name: "Users & Roles" })).not.toBeInTheDocument();
   });
 
-  it.each(["ADMIN", "SUPERADMIN"])("shows the Admin section for %s", (role) => {
+  it("shows ADMIN only the user administration", () => {
+    withSidebar(<AppSidebar user={{ ...base, role: "ADMIN" }} />);
+    expect(screen.getByRole("link", { name: "Users & Roles" })).toHaveAttribute("href", "/admin/users");
+    expect(screen.getAllByRole("link", { name: "Recycle Bin" }).map((l) => l.getAttribute("href"))).toEqual(["/trash"]);
+    for (const name of ["Jobs", "Quarantine", "Audit"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("shows every admin page to SUPERADMIN", () => {
     navigationState.pathname = "/admin/jobs/123";
-    withSidebar(<AppSidebar user={{ ...base, role }} />);
+    withSidebar(<AppSidebar user={{ ...base, role: "SUPERADMIN" }} />);
     expect(screen.getByText("Admin")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Users & Roles" })).toHaveAttribute("href", "/admin/users");
     expect(screen.getAllByRole("link", { name: "Recycle Bin" }).map((l) => l.getAttribute("href"))).toEqual([

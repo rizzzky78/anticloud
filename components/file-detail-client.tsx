@@ -165,7 +165,8 @@ export function FileDetailClient({
 
   const isMutateDisabled = file.isReadOnly && user.role !== "SUPERADMIN";
   // Manage rights come from the server-resolved level (owner, grant, or
-  // moderating admin); a read-only lock still blocks non-admins.
+  // moderating admin). Settings stay open to every manager, so the owner of a
+  // read-only file can lift the lock; the lock only blocks content actions.
   const isManager = permissionLevel === "ADMIN" || permissionLevel === "SUPERADMIN";
   const userCanManage = isManager && (!file.isReadOnly || isAdminOrAbove(user.role));
   // Editors may upload new versions / restore history but not manage the file.
@@ -173,6 +174,11 @@ export function FileDetailClient({
     (isManager || permissionLevel === "EDITOR") &&
     (!file.isReadOnly || isAdminOrAbove(user.role));
   const isSoftDeleted = !!file.deletedAt;
+  /** Same rule as the server: editors, managers and mentioned people may write the note. */
+  const canWriteNote =
+    isManager ||
+    permissionLevel === "EDITOR" ||
+    initialMentions.some((mention) => mention.id === user.id);
 
   // Note history view restricted to owner and admin/superadmin
   const canViewNoteHistory =
@@ -476,7 +482,7 @@ export function FileDetailClient({
           )}
 
           {/* Config Lifecycle settings button */}
-          {userCanManage && !isSoftDeleted && (
+          {isManager && !isSoftDeleted && (
             <Button
               variant="outline"
               onClick={() => setIsConfigOpen(true)}
@@ -488,7 +494,7 @@ export function FileDetailClient({
           )}
 
           {/* Mutating Dropdown Actions */}
-          {userCanManage && !isSoftDeleted && (
+          {isManager && !isSoftDeleted && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -582,6 +588,7 @@ export function FileDetailClient({
                     ) : (
                       <FilePreviewActions
                         fileId={file.id}
+                        version={file.version}
                         name={file.displayName}
                         mimeType={file.mimeType}
                         size={file.size}
@@ -606,7 +613,9 @@ export function FileDetailClient({
                     </div>
                   ) : (
                     <FilePreview
+                      key={file.version}
                       fileId={file.id}
+                      version={file.version}
                       name={file.displayName}
                       mimeType={file.mimeType}
                       size={file.size}
@@ -893,6 +902,7 @@ export function FileDetailClient({
                 fileId={file.id}
                 canViewHistory={false} // Using our dedicated dialog instead of nested tab
                 isReadOnly={file.isReadOnly || isSoftDeleted}
+                canEdit={canWriteNote}
                 className="w-full"
               />
             </TabsContent>
@@ -972,7 +982,7 @@ export function FileDetailClient({
       </div>
 
       {/* Dialogs */}
-      {userCanManage && !isSoftDeleted && (
+      {isManager && !isSoftDeleted && (
         <>
           <RenameDialog
             isOpen={isRenameOpen}

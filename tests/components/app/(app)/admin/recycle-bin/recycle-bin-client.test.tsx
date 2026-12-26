@@ -69,8 +69,7 @@ describe("<RecycleBinClient> (admin)", () => {
     expect(screen.getByTitle("alpha.pdf")).toBeInTheDocument();
     expect(screen.queryByTitle("beta.pdf")).not.toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "Search deleted files" }), "x");
-    // No search-specific empty message here (unlike the user trash page).
-    expect(screen.getByText("Recycle bin is empty")).toBeInTheDocument();
+    expect(screen.getByText("No matching deleted files")).toBeInTheDocument();
   });
 
   it("recovers a file for its owner", async () => {

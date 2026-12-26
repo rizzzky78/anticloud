@@ -142,11 +142,15 @@ export function JobsDrawer() {
                     <div>{getStatusBadge(job.status)}</div>
                   </div>
 
-                  {/* Progress Indicator for pending/running jobs */}
-                  {(job.status === "PENDING" || job.status === "RUNNING") && (
+                  {/* Progress Indicator for pending/running jobs and failed attempts awaiting a retry */}
+                  {(job.status === "PENDING" || job.status === "RUNNING" || job.status === "FAILED") && (
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
                       <Loader2 className="size-3.5 animate-spin" />
-                      {job.status === "PENDING" ? "Waiting in queue…" : "Processing…"}
+                      {job.status === "PENDING"
+                        ? "Waiting in queue…"
+                        : job.status === "RUNNING"
+                          ? "Processing…"
+                          : "Attempt failed. Trying again soon…"}
                     </p>
                   )}
 

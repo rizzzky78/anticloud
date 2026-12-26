@@ -277,6 +277,9 @@ describe("<JobsProvider> + <JobsDrawer>", () => {
       await mountWith(job({ id: "job-c", type: "COMPRESSION", status: "RUNNING" }));
       table["job-c"] = job({ id: "job-c", type: "COMPRESSION", status: "FAILED", error: "Unsupported codec" });
       await tick();
+      expect(toast.error).not.toHaveBeenCalled();
+      table["job-c"] = job({ id: "job-c", type: "COMPRESSION", status: "DEAD_LETTER", error: "Unsupported codec" });
+      await tick();
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith("Compression job failed", { description: "Unsupported codec" }),
       );

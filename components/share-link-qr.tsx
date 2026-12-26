@@ -15,16 +15,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** Copy text to the clipboard with a transient "copied" state. */
-export function useCopy(): [string | null, (key: string, text: string) => Promise<void>] {
+/** Copy text to the clipboard with a transient "copied" state; resolves to whether it worked. */
+export function useCopy(): [string | null, (key: string, text: string) => Promise<boolean>] {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = async (key: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(key);
       setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
+      return true;
     } catch {
       toast.error("Could not copy to clipboard");
+      return false;
     }
   };
   return [copied, copy];

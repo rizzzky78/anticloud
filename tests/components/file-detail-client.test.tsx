@@ -201,11 +201,15 @@ describe("<FileDetailClient>", () => {
       expect(screen.queryByRole("button", { name: "New version" })).not.toBeInTheDocument();
     });
 
-    it("a read-only lock removes management from a non-admin owner", () => {
-      renderDetail({ level: "ADMIN", role: "VIEWER", file: { isReadOnly: true } });
-      expect(screen.queryByRole("button", { name: "Configure file" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "More file actions" })).not.toBeInTheDocument();
+    it("a read-only lock leaves a non-admin owner the settings that can lift it", async () => {
+      const { user } = renderDetail({ level: "ADMIN", role: "VIEWER", file: { isReadOnly: true } });
+      expect(screen.getByRole("button", { name: "Configure file" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Compress File" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "More file actions" }));
+      const menu = await screen.findByRole("menu");
+      for (const name of ["Rename", "Move", "Replace Binary", "Delete File"]) {
+        expect(within(menu).getByRole("menuitem", { name })).toHaveAttribute("data-disabled");
+      }
     });
 
     it("a read-only lock keeps an ADMIN user managing but disables mutating items", async () => {

@@ -164,8 +164,8 @@ A few design rules fall out of this:
   and ZIP exports.
 - **Visibility modes** — `PUBLIC` / `PRIVATE`, optional **guest access**,
   **read-only** locks (mutations rejected until lifted), and
-  **mention-restricted** files (only mentioned users may access, regardless of
-  role).
+  **mention-restricted** public files (only mentioned users, people with their
+  own access and superadmins may open them).
 - **Unowned & orphaned files** — files can exist without an owner; when an owner
   account is deleted its files become _unowned_ (preserved per their visibility)
   rather than cascade-deleted.
@@ -176,8 +176,8 @@ A few design rules fall out of this:
 ### Collaboration
 
 - **Tags** with Redis-backed frequency autocomplete.
-- **@mentions** that notify users in-app — and double as the access grant for
-  mention-restricted files.
+- **@mentions** that notify users in-app — and open mention-restricted public
+  files. A mention does not open a private file.
 - **Real-time notifications** — shares, mentions, new versions, note edits and
   finished jobs arrive instantly over Server-Sent Events.
 - **Versioned notes** — every edit is a new revision with authorship recorded;
@@ -243,12 +243,11 @@ the whole account. [Notifications](<app/(app)/notifications/README.md>) surfaces
 mentions and collaborator activity, and anything deleted passes through the
 [Recycle Bin](<app/(app)/trash/README.md>) before it's gone for good.
 [Settings](<app/(app)/settings/README.md>) covers profile, theme, and signing
-out. Admins and superadmins get an additional console —
-[Users & Roles](<app/(app)/admin/users/README.md>),
+out. Admins and superadmins get
+[Users & Roles](<app/(app)/admin/users/README.md>). Superadmins also get
 [Audit Logs](<app/(app)/admin/audit/README.md>),
 [Background Jobs](<app/(app)/admin/jobs/README.md>), and a system-wide
-[Recycle Bin](<app/(app)/admin/recycle-bin/README.md>) — visible only to those
-roles.
+[Recycle Bin](<app/(app)/admin/recycle-bin/README.md>) — visible only to them.
 
 ## 🗺️ Pages
 

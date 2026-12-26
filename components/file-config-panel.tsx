@@ -337,8 +337,9 @@ export function FileConfigPanel({
                 Mention-Restricted Gating
               </label>
               <p className="text-xs text-muted-foreground leading-normal mt-1">
-                If checked, users without explicit permission grants must be
-                explicitly @mentioned in the file to view it.
+                If checked, a public file opens only for users who are
+                @mentioned in it or have access of their own. A mention does not
+                open a private file.
               </p>
             </div>
             <Switch

@@ -40,7 +40,7 @@ test.describe("sign-up", () => {
       password: "alllowercase1",
       confirm: "something-else",
     });
-    await expect(page.getByText("Only letters, numbers, underscores, and hyphens allowed")).toBeVisible();
+    await expect(page.getByText("Only letters, numbers, dots, and underscores allowed")).toBeVisible();
     await expect(page.getByText("Must contain at least one uppercase letter")).toBeVisible();
     await expect(page.getByText("Passwords do not match")).toBeVisible();
 

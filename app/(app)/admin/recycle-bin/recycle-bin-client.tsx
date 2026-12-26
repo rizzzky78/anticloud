@@ -156,10 +156,14 @@ export function RecycleBinClient({ initialFiles, initialCursor = null }: Recycle
                     <div className="flex flex-col items-center justify-center space-y-1">
                       <Trash2 className="size-8 text-muted-foreground/30 stroke-[1.5]" />
                       <span className="text-sm font-medium">
-                        Recycle bin is empty
+                        {searchTerm ? "No matching deleted files" : "Recycle bin is empty"}
                       </span>
                       <span className="text-xs text-muted-foreground/80">
-                        No soft-deleted files were found.
+                        {!searchTerm
+                          ? "No soft-deleted files were found."
+                          : more.hasMore
+                            ? "Only the files loaded so far were searched."
+                            : "Try another file name."}
                       </span>
                     </div>
                   </TableCell>

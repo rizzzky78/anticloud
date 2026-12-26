@@ -63,7 +63,7 @@ describe("Sign-up page", () => {
   });
 
   it.each([
-    ["username with spaces", { username: "ana lima" }, "Only letters, numbers, underscores, and hyphens allowed"],
+    ["username with spaces", { username: "ana lima" }, "Only letters, numbers, dots, and underscores allowed"],
     ["username over 30 chars", { username: "a".repeat(31) }, "Username must be at most 30 characters"],
     // "ana@example" passes the browser email check but not zod (no TLD).
     ["malformed email", { email: "ana@example" }, "Invalid email address"],

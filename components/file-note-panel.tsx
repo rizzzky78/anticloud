@@ -36,6 +36,8 @@ interface FileNotePanelProps {
   canViewHistory: boolean;
   /** Whether the file is read-only — disables the editor. */
   isReadOnly?: boolean;
+  /** Whether the viewer may write the note; others see it without an editor. */
+  canEdit?: boolean;
   className?: string;
 }
 
@@ -106,6 +108,7 @@ export function FileNotePanel({
   fileId,
   canViewHistory,
   isReadOnly = false,
+  canEdit = true,
   className,
 }: FileNotePanelProps) {
   const [tab, setTab] = React.useState<Tab>("editor");
@@ -120,6 +123,7 @@ export function FileNotePanel({
   const [history, setHistory] = React.useState<NoteSnapshot[]>([]);
   const [historyLoaded, setHistoryLoaded] = React.useState(false);
 
+  const isLocked = isReadOnly || !canEdit;
   const isDirty = draftBody !== (currentNote?.body ?? "");
 
   // ── Load current note on mount ─────────────────────────────────────────────
@@ -164,7 +168,7 @@ export function FileNotePanel({
 
   // ── Save handler ──────────────────────────────────────────────────────────
   async function handleSave() {
-    if (saving || isReadOnly || !isDirty) return;
+    if (saving || isLocked || !isDirty) return;
     setSaving(true);
     try {
       const saved = unwrap(await saveNote({ fileId, body: draftBody }));
@@ -255,9 +259,11 @@ export function FileNotePanel({
             placeholder={
               isReadOnly
                 ? "This file is read-only — notes cannot be edited."
-                : "Write a shared note for this file… (Ctrl+S to save)"
+                : !canEdit
+                  ? "No note yet. Only editors and mentioned people can write one."
+                  : "Write a shared note for this file… (Ctrl+S to save)"
             }
-            disabled={isReadOnly || saving}
+            disabled={isLocked || saving}
             className="min-h-[160px] flex-1 resize-none"
             aria-label="File note editor"
           />
@@ -294,7 +300,7 @@ export function FileNotePanel({
       </CardContent>
 
       {/* Footer: Save button (editor tab only) */}
-      {tab === "editor" && !isReadOnly && (
+      {tab === "editor" && !isLocked && (
         <CardFooter className="border-t border-foreground/5 pt-4 flex justify-end gap-2">
           <span className="text-xs text-muted-foreground mr-auto">
             {isDirty ? "Unsaved changes" : currentNote ? "Up to date" : ""}

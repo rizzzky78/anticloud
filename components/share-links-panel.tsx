@@ -235,8 +235,9 @@ export function ShareLinksPanel({ target, refreshKey = 0, copyBlockedReason = nu
       setLinks((prev) => [link, ...(prev ?? [])]);
       setForm(emptyControls(kind));
       setShowForm(false);
-      await copy(link.id, link.url);
-      toast.success(kind === "REQUEST" ? "Upload link created and copied" : "Link created and copied");
+      const isCopied = await copy(link.id, link.url);
+      const created = kind === "REQUEST" ? "Upload link created" : "Link created";
+      toast.success(isCopied ? `${created} and copied` : created);
     }, "Failed to create link");
 
   const handleEdit = () =>
@@ -257,8 +258,8 @@ export function ShareLinksPanel({ target, refreshKey = 0, copyBlockedReason = nu
       const link = unwrap(await regenerateShareLink({ linkId: regenTarget.id }));
       replace(link);
       setRegenTarget(null);
-      await copy(link.id, link.url);
-      toast.success("New link created and copied. The old one no longer works.");
+      const isCopied = await copy(link.id, link.url);
+      toast.success(`New link created${isCopied ? " and copied" : ""}. The old one no longer works.`);
     }, "Failed to regenerate link");
 
   const handleRevoke = () =>

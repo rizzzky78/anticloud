@@ -37,9 +37,10 @@ const profileSchema = z.object({
     .min(3, "Username must be at least 3 characters")
     .max(30, "Username must be at most 30 characters")
     .regex(
-      /^[a-zA-Z0-9_-]+$/,
-      "Letters, numbers, underscores, and hyphens only",
-    ),
+      /^[a-zA-Z0-9_.]+$/,
+      "Letters, numbers, dots, and underscores only",
+    )
+    .optional(),
 });
 
 export interface ProfileUser {
@@ -75,13 +76,18 @@ function ProfileCard({ user }: { user: ProfileUser }) {
     setUsername(user.username || "");
   }
 
-  const isDirty = name !== (user.name || "") || username !== (user.username || "");
+  const isUsernameChanged = username !== (user.username || "");
+  const isDirty = name !== (user.name || "") || isUsernameChanged;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors({});
 
-    const parsed = profileSchema.safeParse({ name, username });
+    // An unchanged username is not checked: accounts without one can still save their name.
+    const parsed = profileSchema.safeParse({
+      name,
+      username: isUsernameChanged ? username : undefined,
+    });
     if (!parsed.success) {
       const fieldErrors: typeof errors = {};
       parsed.error.issues.forEach((issue) => {
@@ -100,7 +106,7 @@ function ProfileCard({ user }: { user: ProfileUser }) {
       // checked `username` field, so both fields go in one request.
       const updates: { name?: string; username?: string } = {};
       if (name !== user.name) updates.name = name;
-      if (username !== user.username) updates.username = username;
+      if (isUsernameChanged) updates.username = username;
 
       if (Object.keys(updates).length > 0) {
         const { error } = await authClient.updateUser(updates);
@@ -171,7 +177,7 @@ function ProfileCard({ user }: { user: ProfileUser }) {
                 <FieldError id="username-error">{errors.username}</FieldError>
               ) : (
                 <FieldDescription id="username-hint" className="text-xs">
-                  3–30 letters, numbers, underscores or hyphens.
+                  3–30 letters, numbers, dots or underscores.
                 </FieldDescription>
               )}
             </Field>

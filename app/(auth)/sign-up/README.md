@@ -25,7 +25,7 @@ Fill in name, username, email, and a password (confirmed twice) and submit to re
 
 ## States & feedback
 
-- Inline errors per field: minimum name length, username format (letters/numbers/underscore/hyphen only), valid email, password complexity (8+ characters, one uppercase letter, one number), and matching passwords.
+- Inline errors per field: minimum name length, username format (letters/numbers/dot/underscore only), valid email, password complexity (12+ characters, one uppercase letter, one number), and matching passwords.
 - A destructive alert appears if sign-up attempts are rate-limited.
 - A toast reports a generic failure if registration doesn't succeed.
 - The submit button shows a spinner and "Creating account…" while submitting.

@@ -231,8 +231,9 @@ export function FileMentions({
 
         {isMentionRestricted && (
           <p className="text-xs text-muted-foreground leading-normal bg-muted/50 p-2 rounded border border-border mt-1">
-            ℹ️ Access to this file is gated: only users mentioned here or who
-            have explicit permission grants can view it.
+            ℹ️ Access to this file is gated: while it is public, only users
+            mentioned here or with access of their own can view it. A mention
+            does not open a private file.
           </p>
         )}
       </div>

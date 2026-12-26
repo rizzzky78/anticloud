@@ -58,6 +58,10 @@ const toolItems = [
 
 const adminNavItems = [
   { title: "Users & Roles", url: "/admin/users", icon: <UsersIcon /> },
+];
+
+/** Pages that answer "not found" to everyone below SUPERADMIN. */
+const superadminNavItems = [
   { title: "Recycle Bin", url: "/admin/recycle-bin", icon: <Trash2Icon /> },
   { title: "Jobs", url: "/admin/jobs", icon: <BriefcaseIcon /> },
   { title: "Quarantine", url: "/admin/quarantine", icon: <ShieldAlertIcon /> },
@@ -84,8 +88,8 @@ export function AppSidebar({
   const currentUser = user;
 
   const isGuest = !currentUser;
-  const isAdmin =
-    currentUser?.role === "ADMIN" || currentUser?.role === "SUPERADMIN";
+  const isSuperadmin = currentUser?.role === "SUPERADMIN";
+  const isAdmin = isSuperadmin || currentUser?.role === "ADMIN";
 
   const currentFolderPath = searchParams.get("folderPath") ?? "/";
 
@@ -145,7 +149,7 @@ export function AppSidebar({
 
           <NavMain label="Tools" items={toolItems.map((item) => ({ ...item, disabled: isGuest }))} />
 
-          {isAdmin && <NavMain label="Admin" items={adminNavItems} />}
+          {isAdmin && <NavMain label="Admin" items={isSuperadmin ? [...adminNavItems, ...superadminNavItems] : adminNavItems} />}
 
           {!isGuest && (
           <NavSecondary
