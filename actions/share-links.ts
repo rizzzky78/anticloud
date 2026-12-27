@@ -245,7 +245,7 @@ const shareByEmailSchema = z.object({
  */
 export const shareByEmail = safeAction(async (
   payload: unknown,
-): Promise<{ sent: string[]; failed: string[] }> => {
+): Promise<{ sent: string[]; failed: string[]; failedReason?: string | null }> => {
   const input = shareByEmailSchema.parse(payload);
   return call(
     api.POST("/api/v1/share-links/email", {

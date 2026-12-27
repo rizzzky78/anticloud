@@ -61,11 +61,14 @@ describe("<GoogleDriveSettings>", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("shows the same empty state when the status request fails", async () => {
-    vi.mocked(getDriveStatus).mockResolvedValue(fail("UNAUTHORIZED", "Sign in required"));
-    setup(<GoogleDriveSettings />);
-    expect(await screen.findByText("No integrations available")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  it("says when the status request fails, and loads again on request", async () => {
+    vi.mocked(getDriveStatus).mockResolvedValueOnce(fail("INTERNAL", "Database unavailable"));
+    vi.mocked(getDriveStatus).mockResolvedValue(ok(status()));
+    const { user } = setup(<GoogleDriveSettings />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByText("No integrations available")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Not connected")).toBeInTheDocument();
   });
 
   it("offers Connect when not connected", async () => {

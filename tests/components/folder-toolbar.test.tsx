@@ -41,6 +41,7 @@ function renderBar(p: Partial<Props> = {}) {
       currentFolderPath="/projects/q3"
       folderPaths={["/projects/q3", "/projects/q3/raw", "/archive/2025", "/docs"]}
       canUpload
+      canCreateFolder
       canManage
       ownerName="Alice"
       isOwner
@@ -71,6 +72,11 @@ describe("<FolderToolbar>", () => {
     renderBar({ canManage: false, isOwner: false });
     expect(screen.getByRole("button", { name: /New folder/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Folder actions" })).not.toBeInTheDocument();
+  });
+
+  it("guests who may upload cannot create folders", () => {
+    renderBar({ canCreateFolder: false, canManage: false, isOwner: false });
+    expect(screen.queryByRole("button", { name: /New folder/ })).not.toBeInTheDocument();
   });
 
   it("creates a folder and navigates into it", async () => {

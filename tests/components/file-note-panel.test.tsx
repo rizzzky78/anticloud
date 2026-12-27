@@ -118,11 +118,13 @@ describe("<FileNotePanel>", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
-  it("toasts when loading fails", async () => {
-    vi.mocked(getCurrentNote).mockResolvedValue(fail("FORBIDDEN", "You cannot view this file"));
-    setup(<FileNotePanel fileId="f1" canViewHistory={false} />);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You cannot view this file"));
-    expect(editor()).toHaveValue("");
+  it("offers no editor when loading fails, and loads again on request", async () => {
+    vi.mocked(getCurrentNote).mockResolvedValueOnce(fail("INTERNAL", "Database unavailable"));
+    const { user } = setup(<FileNotePanel fileId="f1" canViewHistory={false} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The note could not be loaded");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByDisplayValue("Hello team")).toBeInTheDocument();
   });
 
   it("owners/admins can browse history, newest first, refetched after a save", async () => {

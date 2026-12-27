@@ -58,7 +58,7 @@ describe("<ShareEmailPanel>", () => {
     await user.type(to(), "ok@example.com nope{Enter}");
     expect(screen.getByRole("button", { name: "Remove ok@example.com" })).toBeInTheDocument();
     expect(to()).toHaveValue("nope");
-    expect(toast.error).toHaveBeenCalledWith("Not a valid email: nope");
+    expect(toast.error).toHaveBeenCalledWith("Not a valid email: nope", { id: "share-email-invalid" });
   });
 
   it("splits a pasted list into recipients", async () => {
@@ -146,13 +146,15 @@ describe("<ShareEmailPanel>", () => {
   });
 
   it("keeps failed recipients for a retry and does not call onSent when none were sent", async () => {
-    vi.mocked(shareByEmail).mockResolvedValue(ok({ sent: [], failed: ["a@x.io"] }));
+    vi.mocked(shareByEmail).mockResolvedValue(ok({ sent: [], failed: ["a@x.io"], failedReason: "Too many emails sent" }));
     const onSent = vi.fn();
     const { user } = await renderReady(<ShareEmailPanel target={FILE} onSent={onSent} />);
     await user.type(to(), "a@x.io{Enter}");
     await user.type(screen.getByLabelText("Message (optional)"), "hi");
     await user.click(screen.getByRole("button", { name: /Send link/ }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not send to a@x.io"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Could not send to a@x.io", { description: "Too many emails sent" }),
+    );
     expect(toast.success).not.toHaveBeenCalled();
     expect(onSent).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Remove a@x.io" })).toBeInTheDocument();
@@ -165,7 +167,7 @@ describe("<ShareEmailPanel>", () => {
     await user.type(to(), "bad");
     await user.click(screen.getByRole("button", { name: /Send link/ }));
     expect(shareByEmail).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith("Not a valid email: bad");
+    expect(toast.error).toHaveBeenCalledWith("Not a valid email: bad", { id: "share-email-invalid" });
   });
 
   it("toasts a server error", async () => {

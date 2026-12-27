@@ -127,7 +127,7 @@ describe("<FolderDedicationFields>", () => {
     await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
     expect(picker()).toHaveTextContent("Bob Builder");
     expect(screen.getByRole("combobox", { name: "Their access" })).toHaveTextContent("Editor");
-    expect(screen.getByText("Can also upload, replace and create subfolders. Only you can change these settings.")).toBeInTheDocument();
+    expect(screen.getByText("Can also upload, replace and create subfolders. Only the folder owner and superadmins can change these settings.")).toBeInTheDocument();
     expect(screen.getByText(/Only you, Bob Builder, people this folder/)).toBeInTheDocument();
   });
 
@@ -163,11 +163,11 @@ describe("<FolderDedicationFields>", () => {
     await user.click(screen.getByRole("combobox", { name: "Their access" }));
     await user.click(await screen.findByRole("option", { name: "Manager" }));
     expect(changes.at(-1)!.role).toBe("ADMIN");
-    expect(screen.getByText("Can also rename, move, delete and share. Only you can change these settings.")).toBeInTheDocument();
+    expect(screen.getByText("Can also rename, move, delete and share. Only the folder owner and superadmins can change these settings.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("combobox", { name: "Their access" }));
     await user.click(await screen.findByRole("option", { name: "Viewer" }));
-    expect(screen.getByText("Can open and download files. Only you can change these settings.")).toBeInTheDocument();
+    expect(screen.getByText("Can open and download files. Only the folder owner and superadmins can change these settings.")).toBeInTheDocument();
   });
 
   it("removes the dedication, keeping the other settings", async () => {

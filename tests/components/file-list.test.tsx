@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
+import { subDays } from "date-fns";
 import { toast } from "sonner";
 import { bulkSoftDeleteFiles } from "@/actions/file-config";
 import { getJob } from "@/actions/jobs";
@@ -33,7 +34,9 @@ vi.mock("@/actions/share-links", () => ({
 
 const OWNER = "u-owner";
 const mine = fileEntry({ id: "a", displayName: "mine.pdf" });
-const mine2 = fileEntry({ id: "b", displayName: "mine2.txt", mimeType: "text/plain" });
+/** Sections follow the creation date in the viewer's time zone, not the server's key. */
+const yesterday = subDays(new Date(), 1).toISOString();
+const mine2 = fileEntry({ id: "b", displayName: "mine2.txt", mimeType: "text/plain", createdAt: yesterday });
 const theirs = fileEntry({ id: "c", displayName: "theirs.pdf", ownerId: "u-other", canManage: false });
 const buckets = [
   { key: "today", label: "Today", files: [mine, theirs] },

@@ -238,7 +238,7 @@ describe("<SlidesPreview>", () => {
     return previewer;
   }
 
-  it("renders every slide as a 16:9 list and scrubs links", async () => {
+  it("renders every slide as a list at its own height and scrubs links", async () => {
     fetchMock.mockResolvedValue(bytes("pptx"));
     const previewer = stubPreviewer(`<div class="slide"><p>Slide one</p>${UNTRUSTED_LINKS}</div>`);
     setup(<SlidesPreview src="/api/files/s1" />);
@@ -247,7 +247,7 @@ describe("<SlidesPreview>", () => {
     await waitFor(() => expect(linkState(slide.closest(".slide") as HTMLElement)).toEqual(SCRUBBED));
 
     // jsdom has no layout (clientWidth 0), so the 280px minimum applies.
-    expect(init).toHaveBeenCalledWith(expect.any(HTMLDivElement), { width: 280, height: 158, mode: "list" });
+    expect(init).toHaveBeenCalledWith(expect.any(HTMLDivElement), { width: 280, mode: "list" });
   });
 
   it("reports a presentation that cannot be rendered", async () => {

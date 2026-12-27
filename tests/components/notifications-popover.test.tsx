@@ -105,11 +105,22 @@ describe("<NotificationsPopover>", () => {
 
   it("marks a file-less notification as read without navigating", async () => {
     vi.mocked(markAsRead).mockResolvedValue(ok({}) as never);
+    vi.mocked(getNotifications).mockResolvedValue(ok({ notifications: [note("n2", { file: null })] }) as never);
     const { user } = setup(<NotificationsPopover />);
     await user.click(bell());
     await user.click(await screen.findByRole("button", { name: /Message n2/ }));
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+    expect(markAsRead).toHaveBeenCalledWith({ notificationId: "n2" });
     expect(routerMock.push).not.toHaveBeenCalled();
+  });
+
+  it("does not mark an already read notification again", async () => {
+    const { user } = setup(<NotificationsPopover />);
+    await user.click(bell());
+    await user.click(await screen.findByRole("button", { name: /Message n2/ }));
+    await waitFor(() => expect(screen.queryByText("Message n2")).not.toBeInTheDocument());
+    expect(markAsRead).not.toHaveBeenCalled();
+    expect(routerMock.refresh).not.toHaveBeenCalled();
   });
 
   it("toasts a failed mark-as-read", async () => {

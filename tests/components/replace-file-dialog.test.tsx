@@ -37,7 +37,7 @@ describe("<ReplaceFileDialog>", () => {
     const f = newFile();
     await user.upload(input, f);
     expect(screen.getByText("v2.pdf")).toBeInTheDocument();
-    expect(screen.getByText("1.00 MB")).toBeInTheDocument();
+    expect(screen.getByText("1 MB")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Replace content" }));
     const xhr = FakeXhr.last;
     expect(xhr.method).toBe("PUT");

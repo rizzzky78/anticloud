@@ -328,7 +328,7 @@ describe("<FileDetailClient>", () => {
   describe("preview", () => {
     it("embeds PDFs without the toolbar", () => {
       renderDetail();
-      expect(screen.getByTitle("report.pdf preview")).toHaveAttribute("src", "/api/files/file-123#toolbar=0");
+      expect(screen.getByTitle("report.pdf preview")).toHaveAttribute("src", "/api/files/file-123?v=1#toolbar=0");
     });
 
     it("offers Expand and Open in new tab for previewable files", async () => {
@@ -336,7 +336,7 @@ describe("<FileDetailClient>", () => {
       expect(screen.getByRole("link", { name: "Open preview in new tab" })).toHaveAttribute("href", "/view/file-123");
       await user.click(screen.getByRole("button", { name: "Expand preview" }));
       const dialog = await screen.findByRole("dialog", { name: "report.pdf" });
-      expect(within(dialog).getByTitle("report.pdf preview")).toHaveAttribute("src", "/api/files/file-123#toolbar=0");
+      expect(within(dialog).getByTitle("report.pdf preview")).toHaveAttribute("src", "/api/files/file-123?v=1#toolbar=0");
     });
 
     it("explains when a text file is too large to preview, without preview actions", () => {
@@ -347,7 +347,7 @@ describe("<FileDetailClient>", () => {
 
     it("uses the image viewer for images", () => {
       renderDetail({ file: { mimeType: "image/png", displayName: "cat.png" } });
-      expect(screen.getByRole("img", { name: "cat.png" })).toHaveAttribute("src", "/api/files/file-123");
+      expect(screen.getByRole("img", { name: "cat.png" })).toHaveAttribute("src", "/api/files/file-123?v=1");
     });
 
     it("fetches text content for JSON files", async () => {

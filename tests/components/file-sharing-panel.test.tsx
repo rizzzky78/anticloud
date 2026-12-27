@@ -86,7 +86,7 @@ describe("<FileSharingPanel>", () => {
   it("summarises public access and the mention gate", async () => {
     renderPanel({ file: file({ visibility: "PUBLIC", isMentionRestricted: true }) });
     expect(screen.getByText("Public Access Link")).toBeInTheDocument();
-    expect(screen.getByText(/including visitors who are not signed in/)).toBeInTheDocument();
+    expect(screen.getByText(/Only signed-in people who are mentioned on this file/)).toBeInTheDocument();
     expect(screen.getByText("Mention Gate On")).toBeInTheDocument();
     await screen.findByText(/No explicit user access/);
   });
@@ -176,7 +176,7 @@ describe("<FileSharingPanel>", () => {
     expect(Date.parse(arg.expiresAt) - before).toBeGreaterThanOrEqual(30 * 86_400_000);
 
     pending.resolve(ok({ success: true }) as never);
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Shared with Carol Chen as Editor"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Shared with Carol Chen"));
     expect(onSuccess).toHaveBeenCalled();
     expect(getFilePermissions).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.getByRole("button", { name: /Search by name, email, or username/ })).toBeInTheDocument());

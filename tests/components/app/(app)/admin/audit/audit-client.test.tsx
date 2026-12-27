@@ -119,9 +119,9 @@ describe("<AuditClient>", () => {
     await user.click(screen.getByRole("button", { name: "Apply filters" }));
     expect(screen.getByRole("button", { name: "Apply filters" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
-    expect(document.querySelectorAll("tr.animate-pulse")).toHaveLength(5);
+    expect(document.querySelectorAll(".animate-pulse > div")).toHaveLength(5);
     pending.resolve(page([log({ id: "l1" })], 1, 1));
-    await waitFor(() => expect(document.querySelectorAll("tr.animate-pulse")).toHaveLength(0));
+    await waitFor(() => expect(document.querySelectorAll(".animate-pulse > div")).toHaveLength(0));
   });
 
   it("toasts a failed search and keeps the current rows", async () => {

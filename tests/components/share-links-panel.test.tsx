@@ -249,13 +249,16 @@ describe("<ShareLinksPanel>", () => {
     expect(screen.queryByText("Downloaded")).not.toBeInTheDocument();
   });
 
-  it("shows an empty activity state when there is none or it fails", async () => {
+  it.each([
+    ["there is none", ok([]), "No activity yet."],
+    ["it cannot be loaded", fail("FORBIDDEN", "no"), /Activity could not be loaded/],
+  ])("says so when %s in the activity", async (_case, result, text) => {
     vi.mocked(listShareLinks).mockResolvedValue(ok([link()]));
-    vi.mocked(getShareLinkActivity).mockResolvedValue(fail("FORBIDDEN", "no"));
+    vi.mocked(getShareLinkActivity).mockResolvedValue(result);
     const { user } = setup(<ShareLinksPanel target={{ kind: "FILE", fileId: "f1" }} />);
     await screen.findByText("Vendor review");
     await user.click(within(await openMenu(user, "Vendor review")).getByRole("menuitem", { name: "Activity" }));
-    expect(await screen.findByText("No activity yet.")).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
   it("edits a link's settings with keep-current defaults", async () => {

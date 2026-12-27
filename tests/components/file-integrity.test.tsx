@@ -44,10 +44,11 @@ describe("<FileIntegrity>", () => {
     expect(screen.queryByTitle("Copy checksum")).not.toBeInTheDocument();
   });
 
-  it("treats a failed request like a missing checksum", async () => {
+  it("tells a failed request apart from a missing checksum", async () => {
     vi.mocked(getFileIntegrity).mockResolvedValue(fail("FORBIDDEN", "No access"));
     render(<FileIntegrity fileId="f1" version={1} />);
-    expect(await screen.findByText("Not computed yet for this file.")).toBeInTheDocument();
+    expect(await screen.findByText(/The checksum could not be loaded/)).toBeInTheDocument();
+    expect(screen.queryByText("Not computed yet for this file.")).not.toBeInTheDocument();
   });
 
   it("lists identical files with links, folder and owner", async () => {
