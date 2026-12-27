@@ -76,6 +76,7 @@ pub struct SaveNoteBody {
 )]
 pub async fn save_note(
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Guest>,
     State(db): State<PgPool>,
     State(redis): State<RedisHandle>,
     ClientIp(ip): ClientIp,

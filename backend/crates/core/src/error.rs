@@ -138,6 +138,12 @@ impl AppError {
         )
     }
 
+    /// `403 FORBIDDEN`: the file has an access password this browser has not entered yet.
+    #[must_use]
+    pub fn file_locked() -> Self {
+        Self::forbidden("This file is password-protected. Enter its password first")
+    }
+
     /// `500 INTERNAL`: the client sees a generic message, `source` is kept for the logs.
     pub fn internal(source: impl Into<anyhow::Error>) -> Self {
         Self {

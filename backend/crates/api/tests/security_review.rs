@@ -439,6 +439,80 @@ async fn a_locked_file_hides_its_note_versions_and_access_list(db: PgPool) {
     drop_bucket(&ctx).await;
 }
 
+/// An editor changes nothing on a file whose password they have not entered: note, tags,
+/// version restore (both routes) and content. With the password, and for the owner, all work.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_locked_file_refuses_changes_until_the_password_is_entered(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (editor, editor_cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (id, key) = file(&ctx, &owner, "/", "locked.txt", b"locked").await;
+    let grant = json!({ "targetUserId": editor, "role": "EDITOR" });
+    let uri = format!("/api/v1/files/{id}/permissions");
+    assert_eq!(status(&app, "POST", &uri, &cookie, &grant).await, StatusCode::OK);
+    let password = json!({ "password": "correct horse" });
+    let uri = format!("/api/v1/files/{id}/password");
+    assert_eq!(
+        status(&app, "PUT", &uri, &cookie, &password).await,
+        StatusCode::OK
+    );
+
+    let change = async |cookie: &str| {
+        let (first, _) = version(&ctx, &id, 101, b"first").await;
+        let (second, _) = version(&ctx, &id, 102, b"second").await;
+        let calls = [
+            ("PUT", format!("/api/v1/files/{id}/note"), json!({ "body": "x" })),
+            (
+                "POST",
+                format!("/api/v1/files/{id}/tags"),
+                json!({ "value": "x" }),
+            ),
+            ("DELETE", format!("/api/v1/files/{id}/tags/x"), Value::Null),
+            (
+                "POST",
+                format!("/api/v1/files/{id}/versions/{first}/restore"),
+                Value::Null,
+            ),
+            ("POST", format!("/api/v1/versions/{second}/restore"), Value::Null),
+        ];
+        let mut codes = Vec::new();
+        for (method, uri, body) in calls {
+            codes.push(status(&app, method, &uri, cookie, &body).await);
+        }
+        let replace = request("PUT", &format!("/api/files/{id}/replace"), Some(cookie))
+            .header("content-type", "text/plain")
+            .header("content-length", 3)
+            .body(Body::from("new"))
+            .unwrap();
+        codes.push(send(&app, replace).await.status());
+        sqlx::query(r#"DELETE FROM file_version WHERE "fileId" = $1 AND version > 100"#)
+            .bind(&id)
+            .execute(&ctx.db)
+            .await
+            .unwrap();
+        codes
+    };
+    assert_eq!(change(&editor_cookie).await, [StatusCode::FORBIDDEN; 6]);
+    let unchanged: (String, i64, i64) = sqlx::query_as(
+        r#"SELECT "objectKey", (SELECT count(*) FROM file_note), (SELECT count(*) FROM file_tag)
+        FROM file WHERE id = $1"#,
+    )
+    .bind(&id)
+    .fetch_one(&ctx.db)
+    .await
+    .unwrap();
+    assert_eq!(unchanged, (key, 0, 0));
+
+    let uri = format!("/api/v1/files/{id}/unlock");
+    let unlocked = call(&app, "POST", &uri, &editor_cookie, &password).await;
+    let set = unlocked.headers()[header::SET_COOKIE].to_str().unwrap();
+    let with_unlock = format!("{editor_cookie}; {}", set.split(';').next().unwrap());
+    assert_eq!(change(&with_unlock).await, [StatusCode::OK; 6]);
+    assert_eq!(change(&cookie).await, [StatusCode::OK; 6]);
+    drop_bucket(&ctx).await;
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn promoting_needs_access_to_both_files_and_swaps_the_checksum(db: PgPool) {
     let ctx = ctx(db, &[]).await;

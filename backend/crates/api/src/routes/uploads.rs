@@ -16,6 +16,7 @@ use anticloud_core::content::{
     replace_file, set_avatar, upload_file,
 };
 use anticloud_core::error::{AppError, AppErrorCode};
+use anticloud_core::file_password::unlock_cookie_name;
 use anticloud_core::rate_limit::{REPLACE_RATE_LIMIT, UPLOAD_RATE_LIMIT};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -32,7 +33,7 @@ use tokio_util::io::StreamReader;
 
 use crate::AppState;
 use crate::error::ApiError;
-use crate::extract::{ClientIp, CurrentUser};
+use crate::extract::{ClientIp, CurrentUser, cookie};
 
 /// An upload that receives no bytes for this long is aborted.
 pub const IDLE_READ_TIMEOUT: Duration = Duration::from_secs(60);
@@ -163,6 +164,7 @@ pub struct Replaced {
     responses(
         (status = 200, description = "Replaced", body = Replaced),
         (status = 400, description = "Invalid size, content type or quota exceeded", body = anticloud_core::error::ApiErrorBody),
+        (status = 403, description = "The file's password has not been entered", body = anticloud_core::error::ApiErrorBody),
         (status = 404, description = "Missing file or caller below EDITOR", body = anticloud_core::error::ApiErrorBody),
         (status = 409, description = "Concurrent replace", body = anticloud_core::error::ApiErrorBody),
         (status = 423, description = "File is read-only", body = anticloud_core::error::ApiErrorBody),
@@ -185,6 +187,7 @@ pub async fn replace(
         ip: &ip,
         content_length: header_str(&headers, "content-length"),
         content_type: header_str(&headers, "content-type"),
+        unlock_cookie: cookie(&headers, &unlock_cookie_name(&id)),
     };
     match replace_file(&state.0, request, body_reader(body)).await {
         Ok(version) => Json(Replaced { id, version }).into_response(),

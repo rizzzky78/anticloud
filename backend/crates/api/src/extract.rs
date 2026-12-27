@@ -248,7 +248,8 @@ where
 
 /// [`FileAccess`] that also covers the file's access password: `403 FORBIDDEN` while a caller
 /// below `ADMIN` level has not unlocked the file in this browser. For every route that reveals
-/// what the locked detail page hides (note, versions, access list, checksum, Drive copy).
+/// what the locked detail page hides (note, versions, access list, checksum, Drive copy) or
+/// changes it (note, tags, version restore).
 #[derive(Debug, Clone)]
 pub struct UnlockedFile<M: MinRole>(pub FileAccess<M>);
 
@@ -264,23 +265,31 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let access = FileAccess::<M>::from_request_parts(parts, state).await?;
-        let file = File::find(&PgPool::from_ref(state), &access.file_id)
-            .await?
-            .ok_or_else(|| AppError::not_found("File not found"))?;
-        let locked = is_file_locked(
-            &file.id,
-            file.access_password_hash.as_deref(),
-            access.level,
-            cookie(&parts.headers, &unlock_cookie_name(&file.id)),
-            &Arc::<Config>::from_ref(state).better_auth_secret,
-        );
-        if locked {
-            return Err(ApiError(AppError::forbidden(
-                "This file is password-protected. Enter its password first",
-            )));
-        }
+        let db = PgPool::from_ref(state);
+        let config = Arc::<Config>::from_ref(state);
+        assert_unlocked(&db, &config, &parts.headers, &access.file_id, access.level).await?;
         Ok(Self(access))
     }
+}
+
+/// The check of [`UnlockedFile`], for routes without the file id in their path: `level` is the
+/// caller's resolved level on the file.
+pub(crate) async fn assert_unlocked(
+    db: &PgPool,
+    config: &Config,
+    headers: &HeaderMap,
+    file_id: &str,
+    level: Role,
+) -> Result<(), AppError> {
+    let file = File::find(db, file_id)
+        .await?
+        .ok_or_else(|| AppError::not_found("File not found"))?;
+    let unlock = cookie(headers, &unlock_cookie_name(file_id));
+    let hash = file.access_password_hash.as_deref();
+    if is_file_locked(file_id, hash, level, unlock, &config.better_auth_secret) {
+        return Err(AppError::file_locked());
+    }
+    Ok(())
 }
 
 /// Trusted client address from `X-Client-IP` (set by the Caddy gateway), or `"unknown"`.

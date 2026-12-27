@@ -671,6 +671,16 @@
               }
             }
           },
+          "403": {
+            "description": "The file's password has not been entered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Missing file or caller below EDITOR",
             "content": {

@@ -6,7 +6,7 @@
 //! Handlers only extract, call one `core` service and map the result; every access decision
 //! and cache bust happens in the service. Mutations return the TS action's `data` shape.
 
-use anticloud_core::access::AccessUser;
+use anticloud_core::access::{self, AccessUser};
 use anticloud_core::duplicates::{FileIntegrity, file_integrity};
 use anticloud_core::error::AppError;
 use anticloud_core::files::compress::{self, JobIdResult};
@@ -17,7 +17,7 @@ use anticloud_core::files::list::{self, DeletedFilePage, ListOptions};
 use anticloud_core::files::meta::{FileDetail, PublicFileView, file_detail, public_file_view};
 use anticloud_core::files::usage::{StorageSummary, storage_summary};
 use anticloud_core::files::{Actor, FileIdResult, FilePage, FileSort, SortDir, mutate};
-use anticloud_core::model::Visibility;
+use anticloud_core::model::{Role, Visibility};
 use anticloud_core::paths::folder_path_param;
 use anticloud_core::scan::ScanPolicy;
 use anticloud_core::search::SearchPage;
@@ -38,7 +38,8 @@ use super::search::{SearchQuery, search_page};
 use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::{
-    ClientIp, CurrentUser, Guest, MaybeUser, UnlockedFile, ValidJson, ValidQuery, Viewer, cookie,
+    ClientIp, CurrentUser, Editor, Guest, MaybeUser, UnlockedFile, ValidJson, ValidQuery, Viewer,
+    assert_unlocked, cookie,
 };
 
 /// File routes.
@@ -632,6 +633,7 @@ async fn list_versions(
 async fn restore_version(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Editor>,
     ip: ClientIp,
     Path((id, vid)): Path<(String, String)>,
 ) -> ApiResult<Json<RestoreResult>> {
@@ -662,11 +664,16 @@ async fn restore_version_by_id(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     ip: ClientIp,
+    headers: HeaderMap,
     Path(vid): Path<String>,
 ) -> ApiResult<Json<RestoreResult>> {
-    let file_id = versions::version_file_id(&state.0.db, &vid).await?;
+    let ctx = &state.0;
+    let file_id = versions::version_file_id(&ctx.db, &vid).await?;
+    let caller = Some(access_user(&user));
+    let level = access::require(&ctx.db, &ctx.redis, caller, &file_id, Role::Editor).await?;
+    assert_unlocked(&ctx.db, &ctx.config, &headers, &file_id, level).await?;
     Ok(Json(
-        versions::restore_version(&state.0, &actor(&user, &ip), &file_id, &vid).await?,
+        versions::restore_version(ctx, &actor(&user, &ip), &file_id, &vid).await?,
     ))
 }
 

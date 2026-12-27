@@ -11,6 +11,7 @@ use tokio::io::AsyncRead;
 use crate::access::{AccessUser, access_for, assert_can_upload, assert_not_read_only};
 use crate::audit::{AuditAction, AuditEntry, AuditTarget, record};
 use crate::cache::del;
+use crate::content::read::locked;
 use crate::ctx::Ctx;
 use crate::drive;
 use crate::duplicates::{DuplicateFile, find_duplicates};
@@ -370,10 +371,13 @@ pub struct ReplaceRequest<'a> {
     pub content_length: Option<&'a str>,
     /// Raw `Content-Type`; invalid or absent keeps the file's current type.
     pub content_type: Option<&'a str>,
+    /// The caller's `ac_file_<id>` cookie.
+    pub unlock_cookie: Option<&'a str>,
 }
 
 /// Replace a file's content, keeping the previous binary as a version. Missing files and
-/// callers below EDITOR both get `404 Not found` (no enumeration); read-only files `423`.
+/// callers below EDITOR both get `404 Not found` (no enumeration); a password the caller has not
+/// entered yet is `403`, a read-only file `423`.
 /// Returns the new version number.
 pub async fn replace_file<R: AsyncRead + Unpin + Send>(
     ctx: &Ctx,
@@ -385,9 +389,12 @@ pub async fn replace_file<R: AsyncRead + Unpin + Send>(
         .await?
         .filter(|f| f.deleted_at.is_none())
         .ok_or_else(not_found)?;
-    let level = access_for(&ctx.db, &ctx.redis, Some(req.actor), req.file_id).await?;
-    if !level.is_some_and(|l| l.at_least(Role::Editor)) {
-        return Err(not_found());
+    let level = access_for(&ctx.db, &ctx.redis, Some(req.actor), req.file_id)
+        .await?
+        .filter(|l| l.at_least(Role::Editor))
+        .ok_or_else(not_found)?;
+    if locked(&file, level, req.unlock_cookie, &ctx.config.better_auth_secret) {
+        return Err(AppError::file_locked());
     }
     assert_not_read_only(file.is_read_only, req.actor.role)?;
     let limit = check_rate_limit(&ctx.redis, &replace_key(req.actor.id), REPLACE_RATE_LIMIT).await?;

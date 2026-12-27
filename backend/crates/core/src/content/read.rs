@@ -45,7 +45,8 @@ pub async fn readable_file(
     Ok(Some((file, level)))
 }
 
-fn locked(file: &File, level: Role, unlock_cookie: Option<&str>, secret: &SecretString) -> bool {
+/// Whether the caller must still enter the file's password.
+pub(super) fn locked(file: &File, level: Role, unlock_cookie: Option<&str>, secret: &SecretString) -> bool {
     is_file_locked(
         &file.id,
         file.access_password_hash.as_deref(),

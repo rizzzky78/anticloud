@@ -16,7 +16,7 @@ use validator::Validate;
 use super::notifications::Success;
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{ClientIp, CurrentUser, ValidJson, ValidQuery};
+use crate::extract::{ClientIp, CurrentUser, Guest, UnlockedFile, ValidJson, ValidQuery};
 
 /// Tag routes.
 pub fn router() -> Router<AppState> {
@@ -64,6 +64,7 @@ pub struct AddTagBody {
 )]
 pub async fn add_tag(
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Guest>,
     State(db): State<PgPool>,
     State(redis): State<RedisHandle>,
     ClientIp(ip): ClientIp,
@@ -85,6 +86,7 @@ pub async fn add_tag(
 )]
 pub async fn remove_tag(
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Guest>,
     State(db): State<PgPool>,
     State(redis): State<RedisHandle>,
     ClientIp(ip): ClientIp,
