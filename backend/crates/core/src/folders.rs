@@ -18,7 +18,7 @@ use crate::access::{AccessUser, access_for, assert_can_upload, folder_access, in
 use crate::audit::{AuditAction, AuditTarget};
 use crate::ctx::Ctx;
 use crate::drive;
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppErrorCode, AppResult};
 use crate::files::index::bump_search_epoch;
 use crate::files::list::list_user_folder_paths;
 use crate::files::meta::bust_all_file_meta;
@@ -638,6 +638,33 @@ pub async fn configure_folder(
     Ok(Success { success: true })
 }
 
+/// `423 READ_ONLY` when a live file below `path` is read-only and the caller is not a superadmin:
+/// a folder change must not do what the file itself refuses. Call it under the tree lock.
+async fn assert_no_read_only_files(
+    conn: &mut PgConnection,
+    actor: &Actor<'_>,
+    path: &str,
+    below: &str,
+) -> AppResult<()> {
+    if actor.role == Role::Superadmin {
+        return Ok(());
+    }
+    let count = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM file
+        WHERE "isReadOnly" AND "deletedAt" IS NULL AND ("folderPath" = $1 OR starts_with("folderPath", $2))"#,
+        path,
+        below
+    )
+    .fetch_one(conn)
+    .await?;
+    let message = match count {
+        0 => return Ok(()),
+        1 => "This folder contains a read-only file. Turn off read-only on it first.".to_owned(),
+        n => format!("This folder contains {n} read-only files. Turn off read-only on them first."),
+    };
+    Err(AppError::new(AppErrorCode::ReadOnly, message))
+}
+
 /// Move the subtree at `from` to `to` (`relocate`): folder rows and file paths are rewritten
 /// in one transaction holding the tree lock and the subtree's folder row locks.
 async fn relocate(
@@ -662,6 +689,7 @@ async fn relocate(
     let below = format!("{from}/");
     let mut tx = ctx.db.begin().await?;
     lock_trees(&mut tx, &[from, to]).await?;
+    assert_no_read_only_files(&mut tx, actor, from, &below).await?;
     ensure_folder_row(&mut tx, from, actor.id).await?;
     sqlx::query!(
         "SELECT id FROM folder WHERE path = $1 OR starts_with(path, $2) FOR UPDATE",
@@ -740,6 +768,7 @@ pub async fn delete_folder(ctx: &Ctx, actor: &Actor<'_>, path: &str) -> AppResul
     let below = format!("{path}/");
     let mut tx = ctx.db.begin().await?;
     lock_trees(&mut tx, &[&path]).await?;
+    assert_no_read_only_files(&mut tx, actor, &path, &below).await?;
     let trashed = sqlx::query!(
         r#"UPDATE file SET "deletedAt" = $3
         WHERE "deletedAt" IS NULL AND ("folderPath" = $1 OR starts_with("folderPath", $2))"#,

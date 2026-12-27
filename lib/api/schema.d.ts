@@ -2707,6 +2707,8 @@ export interface components {
         FileListEntry: {
             /** @description Date bucket key. */
             bucket: string;
+            /** @description The caller holds manage level: may rename, move, share and delete the file. */
+            canManage: boolean;
             /** @description `INFECTED` / `SCAN_PENDING` when the gate withholds the bytes from the caller. */
             contentBlocked?: string | null;
             /** @description Creation time (ISO). */
@@ -2727,6 +2729,8 @@ export interface components {
             isMentionRestricted: boolean;
             /** @description Read-only flag. */
             isReadOnly: boolean;
+            /** @description The password must still be entered before the caller gets the content. */
+            locked: boolean;
             /** @description Stored MIME type. */
             mimeType: string;
             /** @description Owner. */
@@ -3133,6 +3137,8 @@ export interface components {
         };
         /** @description One file of a listing. */
         ListedFile: {
+            /** @description The antivirus gate refuses the bytes. */
+            blocked: boolean;
             /** @description Display name. */
             displayName: string;
             /** @description File id. */
@@ -3570,6 +3576,8 @@ export interface components {
          *     absent: results reach every viewer, not only file managers.
          */
         SearchResult: {
+            /** @description The caller holds manage level: may rename, move, share and delete the file. */
+            canManage: boolean;
             /** @description `INFECTED` / `SCAN_PENDING` when the scan gate withholds the bytes from this viewer. */
             contentBlocked?: string | null;
             /** @description Last content change (ISO-8601). */
@@ -3596,6 +3604,8 @@ export interface components {
             isMentionRestricted: boolean;
             /** @description Read-only flag. */
             isReadOnly: boolean;
+            /** @description The password must still be entered before the caller gets the content. */
+            locked: boolean;
             /** @description MIME type. */
             mimeType: string;
             owner?: components["schemas"]["SearchOwner"] | null;
@@ -4743,6 +4753,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Requested byte range of a preview */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4981,7 +4998,7 @@ export interface operations {
                 action?: string;
                 /** @description From (ISO-8601 or `YYYY-MM-DD`). */
                 startDate?: string;
-                /** @description Until (ISO-8601 or `YYYY-MM-DD`). */
+                /** @description Until (ISO-8601, or `YYYY-MM-DD` for that whole day). */
                 endDate?: string;
                 /** @description 1-based page (1–10 000, default 1). */
                 page?: number;
@@ -7735,7 +7752,7 @@ export interface operations {
                 mimeType?: string;
                 /** @description Created at or after (ISO-8601 or `YYYY-MM-DD`). */
                 start?: string;
-                /** @description Created at or before (ISO-8601 or `YYYY-MM-DD`). */
+                /** @description Created at or before (ISO-8601, or `YYYY-MM-DD` for that whole day). */
                 end?: string;
                 /** @description `nextCursor` of the previous page. */
                 cursor?: string;

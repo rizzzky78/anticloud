@@ -7,7 +7,10 @@
 //! the policy. Cookies are passed in as plain values: reading and setting them is the HTTP
 //! layer's job.
 
+use std::collections::HashSet;
+
 use secrecy::SecretString;
+use sqlx::PgPool;
 
 use crate::crypto;
 use crate::error::{AppError, AppResult};
@@ -56,6 +59,37 @@ pub fn is_file_locked(
     };
     let expected = unlock_cookie_value(file_id, access_password_hash, secret);
     !crypto::constant_time_eq(actual.as_bytes(), expected.as_bytes())
+}
+
+/// Of the files in `cookies` (pairs of file id and that file's `ac_file_<id>` cookie), those the browser
+/// has unlocked: a listing shows them as open.
+pub async fn unlocked_files(
+    db: &PgPool,
+    secret: &SecretString,
+    cookies: &[(String, String)],
+) -> AppResult<HashSet<String>> {
+    if cookies.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ids: Vec<String> = cookies.iter().map(|(id, _)| id.clone()).collect();
+    let rows = sqlx::query!(
+        r#"SELECT id, "accessPasswordHash" AS access_password_hash FROM file WHERE id = ANY($1)"#,
+        &ids
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| {
+            let cookie = cookies
+                .iter()
+                .find(|(id, _)| *id == row.id)
+                .map(|(_, value)| value.as_str());
+            let hash = row.access_password_hash.as_deref();
+            !is_file_locked(&row.id, hash, Role::Guest, cookie, secret)
+        })
+        .map(|row| row.id)
+        .collect())
 }
 
 #[cfg(test)]

@@ -63,6 +63,7 @@ async fn upload_then_download_whole_and_ranged(db: PgPool) {
     let whole = send(
         &app,
         request("GET", &format!("/api/files/{id}"), Some(&cookie))
+            .header("x-client-ip", "203.0.113.7")
             .body(Body::empty())
             .unwrap(),
     )
@@ -106,6 +107,15 @@ async fn upload_then_download_whole_and_ranged(db: PgPool) {
 
     // Seeking (range not starting at 0) is not audited again.
     assert_eq!(audits(&ctx, "file.download").await, 1);
+    let ip: Option<String> = sqlx::query_scalar("SELECT ip FROM audit_log WHERE action = 'file.download'")
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        ip.as_deref(),
+        Some("203.0.113.7"),
+        "a download records its address"
+    );
     assert_eq!(audits(&ctx, "file.upload").await, 1);
     drop_bucket(&ctx).await;
 }

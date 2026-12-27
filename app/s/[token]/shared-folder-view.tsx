@@ -164,6 +164,7 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
                 size: file.size,
                 updatedAt: file.updatedAt,
                 kind: file.previewKind ?? null,
+                blocked: file.blocked,
               }))}
             />
           </ul>

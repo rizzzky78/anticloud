@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
 use crate::access::folders::push_isolation_gate;
-use crate::access::{AccessUser, push_accessible_files};
+use crate::access::{AccessUser, push_accessible_files, push_managed_files};
 use crate::cache;
 use crate::error::AppResult;
 use crate::files::index::current_search_epoch;
@@ -143,6 +143,10 @@ pub struct FileListEntry {
     pub is_mention_restricted: bool,
     /// An access password is set.
     pub has_password: bool,
+    /// The password must still be entered before the caller gets the content.
+    pub locked: bool,
+    /// The caller holds manage level: may rename, move, share and delete the file.
+    pub can_manage: bool,
     /// Starred by the caller.
     pub starred: bool,
     /// Current content version.
@@ -249,6 +253,7 @@ struct Row {
     is_read_only: bool,
     is_mention_restricted: bool,
     has_password: bool,
+    can_manage: bool,
     is_starred: bool,
     version: i32,
     has_thumbnail: bool,
@@ -268,17 +273,21 @@ struct TimedRow {
     sort_at: Timestamp,
 }
 
-/// Push the listing columns; `is_starred` is resolved for `user_id`.
-fn push_select(qb: &mut QueryBuilder<Postgres>, user_id: Option<&str>) {
+/// Push the listing columns; `can_manage` and `is_starred` are resolved for `user`.
+fn push_select(qb: &mut QueryBuilder<Postgres>, user: Option<AccessUser<'_>>) {
     qb.push("SELECT ");
-    match user_id {
-        Some(id) => {
-            qb.push(r#"EXISTS (SELECT 1 FROM file_star fs WHERE fs."fileId" = f.id AND fs."userId" = "#)
-                .push_bind(id.to_owned())
-                .push(")");
+    match user {
+        Some(user) => {
+            qb.push("(");
+            push_managed_files(qb, user);
+            qb.push(
+                r#") AS can_manage, EXISTS (SELECT 1 FROM file_star fs WHERE fs."fileId" = f.id AND fs."userId" = "#,
+            )
+            .push_bind(user.id.to_owned())
+            .push(")");
         }
         None => {
-            qb.push("false");
+            qb.push("false AS can_manage, false");
         }
     }
     qb.push(
@@ -327,6 +336,8 @@ impl Row {
             is_read_only: self.is_read_only,
             is_mention_restricted: self.is_mention_restricted,
             has_password: self.has_password,
+            locked: self.has_password && !self.can_manage,
+            can_manage: self.can_manage,
             starred: self.is_starred,
             version: self.version,
             has_thumbnail: self.has_thumbnail,
@@ -487,7 +498,7 @@ pub async fn list_files_page(
     let key_expr = sort.key_expr();
 
     let mut qb = QueryBuilder::new("");
-    push_select(&mut qb, user.map(|u| u.id));
+    push_select(&mut qb, user);
     qb.push(" FROM file f WHERE ");
     push_accessible_files(&mut qb, user);
     if let Some(path) = &options.folder_path {
@@ -628,7 +639,7 @@ pub async fn list_starred_page(
 ) -> AppResult<FilePage> {
     let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE);
     let mut qb = QueryBuilder::new("");
-    push_select(&mut qb, Some(user.id));
+    push_select(&mut qb, Some(user));
     qb.push(
         r#", s."createdAt" AS sort_at FROM file f JOIN file_star s ON s."fileId" = f.id AND s."userId" = "#,
     )
@@ -672,7 +683,7 @@ pub async fn list_recent_page(
         )
         .push_bind(RECENT_MAX_FILES)
         .push(") ");
-    push_select(&mut qb, Some(user.id));
+    push_select(&mut qb, Some(user));
     qb.push(", r.last_at AS sort_at FROM recent r JOIN file f ON f.id = r.file_id WHERE ");
     push_accessible_files(&mut qb, Some(user));
     push_time_cursor(&mut qb, decode_time_cursor(cursor), "r.last_at", "r.file_id");
@@ -683,6 +694,7 @@ pub async fn list_recent_page(
 }
 
 /// One recycle-bin row.
+#[derive(sqlx::FromRow)]
 struct DeletedRow {
     id: String,
     display_name: String,
@@ -692,9 +704,9 @@ struct DeletedRow {
     deleted_at: Option<Timestamp>,
 }
 
-/// Soft-deleted files the user may restore (owner, or an ADMIN/SUPERADMIN file grant),
-/// still inside the retention window, most recently deleted first
-/// (`listDeletedFilesForUser`).
+/// Soft-deleted files the user may restore (manage level, whatever it comes from), still inside
+/// the retention window, most recently deleted first (`listDeletedFilesForUser`). A superadmin
+/// gets an admin's view here; `/admin/recycle-bin` shows them every file.
 pub async fn list_deleted_page(
     db: &PgPool,
     user: AccessUser<'_>,
@@ -703,28 +715,25 @@ pub async fn list_deleted_page(
 ) -> AppResult<DeletedFilePage> {
     let page_size = page_size.unwrap_or(TRASH_PAGE_SIZE);
     let cutoff = crate::access::folders::now_utc() - chrono::Duration::days(TRASH_RETENTION_DAYS);
-    let (cursor_at, cursor_id) = decode_time_cursor(cursor).unzip();
-    let mut rows = sqlx::query_as!(
-        DeletedRow,
+    let scope = AccessUser {
+        role: if user.role == Role::Superadmin {
+            Role::Admin
+        } else {
+            user.role
+        },
+        ..user
+    };
+    let mut qb = QueryBuilder::new(
         r#"SELECT f.id, f."displayName" AS display_name, f."mimeType" AS mime_type, f.size,
             f."folderPath" AS folder_path, f."deletedAt" AS deleted_at
-        FROM file f
-        WHERE f."deletedAt" IS NOT NULL AND f."deletedAt" > $2
-            AND (f."ownerId" = $1 OR EXISTS (
-                SELECT 1 FROM file_permission p
-                WHERE p."fileId" = f.id AND p."userId" = $1 AND p.role IN ('ADMIN', 'SUPERADMIN')
-            ))
-            AND ($3::timestamp IS NULL OR f."deletedAt" < $3 OR (f."deletedAt" = $3 AND f.id < $4))
-        ORDER BY f."deletedAt" DESC, f.id DESC
-        LIMIT $5"#,
-        user.id,
-        cutoff,
-        cursor_at,
-        cursor_id,
-        page_size + 1
-    )
-    .fetch_all(db)
-    .await?;
+        FROM file f WHERE f."deletedAt" > "#,
+    );
+    qb.push_bind(cutoff).push(" AND ");
+    push_managed_files(&mut qb, scope);
+    push_time_cursor(&mut qb, decode_time_cursor(cursor), r#"f."deletedAt""#, "f.id");
+    qb.push(r#" ORDER BY f."deletedAt" DESC, f.id DESC LIMIT "#)
+        .push_bind(page_size + 1);
+    let mut rows: Vec<DeletedRow> = qb.build_query_as().fetch_all(db).await?;
     let has_more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > page_size;
     rows.truncate(usize::try_from(page_size).unwrap_or(0));
     let next_cursor = rows.last().filter(|_| has_more).and_then(|last| {

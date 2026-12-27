@@ -591,7 +591,7 @@ async fn concurrent_note_saves_from_one_base_let_exactly_one_win(db: PgPool) {
 async fn search_pages_by_keyset_and_never_leaks_denied_files(db: PgPool) {
     let w = world(db);
     let (alice, cookie) = user(&w, "Alice", "VIEWER").await;
-    let (other, _) = user(&w, "Other", "VIEWER").await;
+    let (other, other_cookie) = user(&w, "Other", "VIEWER").await;
     for i in 0..53 {
         file(&w, Some(&alice), &format!("quarterly report {i}.pdf"), "PRIVATE").await;
     }
@@ -636,6 +636,15 @@ async fn search_pages_by_keyset_and_never_leaks_denied_files(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(allowed.len(), ids.len(), "every hit is readable by the caller");
+
+    // A tag with a hyphen is found by all of it and by its beginning, not only by the name.
+    let tag = json!({ "value": "q4-2026" });
+    let uri = format!("/api/v1/files/{public}/tags");
+    send(&w, Method::POST, &uri, &other_cookie, Some(tag)).await;
+    for q in ["%23q4-2026", "q4", "q4-20"] {
+        let (_, hits) = get(&w, &format!("/api/v1/search?q={q}"), &cookie).await;
+        assert_eq!(hits["results"][0]["id"], public, "{q}");
+    }
 
     for address in ["/api/v1/search?q=&", "/api/files?view=search&"] {
         let (_, filtered) = get(&w, &format!("{address}uploaderId={other}"), &cookie).await;

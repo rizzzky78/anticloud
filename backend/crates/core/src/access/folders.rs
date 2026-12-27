@@ -284,6 +284,33 @@ pub async fn folder_grant_for_path(
     Ok(folder_grant(user.role, &facts))
 }
 
+/// Whether an isolated folder along `folder_path` keeps any of `user_ids` out
+/// ([`FolderGrant::blocked`] for several users at once). A file grant does not open such a folder.
+pub async fn isolation_excludes_any(db: &PgPool, user_ids: &[String], folder_path: &str) -> AppResult<bool> {
+    let chain = ancestor_paths(folder_path);
+    if chain.is_empty() {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+            SELECT 1 FROM "user" u JOIN folder iso ON iso.isolated AND iso.path = ANY($2)
+            WHERE u.id = ANY($1) AND u.role <> 'SUPERADMIN'
+                AND iso."ownerId" IS DISTINCT FROM u.id AND iso."dedicatedUserId" IS DISTINCT FROM u.id
+                AND NOT EXISTS (SELECT 1 FROM group_member gm
+                    WHERE gm."groupId" = iso."dedicatedGroupId" AND gm."userId" = u.id)
+                AND NOT EXISTS (SELECT 1 FROM folder_permission fp
+                    WHERE fp."folderId" = iso.id
+                        AND (fp."expiresAt" IS NULL OR fp."expiresAt" > (now() AT TIME ZONE 'UTC'))
+                        AND (fp."userId" = u.id OR fp."groupId" IN (
+                            SELECT gm2."groupId" FROM group_member gm2 WHERE gm2."userId" = u.id)))
+        ) AS "excluded!""#,
+        user_ids,
+        &chain
+    )
+    .fetch_one(db)
+    .await?)
+}
+
 /// Whether `folder_path` lies inside an isolated folder (the anonymous access gate,
 /// `isIsolatedPath`).
 pub async fn is_isolated_path(db: &PgPool, folder_path: &str) -> AppResult<bool> {

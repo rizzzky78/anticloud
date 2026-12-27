@@ -29,6 +29,7 @@ use crate::error::{AppError, AppResult};
 use crate::model::{File, ShareAccessEvent, ShareLinkKind};
 use crate::rate_limit::{RateLimit, check_rate_limit, is_throttled, record_failure};
 use crate::scan::{ScanPolicy, ScannedContent, assert_servable, scan_block};
+use crate::storage::ByteRange;
 use crate::zip::{ZipEntrySource, ZipStream, stream_objects};
 
 /// Validity of an emailed code, and of its tries counter.
@@ -746,7 +747,8 @@ async fn content_view(
                     None => view.missing = true,
                 }
             } else if let Some(abs) = resolve_link_dir(&folder.path, query.dir) {
-                view.listing = Some(list_folder_link_dir(&ctx.db, &folder.path, &abs).await?);
+                let policy = ScanPolicy::from(ctx.config.as_ref());
+                view.listing = Some(list_folder_link_dir(&ctx.db, policy, &folder.path, &abs).await?);
                 view.dir = Some(relative_dir(&folder.path, &abs));
             } else {
                 view.missing = true;
@@ -812,6 +814,8 @@ pub struct SharedBytes {
     pub file: File,
     /// Inline preview (`?preview=1`) rather than a download.
     pub preview: bool,
+    /// First and last byte served, when a preview asked for a part (media players do).
+    pub range: Option<(u64, u64)>,
     /// Object content.
     pub body: ByteStream,
 }
@@ -827,13 +831,15 @@ async fn granted_access(ctx: &Ctx, token: &str, cookies: &str) -> AppResult<Resu
 /// The file behind a FILE link, or `?file=<id>` inside a FOLDER link (`GET /api/s/[token]`).
 ///
 /// The antivirus gate runs before a download is counted, so a blocked attempt never uses up
-/// `maxDownloads`; previews are not counted at all.
+/// `maxDownloads`; previews are not counted at all. `range` is the raw `Range` header; only
+/// previews honour it, so a counted download is always the whole file.
 pub async fn shared_file_bytes(
     ctx: &Ctx,
     visitor: Visitor<'_>,
     token: &str,
     file_param: Option<&str>,
     preview: bool,
+    range: Option<&str>,
 ) -> AppResult<Result<SharedBytes, Refusal>> {
     let resolved = match granted_access(ctx, token, visitor.cookies).await? {
         Ok(resolved) => resolved,
@@ -886,8 +892,19 @@ pub async fn shared_file_bytes(
         )
         .await;
     }
-    let body = ctx.storage.get_stream(&file.object_key, None).await?;
-    Ok(Ok(SharedBytes { file, preview, body }))
+    let size = u64::try_from(file.size).unwrap_or_default();
+    let range = ByteRange::from_header(range.filter(|_| preview), size);
+    let part = range.map(|(start, end)| ByteRange {
+        start,
+        end: Some(end),
+    });
+    let body = ctx.storage.get_stream(&file.object_key, part).await?;
+    Ok(Ok(SharedBytes {
+        file,
+        preview,
+        range,
+        body,
+    }))
 }
 
 /// A folder (or subfolder) of a FOLDER link as one streamed ZIP.

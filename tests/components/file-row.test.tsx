@@ -117,19 +117,21 @@ describe("<FileRow> list view", () => {
     expect(within(menu).getByRole("menuitem", { name: "Configure" })).toHaveAttribute("href", "/files/f1");
   });
 
-  it("strangers (viewers who do not own the file) only get download and configure", async () => {
-    const { user } = renderRow(fileEntry(), { userId: "u-stranger" });
+  it("people without manage rights only get download and configure", async () => {
+    const { user } = renderRow(fileEntry({ canManage: false }), { userId: "u-stranger" });
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent?.trim())).toEqual(["Download", "Configure"]);
   });
 
-  it.each(["ADMIN", "SUPERADMIN"])("%s manages files they do not own", async (role) => {
-    const { user } = renderRow(fileEntry(), { userId: "u-admin", userRole: role });
-    const menu = await openMenu(user);
-    expect(within(menu).getByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
+  it("follows the server's manage right, not the account role", async () => {
+    const manager = renderRow(fileEntry(), { userId: "u-manager", userRole: "VIEWER" });
+    expect(within(await openMenu(manager.user)).getByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
+    manager.unmount();
+    const admin = renderRow(fileEntry({ canManage: false }), { userId: "u-admin", userRole: "ADMIN" });
+    expect(within(await openMenu(admin.user)).queryByRole("menuitem", { name: "Delete" })).not.toBeInTheDocument();
   });
 
-  it("read-only files disable mutations for admins but not superadmins; owners lose management", async () => {
+  it("read-only files disable mutations for everyone but superadmins", async () => {
     const ro = fileEntry({ isReadOnly: true });
     const a = renderRow(ro, { userId: "u-admin", userRole: "ADMIN" });
     let menu = await openMenu(a.user);
@@ -146,7 +148,7 @@ describe("<FileRow> list view", () => {
 
     const o = renderRow(ro);
     menu = await openMenu(o.user);
-    expect(within(menu).queryByRole("menuitem", { name: "Rename" })).not.toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Rename" })).toHaveAttribute("data-disabled");
   });
 
   it("opens the rename dialog from the menu", async () => {

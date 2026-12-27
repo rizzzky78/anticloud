@@ -9,12 +9,13 @@ use std::collections::HashMap;
 use anticloud_core::config::{API_DEFAULT_MAX_CONNECTIONS, Config};
 use anticloud_core::ctx::Ctx;
 use anticloud_core::model::{Role, ShareLinkKind};
+use anticloud_core::scan::ScanPolicy;
 use anticloud_core::session::AuthUser;
 use anticloud_core::share_links::{
     ControlsInput, CreateLinkInput, CreateTarget, OpenInput, OtpCheck, PageQuery, Refusal,
-    RequestUploadHeaders, ShareLinkFailure, Visitor, create_share_link, issue_share_otp, open_share_link,
-    public_share_view, regenerate_share_link, request_upload, resolve_share_link, share_access,
-    shared_folder_zip, verify_share_otp,
+    RequestUploadHeaders, ShareLinkFailure, Visitor, create_share_link, issue_share_otp,
+    list_folder_link_dir, open_share_link, public_share_view, regenerate_share_link, request_upload,
+    resolve_share_link, share_access, shared_file_bytes, shared_folder_zip, verify_share_otp,
 };
 use futures::StreamExt as _;
 use serde::Deserialize;
@@ -446,11 +447,22 @@ async fn view_only_and_used_up_links(db: PgPool) {
     .await
     .unwrap();
     let token = url_token(&item.url);
-    let first = anticloud_core::share_links::shared_file_bytes(&ctx, visitor(""), &token, None, false)
+    let part = Some("bytes=1-3");
+    let preview = shared_file_bytes(&ctx, visitor(""), &token, None, true, part)
+        .await
+        .unwrap()
+        .expect("a preview is not a download");
+    assert_eq!(preview.range, Some((1, 3)));
+    assert_eq!(preview.body.collect().await.unwrap().to_vec(), b"ell");
+    let first = shared_file_bytes(&ctx, visitor(""), &token, None, false, part)
         .await
         .unwrap();
-    assert!(first.is_ok());
-    let second = anticloud_core::share_links::shared_file_bytes(&ctx, visitor(""), &token, None, false)
+    assert_eq!(
+        first.expect("one download is left").range,
+        None,
+        "always the whole file"
+    );
+    let second = shared_file_bytes(&ctx, visitor(""), &token, None, false, None)
         .await
         .unwrap();
     assert_eq!(second.err(), Some(Refusal::Gone), "the download cap is used up");
@@ -527,4 +539,22 @@ async fn request_links_store_drops_as_the_creators_files(db: PgPool) {
         "This upload link is no longer accepting files"
     );
     drop_bucket(&ctx).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_folder_link_marks_files_the_scanner_blocks(db: PgPool) {
+    let owner = user(&db, Role::Viewer).await;
+    file(&db, &owner.id, "/docs", "clean.txt", "k-clean", Some("CLEAN")).await;
+    file(&db, &owner.id, "/docs", "worm.txt", "k-worm", Some("INFECTED")).await;
+    let policy = ScanPolicy {
+        enabled: true,
+        strict: false,
+    };
+    let listing = list_folder_link_dir(&db, policy, "/docs", "/docs").await.unwrap();
+    let seen: Vec<_> = listing
+        .files
+        .iter()
+        .map(|f| (f.display_name.as_str(), f.blocked, f.preview_kind.is_some()))
+        .collect();
+    assert_eq!(seen, [("clean.txt", false, true), ("worm.txt", true, false)]);
 }

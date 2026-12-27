@@ -16,6 +16,9 @@ use crate::access::resolve::AccessUser;
 use crate::error::AppResult;
 use crate::model::Role;
 
+/// Restrict a grant to the levels that manage a file.
+const MANAGE_ROLES: &str = " IN ('ADMIN', 'SUPERADMIN')";
+
 /// The folder path column of the `f` alias.
 const PATH: &str = r#"f."folderPath""#;
 
@@ -30,39 +33,72 @@ pub fn push_accessible_files(qb: &mut QueryBuilder<Postgres>, user: Option<Acces
         push_isolation_gate(qb, None, PATH);
         return;
     };
+    qb.push(" AND ");
+    push_scope(qb, user, false);
+}
+
+/// Append the predicate (table alias `f`) selecting the files on which `user` holds manage
+/// level (ADMIN), live or not: the caller decides about deleted and expired files.
+pub fn push_managed_files(qb: &mut QueryBuilder<Postgres>, user: AccessUser<'_>) {
+    push_scope(qb, user, true);
+}
+
+/// The files `user` resolves to any level on, or with `manage` to ADMIN.
+fn push_scope(qb: &mut QueryBuilder<Postgres>, user: AccessUser<'_>, manage: bool) {
     if user.role == Role::Superadmin {
+        qb.push("TRUE");
         return;
     }
     let id = || user.id.to_owned();
+    let push_level = |qb: &mut QueryBuilder<Postgres>, role_column: &'static str| {
+        if manage {
+            qb.push(" AND ").push(role_column).push(MANAGE_ROLES);
+        }
+    };
 
-    qb.push(" AND ");
     push_isolation_gate(qb, Some(user), PATH);
     qb.push(r#" AND (f."ownerId" = "#).push_bind(id());
     if user.role == Role::Admin {
         qb.push(r#" OR f."ownerId" IS NULL"#);
     }
+    if manage && user.role == Role::Guest {
+        /* No grant lifts a system guest above VIEWER. */
+        qb.push(")");
+        return;
+    }
     qb.push(r#" OR EXISTS (SELECT 1 FROM file_permission fp WHERE fp."fileId" = f.id AND (fp."expiresAt" IS NULL OR fp."expiresAt" > "#)
         .push(NOW_UTC)
         .push(r#") AND fp."userId" = "#)
         .push_bind(id());
+    push_level(qb, "fp.role");
     qb.push(r#") OR EXISTS (SELECT 1 FROM file_group_permission fgp JOIN group_member gm ON gm."groupId" = fgp."groupId" WHERE fgp."fileId" = f.id AND (fgp."expiresAt" IS NULL OR fgp."expiresAt" > "#)
         .push(NOW_UTC)
         .push(r#") AND gm."userId" = "#)
         .push_bind(id());
+    push_level(qb, "fgp.role");
     qb.push(r#") OR EXISTS (SELECT 1 FROM folder fo WHERE (f."folderPath" = fo.path OR starts_with(f."folderPath", fo.path || '/')) AND (fo."ownerId" = "#)
         .push_bind(id());
-    qb.push(r#" OR fo."dedicatedUserId" = "#).push_bind(id());
+    qb.push(r#" OR ((fo."dedicatedUserId" = "#).push_bind(id());
     qb.push(
         r#" OR fo."dedicatedGroupId" IN (SELECT gmd."groupId" FROM group_member gmd WHERE gmd."userId" = "#,
     )
     .push_bind(id());
+    qb.push("))");
+    push_level(qb, r#"fo."dedicatedRole""#);
     qb.push(r#") OR EXISTS (SELECT 1 FROM folder_permission fop WHERE fop."folderId" = fo.id AND (fop."expiresAt" IS NULL OR fop."expiresAt" > "#)
         .push(NOW_UTC)
         .push(r#") AND (fop."userId" = "#)
         .push_bind(id());
     qb.push(r#" OR fop."groupId" IN (SELECT gm2."groupId" FROM group_member gm2 WHERE gm2."userId" = "#)
         .push_bind(id());
-    qb.push(r#"))))) OR (f.visibility = 'PUBLIC' AND (f."isMentionRestricted" = false OR EXISTS (SELECT 1 FROM file_mention fm WHERE fm."fileId" = f.id AND fm."mentionedUserId" = "#)
+    qb.push("))");
+    push_level(qb, "fop.role");
+    qb.push(")))");
+    if manage && user.role != Role::Admin {
+        qb.push(")");
+        return;
+    }
+    qb.push(r#" OR (f.visibility = 'PUBLIC' AND (f."isMentionRestricted" = false OR EXISTS (SELECT 1 FROM file_mention fm WHERE fm."fileId" = f.id AND fm."mentionedUserId" = "#)
         .push_bind(id());
     qb.push("))))");
 }
@@ -79,6 +115,19 @@ pub async fn filter_accessible(
     let mut qb = QueryBuilder::new("SELECT f.id FROM file f WHERE f.id = ANY(");
     qb.push_bind(file_ids.to_vec()).push(") AND ");
     push_accessible_files(&mut qb, user);
+    let ids: Vec<String> = qb.build_query_scalar().fetch_all(db).await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// Of `file_ids`, the ones `user` manages (ADMIN level).
+pub async fn filter_managed(
+    db: &PgPool,
+    user: AccessUser<'_>,
+    file_ids: &[String],
+) -> AppResult<HashSet<String>> {
+    let mut qb = QueryBuilder::new("SELECT f.id FROM file f WHERE f.id = ANY(");
+    qb.push_bind(file_ids.to_vec()).push(") AND ");
+    push_managed_files(&mut qb, user);
     let ids: Vec<String> = qb.build_query_scalar().fetch_all(db).await?;
     Ok(ids.into_iter().collect())
 }
@@ -296,6 +345,17 @@ mod tests {
             }
             assert_eq!(via_sql, via_resolver, "caller {caller:?}");
             checked += via_sql.len();
+
+            let Some(caller) = caller else { continue };
+            let managed = filter_managed(&db, caller, &files).await.unwrap();
+            let mut manageable = HashSet::new();
+            for file in &files {
+                let (level, _) = resolve_uncached(&db, Some(caller), file, now).await.unwrap();
+                if level.is_some_and(|level| level.at_least(Role::Admin)) {
+                    manageable.insert(file.clone());
+                }
+            }
+            assert_eq!(managed, manageable, "managed by {caller:?}");
         }
         assert!(checked > 0, "the seed must grant something");
     }

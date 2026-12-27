@@ -16,6 +16,10 @@ use crate::files::meta::bust_file_meta;
 use crate::files::{Actor, FileIdResult, audit_as};
 use crate::jobs::{DEFAULT_MAX_ATTEMPTS, JobQueue};
 use crate::model::{File, JobType, ScanStatus};
+use crate::quota::assert_within_quota;
+
+/// MIME type of a compressed copy.
+pub const GZIP_MIME: &str = "application/gzip";
 
 /// `{ jobId }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -32,6 +36,9 @@ pub async fn compress(ctx: &Ctx, actor: &Actor<'_>, file_id: &str) -> AppResult<
     if is_already_compressed(&file.mime_type) {
         return Err(AppError::bad_request("This file type is already compressed"));
     }
+    /* The copy counts against the owner's quota; the worker checks its real size. */
+    let default_quota = ctx.config.default_storage_quota_mb;
+    assert_within_quota(&ctx.db, &ctx.redis, default_quota, file.owner_id.as_deref(), 1).await?;
     let payload = json!({ "fileId": file_id, "userId": actor.id });
     let job = JobQueue::new(ctx.db.clone(), ctx.redis.clone())
         .enqueue_raw(JobType::Compression, payload, DEFAULT_MAX_ATTEMPTS)
@@ -91,6 +98,17 @@ fn require_swapped(rows: u64) -> AppResult<()> {
     }
 }
 
+/// Name of a file once it holds content of `mime_type`: a gzip copy ends in `.gz`, and taking the
+/// uncompressed content back drops that ending again.
+fn promoted_name(name: &str, mime_type: &str) -> String {
+    let plain = name.strip_suffix(".gz").unwrap_or(name);
+    if mime_type == GZIP_MIME {
+        format!("{plain}.gz")
+    } else {
+        plain.to_owned()
+    }
+}
+
 /// Make a derivative the primary content of its source file (`promoteDerivative`): the two
 /// rows swap content, and the derivative keeps the original as `<name> (Original)`. The caller
 /// must manage both: each row ends up with the other one's content.
@@ -106,6 +124,7 @@ pub async fn promote_derivative(
     assert_not_read_only(original.is_read_only, actor.role)?;
     let derivative = assert_write_access(&ctx.db, &ctx.redis, actor.access(), derivative_id, false).await?;
     let renamed = format!("{} (Original)", original.display_name);
+    let promoted = promoted_name(&original.display_name, &derivative.mime_type);
 
     /* objectKey is unique: the derivative parks its key before the original takes it. */
     let parked_key = format!("swap/{derivative_id}");
@@ -125,7 +144,7 @@ pub async fn promote_derivative(
         &original.object_key,
         &derivative,
         &derivative.object_key,
-        None,
+        Some(&promoted),
     )
     .await?;
     take_content(
@@ -155,7 +174,7 @@ pub async fn promote_derivative(
             original_id.as_str(),
             derivative.mime_type.as_str(),
             derivative.size,
-            original.display_name.as_str(),
+            promoted.as_str(),
         ),
         (
             derivative_id,
@@ -187,4 +206,17 @@ pub async fn promote_derivative(
     )
     .await;
     Ok(FileIdResult { file_id: original_id })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn promoted_names_follow_the_content() {
+        assert_eq!(promoted_name("notes.txt", GZIP_MIME), "notes.txt.gz");
+        assert_eq!(promoted_name("notes.txt.gz", GZIP_MIME), "notes.txt.gz");
+        assert_eq!(promoted_name("notes.txt.gz", "text/plain"), "notes.txt");
+        assert_eq!(promoted_name("notes.txt", "text/plain"), "notes.txt");
+    }
 }

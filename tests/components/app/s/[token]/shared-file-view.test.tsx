@@ -57,7 +57,7 @@ describe("<SharedFileView>", () => {
     const expiresAt = "2027-03-01T00:00:00.000Z";
     renderView({ sharedBy: "Ana Lima", expiresAt, downloadsLeft: 2 });
     expect(screen.getByText("Shared by Ana Lima")).toBeInTheDocument();
-    expect(screen.getByText(`Expires ${formatDate(expiresAt)}`)).toBeInTheDocument();
+    expect(screen.getByText(formatDate(expiresAt))).toBeInTheDocument();
     expect(screen.getByText("2 downloads left")).toBeInTheDocument();
     expect(screen.queryByText("View only")).not.toBeInTheDocument();
   });

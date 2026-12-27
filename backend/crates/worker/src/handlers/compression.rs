@@ -8,17 +8,15 @@ use anticloud_core::compression::is_already_compressed;
 use anticloud_core::content::queue_scan;
 use anticloud_core::ctx::Ctx;
 use anticloud_core::error::{AppError, AppResult};
+use anticloud_core::files::compress::GZIP_MIME;
 use anticloud_core::model::{File, ScanStatus};
-use anticloud_core::quota::bust_storage_usage;
+use anticloud_core::quota::{assert_within_quota_locked, bust_storage_usage};
 use anticloud_core::scan::{ScanPolicy, ScannedContent, initial_scan_status, scan_block};
 use anticloud_core::storage::{KeyPrefix, build_object_key};
 use anyhow::{Context, bail};
 use async_compression::tokio::bufread::GzipEncoder;
 use chrono::Utc;
 use serde_json::json;
-
-/// MIME type of every derivative.
-const GZIP_MIME: &str = "application/gzip";
 
 /// Compress `file_id` into a new derived file and return `{ derivedFileId }`.
 pub async fn compress_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<serde_json::Value> {
@@ -55,7 +53,7 @@ pub async fn compress_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<serde_jso
 }
 
 /// Insert the derivative row: same owner, folder, visibility and lock as the original,
-/// read-only, linked through `derivedFromId`.
+/// read-only, linked through `derivedFromId`. Refused when the owner's quota has no room for it.
 async fn insert_derivative(
     ctx: &Ctx,
     original_id: &str,
@@ -69,6 +67,13 @@ async fn insert_derivative(
     let size = i64::try_from(size).map_err(AppError::internal)?;
     // Every access rule is copied from the row as it is now: the gzip of a large file takes a
     // while, and a lock or restriction set meanwhile must cover the copy too.
+    let mut tx = ctx.db.begin().await?;
+    let owner_id = sqlx::query_scalar!(r#"SELECT "ownerId" FROM file WHERE id = $1"#, original_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .flatten();
+    let default_quota = ctx.config.default_storage_quota_mb;
+    assert_within_quota_locked(&mut tx, default_quota, owner_id.as_deref(), size).await?;
     let inserted = sqlx::query!(
         r#"INSERT INTO file (id, "ownerId", "displayName", "folderPath", "objectKey", "mimeType", size,
             sha256, "scanStatus", visibility, "guestAccess", "accessPasswordHash", "isMentionRestricted",
@@ -85,11 +90,12 @@ async fn insert_derivative(
         now,
         original_id,
     )
-    .execute(&ctx.db)
+    .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
         return Err(AppError::not_found("Original file not found"));
     }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -101,7 +107,7 @@ mod tests {
     use sqlx::PgPool;
 
     use super::*;
-    use crate::test_support::{NewFile, drop_bucket, insert_file, insert_user, put, test_ctx};
+    use crate::test_support::{NewFile, drop_bucket, insert_file, insert_user, list_keys, put, test_ctx};
 
     /// 50 MiB of numbered text lines.
     fn text_50_mib() -> Vec<u8> {
@@ -222,6 +228,43 @@ mod tests {
         assert_eq!(derived.access_password_hash, source.access_password_hash);
         assert!(source.expires_at.is_some());
         assert_eq!(derived.expires_at, source.expires_at);
+        drop_bucket(&ctx.storage).await;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_copy_that_does_not_fit_the_quota_is_refused(db: PgPool) {
+        let ctx = test_ctx(db, &[]).await;
+        let owner = insert_user(&ctx.db, anticloud_core::model::Role::Viewer).await;
+        sqlx::query(r#"UPDATE "user" SET "storageQuota" = 20 WHERE id = $1"#)
+            .bind(&owner)
+            .execute(&ctx.db)
+            .await
+            .unwrap();
+        let key = put(&ctx.storage, b"almost at the quota", "text/plain").await;
+        let id = insert_file(
+            &ctx.db,
+            &NewFile {
+                owner_id: Some(&owner),
+                display_name: "plan.txt",
+                mime_type: "text/plain",
+                object_key: &key,
+                size: 19,
+                scan_status: None,
+                visibility: Visibility::Private,
+            },
+        )
+        .await;
+        compress_file(&ctx, &id).await.unwrap_err();
+        let files: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM file")
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap();
+        assert_eq!(files, 1);
+        assert_eq!(
+            list_keys(&ctx.storage, "").await,
+            [key],
+            "the compressed bytes are gone too"
+        );
         drop_bucket(&ctx.storage).await;
     }
 }

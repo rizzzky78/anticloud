@@ -51,6 +51,8 @@ export function fileEntry(over: Partial<FileListEntry> = {}): FileListEntry {
     isReadOnly: false,
     isMentionRestricted: false,
     hasPassword: false,
+    locked: false,
+    canManage: true,
     version: 1,
     hasThumbnail: false,
     scanStatus: null,

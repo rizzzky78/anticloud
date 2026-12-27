@@ -276,7 +276,7 @@ async fn expired_grants_drop_out_of_the_shared_views_without_a_sweep(db: PgPool)
     .await
     .unwrap();
 
-    let with_me = shares::list_shared_with_me(&db, &me.id).await.unwrap();
+    let with_me = shares::list_shared_with_me(&db, as_access(&me)).await.unwrap();
     assert_eq!(with_me.len(), 1);
     assert_eq!(with_me[0].file_id, live);
     assert_eq!(with_me[0].role, Role::Editor);
@@ -408,4 +408,68 @@ async fn group_folder_share_notifies_members_but_not_the_sharer(db: PgPool) {
     assert_eq!(listed[0].detail.as_deref(), Some("2 members"));
 
     cleanup(&redis, &[&owner.id, &member.id, &file]).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_file_in_an_isolated_folder_is_shared_only_with_people_who_can_open_it(db: PgPool) {
+    let redis = redis();
+    let owner = user(&db, Role::Viewer).await;
+    let guest = user(&db, Role::Viewer).await;
+    let team = group(&db, "Team", &[&owner.id, &guest.id]).await;
+    let id = file(&db, &owner.id, "/vault/deep").await;
+    let grant =
+        async || grant_file_role(&db, &redis, &owner, "", &id, &guest.id, share(ShareRole::Viewer)).await;
+    let team_grant = async || {
+        let input = anticloud_core::groups::GroupGrantInput {
+            group_id: &team,
+            role: anticloud_core::groups::ShareRole::Viewer,
+            expires_at: None,
+        };
+        anticloud_core::groups::grant_group_role(&db, &redis, &owner, "", &id, input).await
+    };
+    grant().await.unwrap();
+    assert_eq!(
+        shares::list_shared_with_me(&db, as_access(&guest))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let folder = new_cuid();
+    sqlx::query(r#"INSERT INTO folder (id, path, name, "ownerId", isolated) VALUES ($1, '/vault', 'vault', $2, TRUE)"#)
+        .bind(&folder)
+        .bind(&owner.id)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(
+        shares::list_shared_with_me(&db, as_access(&guest))
+            .await
+            .unwrap()
+            .is_empty(),
+        "an older grant no longer opens the file, so it is not listed"
+    );
+    assert_eq!(grant().await.unwrap_err().code(), AppErrorCode::BadRequest);
+    assert_eq!(team_grant().await.unwrap_err().code(), AppErrorCode::BadRequest);
+
+    sqlx::query(
+        r#"INSERT INTO folder_permission (id, "folderId", "groupId", role) VALUES ($1, $2, $3, 'VIEWER')"#,
+    )
+    .bind(new_cuid())
+    .bind(&folder)
+    .bind(&team)
+    .execute(&db)
+    .await
+    .unwrap();
+    grant().await.unwrap();
+    team_grant().await.unwrap();
+    assert_eq!(
+        shares::list_shared_with_me(&db, as_access(&guest))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    cleanup(&redis, &[&owner.id, &guest.id, &id]).await;
 }

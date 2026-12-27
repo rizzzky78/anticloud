@@ -133,6 +133,18 @@ describe("<ShareEmailPanel>", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Sent to 1 recipient"));
   });
 
+  it("stays open for a retry when only some addresses were sent", async () => {
+    vi.mocked(shareByEmail).mockResolvedValue(ok({ sent: ["a@x.io"], failed: ["b@x.io"] }));
+    const onSent = vi.fn();
+    const { user } = await renderReady(<ShareEmailPanel target={FILE} onSent={onSent} />);
+    await user.type(to(), "a@x.io{Enter}");
+    await user.type(to(), "b@x.io{Enter}");
+    await user.click(screen.getByRole("button", { name: /Send 2 links/ }));
+    await waitFor(() => expect(shareByEmail).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "Remove b@x.io" })).toBeInTheDocument();
+    expect(onSent).not.toHaveBeenCalled();
+  });
+
   it("keeps failed recipients for a retry and does not call onSent when none were sent", async () => {
     vi.mocked(shareByEmail).mockResolvedValue(ok({ sent: [], failed: ["a@x.io"] }));
     const onSent = vi.fn();

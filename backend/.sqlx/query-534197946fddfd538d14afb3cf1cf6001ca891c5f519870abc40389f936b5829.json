@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"count!\" FROM file\n        WHERE \"isReadOnly\" AND \"deletedAt\" IS NULL AND (\"folderPath\" = $1 OR starts_with(\"folderPath\", $2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "534197946fddfd538d14afb3cf1cf6001ca891c5f519870abc40389f936b5829"
+}

@@ -41,7 +41,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useJobs } from "@/components/jobs-context";
 import { bulkSoftDeleteFiles } from "@/actions/file-config";
 import { errorMessage, unwrap } from "@/lib/result";
-import { canManage } from "@/lib/ui-access";
 import { toast } from "sonner";
 import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
 import { LoadMore } from "@/components/load-more";
@@ -324,7 +323,7 @@ export function FileList({
     onRename: (id) => {
       const file = fileById.get(id);
       if (!file) return;
-      if (!canManage(file, userId, userRole) || (file.isReadOnly && userRole !== "SUPERADMIN")) {
+      if (!canChange(file)) {
         toast.error(`You can't rename "${file.displayName}"`);
         return;
       }
@@ -340,14 +339,18 @@ export function FileList({
     setSelectedIds(new Set(loaded.map((f) => f.id)));
   };
 
-  // Delete is restricted to files the user owns or can administer. Selection
-  // itself stays open so bulk-download still works on any viewable file, but
-  // the Delete action only ever targets this manageable subset — mirroring the
-  // server-side `assertWriteAccess` check.
+  /** The server resolves `canManage`; a read-only file only yields to a superadmin. */
+  const canChange = (file: FileListEntry) =>
+    file.canManage && (!file.isReadOnly || userRole === "SUPERADMIN");
+
+  /**
+   * Selection stays open so bulk download works on any viewable file, but Delete only ever
+   * targets the files the server would let this user delete.
+   */
   const fileById = new Map<string, FileListEntry>(loaded.map((f) => [f.id, f]));
   const manageableSelectedIds = Array.from(selectedIds).filter((id) => {
     const file = fileById.get(id);
-    return file ? canManage(file, userId, userRole) : false;
+    return file ? canChange(file) : false;
   });
 
   const handleSuccess = () => {

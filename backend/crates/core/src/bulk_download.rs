@@ -206,6 +206,7 @@ pub enum BulkDownload {
 pub async fn start(
     ctx: &Ctx,
     caller: AccessUser<'_>,
+    ip: &str,
     file_ids: Vec<String>,
     unlock_cookie: &(dyn Fn(&str) -> Option<String> + Sync),
 ) -> AppResult<BulkDownload> {
@@ -259,6 +260,7 @@ pub async fn start(
     let queued = file_ids.len() > MAX_SYNC_FILES;
     let entry = AuditEntry::new(AuditAction::FileBulkDownload)
         .actor(caller.id)
+        .ip(ip)
         .metadata(json!({ "fileIdsCount": file_ids.len(), "async": queued }));
     // `targetType: "bulk"` with no target id, as TS records it.
     audit::record(

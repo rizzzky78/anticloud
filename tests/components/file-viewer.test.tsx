@@ -264,7 +264,7 @@ describe("<AppFileViewer>", () => {
   });
 
   it("keeps a password-protected file locked: no bytes, no download, unlock via details", () => {
-    renderApp("p1", [{ id: "p1", displayName: "secret.png", mimeType: "image/png", size: 5, hasPassword: true }]);
+    renderApp("p1", [{ id: "p1", displayName: "secret.png", mimeType: "image/png", size: 5, locked: true }]);
     const d = dialog();
     expect(within(d).getByText("This file is password-protected")).toBeInTheDocument();
     expect(within(d).getByText("Unlock it on its details page to preview or download it.")).toBeInTheDocument();

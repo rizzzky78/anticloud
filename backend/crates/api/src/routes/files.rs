@@ -39,7 +39,7 @@ use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::{
     ClientIp, CurrentUser, Editor, Guest, MaybeUser, UnlockedFile, ValidJson, ValidQuery, Viewer,
-    assert_unlocked, cookie,
+    assert_unlocked, cookie, lift_unlocked,
 };
 
 /// File routes.
@@ -212,6 +212,7 @@ enum FileListing {
 async fn list_files(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
+    headers: HeaderMap,
     ValidQuery(q): ValidQuery<ListQuery>,
     ValidQuery(search): ValidQuery<SearchQuery>,
 ) -> ApiResult<Json<FileListing>> {
@@ -219,7 +220,7 @@ async fn list_files(
     let policy = ScanPolicy::from(&*ctx.config);
     let signed_in = || user.as_ref().ok_or_else(AppError::unauthorized);
     let (cursor, size) = (q.cursor.as_deref(), q.page_size);
-    Ok(Json(match q.view {
+    let mut listing = match q.view {
         View::Folder | View::Public => {
             let caller = user.as_ref().filter(|_| q.view == View::Folder).map(access_user);
             let options = ListOptions {
@@ -246,9 +247,16 @@ async fn list_files(
             FileListing::Trash(list::list_deleted_page(&ctx.db, user, cursor, size).await?)
         }
         View::Search => {
-            FileListing::Search(search_page(&ctx.db, &ctx.redis, &ctx.config, signed_in()?, &search).await?)
+            let user = signed_in()?;
+            FileListing::Search(search_page(&ctx.db, &ctx.redis, &ctx.config, user, &headers, &search).await?)
         }
-    }))
+    };
+    if let FileListing::Files(page) = &mut listing {
+        let files = page.buckets.iter_mut().flat_map(|b| b.files.iter_mut());
+        let locks = files.map(|f| (f.id.as_str(), &mut f.locked));
+        lift_unlocked(&ctx.db, &ctx.config, &headers, locks).await?;
+    }
+    Ok(Json(listing))
 }
 
 /// Everything the file detail page renders; `404` when missing or unreadable.

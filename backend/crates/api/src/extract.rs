@@ -17,7 +17,7 @@ use anticloud_core::client_ip::{CLIENT_IP_HEADER, client_ip_from};
 use anticloud_core::config::Config;
 use anticloud_core::crypto::constant_time_eq;
 use anticloud_core::error::AppError;
-use anticloud_core::file_password::{is_file_locked, unlock_cookie_name};
+use anticloud_core::file_password::{is_file_locked, unlock_cookie_name, unlocked_files};
 use anticloud_core::model::{File, Role};
 use anticloud_core::redis::RedisHandle;
 use anticloud_core::session::{AuthUser, current_user};
@@ -288,6 +288,30 @@ pub(crate) async fn assert_unlocked(
     let hash = file.access_password_hash.as_deref();
     if is_file_locked(file_id, hash, level, unlock, &config.better_auth_secret) {
         return Err(AppError::file_locked());
+    }
+    Ok(())
+}
+
+/// Clear the `locked` flag of listed files this browser has unlocked with their password.
+pub(crate) async fn lift_unlocked<'a>(
+    db: &PgPool,
+    config: &Config,
+    headers: &HeaderMap,
+    files: impl Iterator<Item = (&'a str, &'a mut bool)>,
+) -> Result<(), AppError> {
+    let mut locks: Vec<_> = files.filter(|(_, locked)| **locked).collect();
+    let cookies: Vec<(String, String)> = locks
+        .iter()
+        .filter_map(|(id, _)| {
+            let value = cookie(headers, &unlock_cookie_name(id))?;
+            Some(((*id).to_owned(), value.to_owned()))
+        })
+        .collect();
+    let unlocked = unlocked_files(db, &config.better_auth_secret, &cookies).await?;
+    for (id, locked) in &mut locks {
+        if unlocked.contains(*id) {
+            **locked = false;
+        }
     }
     Ok(())
 }

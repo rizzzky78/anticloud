@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::json;
 use sqlx::PgPool;
 
+use crate::access::folders::isolation_excludes_any;
 use crate::access::{invalidate, require};
 use crate::audit::{self, AuditAction, AuditEntry, AuditTarget};
 use crate::error::{AppError, AppResult};
@@ -93,7 +94,8 @@ pub async fn grant_file_role(
         .fetch_optional(db)
         .await?;
     let file = sqlx::query!(
-        r#"SELECT "ownerId" AS owner_id, "displayName" AS display_name FROM file WHERE id = $1"#,
+        r#"SELECT "ownerId" AS owner_id, "displayName" AS display_name, "folderPath" AS folder_path
+        FROM file WHERE id = $1"#,
         file_id
     )
     .fetch_optional(db)
@@ -114,6 +116,11 @@ pub async fn grant_file_role(
     }
     if target_user_id == actor.id {
         return Err(AppError::bad_request("You cannot change your own access"));
+    }
+    if isolation_excludes_any(db, &[target_user_id.to_owned()], &file.folder_path).await? {
+        return Err(AppError::bad_request(
+            "This file is in an isolated folder this person cannot open. Share the folder with them first.",
+        ));
     }
 
     let role = share.role.role();

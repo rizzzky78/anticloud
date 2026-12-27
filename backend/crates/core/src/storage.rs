@@ -120,6 +120,41 @@ pub struct ByteRange {
 }
 
 impl ByteRange {
+    /// Single `Range` header against a known size (`parseRangeHeader`): `bytes=a-b`, `bytes=a-`
+    /// and suffix `bytes=-n`, clamped and inclusive. `None` for no usable range (absent,
+    /// malformed, multi-range or unsatisfiable): the whole body is served then.
+    #[must_use]
+    pub fn from_header(header: Option<&str>, size: u64) -> Option<(u64, u64)> {
+        let spec = header?.trim().strip_prefix("bytes=")?;
+        if size == 0 {
+            return None;
+        }
+        let (raw_start, raw_end) = spec.split_once('-')?;
+        let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+        if !digits(raw_start) || !digits(raw_end) || (raw_start.is_empty() && raw_end.is_empty()) {
+            return None;
+        }
+        let (start, end) = if raw_start.is_empty() {
+            let suffix: u64 = raw_end.parse().ok()?;
+            if suffix == 0 {
+                return None;
+            }
+            (size.saturating_sub(suffix), size - 1)
+        } else {
+            let start: u64 = raw_start.parse().ok()?;
+            let end = if raw_end.is_empty() {
+                size - 1
+            } else {
+                raw_end.parse().ok()?
+            };
+            (start, end)
+        };
+        if start > end || start >= size {
+            return None;
+        }
+        Some((start, end.min(size - 1)))
+    }
+
     /// The HTTP `Range` header value sent to S3.
     fn header(self) -> String {
         match self.end {

@@ -53,7 +53,7 @@ describe("<FileNotePanel>", () => {
     await user.type(editor(), "!");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(saveNote).toHaveBeenCalledWith({ fileId: "f1", body: "Hello team!" });
+    expect(saveNote).toHaveBeenCalledWith({ fileId: "f1", body: "Hello team!", baseVersion: 2 });
     expect(screen.getByRole("button", { name: "Saving…" })).toHaveAttribute("aria-busy", "true");
     expect(editor()).toBeDisabled();
 
@@ -92,6 +92,22 @@ describe("<FileNotePanel>", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Viewers cannot edit notes"));
     expect(editor()).toHaveValue("Hello team?");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("shows a newer note instead of replacing it, and saves over it only on request", async () => {
+    vi.mocked(saveNote).mockResolvedValueOnce(fail("CONFLICT", "The note was changed"));
+    const { user } = setup(<FileNotePanel fileId="f1" canViewHistory={false} />);
+    await screen.findByDisplayValue("Hello team");
+    await user.type(editor(), "!");
+    vi.mocked(getCurrentNote).mockResolvedValue(ok(snap({ version: 3, body: "From Bob", authorName: "Bob" })));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("From Bob")).toBeInTheDocument();
+    expect(editor()).toHaveValue("Hello team!");
+
+    vi.mocked(saveNote).mockResolvedValueOnce(ok(snap({ version: 4, body: "Hello team!" })));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveNote).toHaveBeenLastCalledWith({ fileId: "f1", body: "Hello team!", baseVersion: 3 });
+    await waitFor(() => expect(screen.queryByText("From Bob")).not.toBeInTheDocument());
   });
 
   it("is locked for read-only files", async () => {

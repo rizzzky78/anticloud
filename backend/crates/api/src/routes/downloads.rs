@@ -30,7 +30,7 @@ use validator::Validate;
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{CurrentUser, MaybeUser, ValidJson, cookie};
+use crate::extract::{ClientIp, CurrentUser, MaybeUser, ValidJson, cookie};
 
 /// Content routes.
 pub fn router() -> Router<AppState> {
@@ -121,40 +121,6 @@ fn content_headers(mime: &str, filename: &str, force_download: bool) -> Vec<(&'s
         .collect()
 }
 
-/// Single `Range` header against a known size (`parseRangeHeader`): `bytes=a-b`, `bytes=a-`
-/// and suffix `bytes=-n`, clamped and inclusive. `None` for no usable range (absent,
-/// malformed, multi-range or unsatisfiable): the whole body is served then.
-fn parse_range(header: Option<&str>, size: u64) -> Option<(u64, u64)> {
-    let spec = header?.trim().strip_prefix("bytes=")?;
-    if size == 0 {
-        return None;
-    }
-    let (raw_start, raw_end) = spec.split_once('-')?;
-    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    if !digits(raw_start) || !digits(raw_end) || (raw_start.is_empty() && raw_end.is_empty()) {
-        return None;
-    }
-    let (start, end) = if raw_start.is_empty() {
-        let suffix: u64 = raw_end.parse().ok()?;
-        if suffix == 0 {
-            return None;
-        }
-        (size.saturating_sub(suffix), size - 1)
-    } else {
-        let start: u64 = raw_start.parse().ok()?;
-        let end = if raw_end.is_empty() {
-            size - 1
-        } else {
-            raw_end.parse().ok()?
-        };
-        (start, end)
-    };
-    if start > end || start >= size {
-        return None;
-    }
-    Some((start, end.min(size - 1)))
-}
-
 /// File content (`GET /api/files/[id]`).
 #[utoipa::path(
     get,
@@ -172,6 +138,7 @@ fn parse_range(header: Option<&str>, size: u64) -> Option<(u64, u64)> {
 pub async fn file_content(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
+    ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Query(query): Query<ContentQuery>,
     headers: HeaderMap,
@@ -193,12 +160,13 @@ pub async fn file_content(
     )?;
 
     let size = u64::try_from(file.size).unwrap_or_default();
-    let range = parse_range(headers.get(header::RANGE).and_then(|v| v.to_str().ok()), size);
+    let range = ByteRange::from_header(headers.get(header::RANGE).and_then(|v| v.to_str().ok()), size);
     // One audit entry per view: media players re-request ranges while seeking. List previews
     // fire once per visible row and are never audited.
     if !is_preview && range.is_none_or(|(start, _)| start == 0) {
         let entry = AuditEntry::new(AuditAction::FileDownload)
             .target(AuditTarget::File, &file.id)
+            .ip(&ip)
             .metadata(json!({ "displayName": file.display_name }));
         let entry = match viewer {
             Some(actor) => entry.actor(actor),
@@ -276,6 +244,7 @@ async fn preview(state: &AppState, file: &File, viewer: Option<&str>) -> Option<
 pub async fn version_content(
     State(state): State<AppState>,
     MaybeUser(user): MaybeUser,
+    ClientIp(ip): ClientIp,
     Path((id, version_id)): Path<(String, String)>,
     Query(query): Query<ContentQuery>,
     headers: HeaderMap,
@@ -297,6 +266,7 @@ pub async fn version_content(
     let entry = AuditEntry::new(AuditAction::FileVersionDownload)
         .actor(&user.id)
         .target(AuditTarget::File, &id)
+        .ip(&ip)
         .metadata(json!({ "version": version.version }));
     record(&ctx.db, entry).await;
 
@@ -324,6 +294,7 @@ pub async fn version_content(
 )]
 pub async fn permanent_content(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Path(token): Path<String>,
     Query(query): Query<ContentQuery>,
     headers: HeaderMap,
@@ -340,6 +311,7 @@ pub async fn permanent_content(
     )?;
     let entry = AuditEntry::new(AuditAction::FilePermanentUrlServe)
         .target(AuditTarget::File, &file.id)
+        .ip(&ip)
         .metadata(json!({ "displayName": file.display_name }));
     record(&ctx.db, entry).await;
 
@@ -398,6 +370,7 @@ pub struct BulkDownloadQueued {
 pub async fn bulk_download(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
+    ClientIp(ip): ClientIp,
     headers: HeaderMap,
     ValidJson(body): ValidJson<BulkDownloadBody>,
 ) -> ApiResult<Response> {
@@ -406,7 +379,7 @@ pub async fn bulk_download(
         role: user.role,
     };
     let unlock = |file_id: &str| cookie(&headers, &unlock_cookie_name(file_id)).map(str::to_owned);
-    match start_bulk_download(&state.0, caller, body.file_ids, &unlock).await? {
+    match start_bulk_download(&state.0, caller, &ip, body.file_ids, &unlock).await? {
         BulkDownload::Queued { job_id } => Ok(Json(BulkDownloadQueued {
             queued: true,
             job_id,
@@ -514,11 +487,17 @@ mod tests {
 
     #[test]
     fn ranges_follow_parse_range_header() {
-        assert_eq!(parse_range(Some("bytes=0-99"), 1000), Some((0, 99)));
-        assert_eq!(parse_range(Some(" bytes=500- "), 1000), Some((500, 999)));
-        assert_eq!(parse_range(Some("bytes=-100"), 1000), Some((900, 999)));
-        assert_eq!(parse_range(Some("bytes=-5000"), 1000), Some((0, 999)));
-        assert_eq!(parse_range(Some("bytes=900-5000"), 1000), Some((900, 999)));
+        assert_eq!(ByteRange::from_header(Some("bytes=0-99"), 1000), Some((0, 99)));
+        assert_eq!(
+            ByteRange::from_header(Some(" bytes=500- "), 1000),
+            Some((500, 999))
+        );
+        assert_eq!(ByteRange::from_header(Some("bytes=-100"), 1000), Some((900, 999)));
+        assert_eq!(ByteRange::from_header(Some("bytes=-5000"), 1000), Some((0, 999)));
+        assert_eq!(
+            ByteRange::from_header(Some("bytes=900-5000"), 1000),
+            Some((900, 999))
+        );
         for unusable in [
             None,
             Some("bytes=-"),
@@ -529,9 +508,9 @@ mod tests {
             Some("items=0-1"),
             Some("bytes=a-b"),
         ] {
-            assert_eq!(parse_range(unusable, 1000), None, "{unusable:?}");
+            assert_eq!(ByteRange::from_header(unusable, 1000), None, "{unusable:?}");
         }
-        assert_eq!(parse_range(Some("bytes=0-0"), 0), None);
+        assert_eq!(ByteRange::from_header(Some("bytes=0-0"), 0), None);
     }
 
     #[test]

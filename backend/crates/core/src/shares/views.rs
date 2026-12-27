@@ -7,6 +7,7 @@
 use serde::Serialize;
 use sqlx::PgPool;
 
+use crate::access::{AccessUser, filter_accessible};
 use crate::error::AppResult;
 use crate::model::Role;
 use crate::shares::common::{highest_per_key, iso};
@@ -81,9 +82,10 @@ pub struct SharedFolderEntry {
 
 /// Live, unexpired grants to `user_id`, direct or through a group, newest first
 /// (`listSharedWithMe`). A file reachable several ways is listed once at its highest tier;
-/// direct grants win ties. Each source is capped at 500 rows, as in TS.
+/// direct grants win ties. Each source is capped at 500 rows, as in TS. Files in an isolated
+/// folder the user is kept out of are left out: their grant does not open them.
 #[tracing::instrument(skip_all)]
-pub async fn list_shared_with_me(db: &PgPool, user_id: &str) -> AppResult<Vec<SharedWithMeEntry>> {
+pub async fn list_shared_with_me(db: &PgPool, user: AccessUser<'_>) -> AppResult<Vec<SharedWithMeEntry>> {
     /* `source` keeps direct grants ahead of group grants for the tie rule. */
     let rows = sqlx::query!(
         r#"SELECT file_id AS "file_id!", display_name AS "display_name!", mime_type AS "mime_type!",
@@ -122,7 +124,7 @@ pub async fn list_shared_with_me(db: &PgPool, user_id: &str) -> AppResult<Vec<Sh
             LIMIT 500)
         ) grants
         ORDER BY source, shared_at DESC"#,
-        user_id
+        user.id
     )
     .fetch_all(db)
     .await?;
@@ -146,7 +148,13 @@ pub async fn list_shared_with_me(db: &PgPool, user_id: &str) -> AppResult<Vec<Sh
     });
     let mut kept = highest_per_key(entries, |(_, e)| (e.file_id.clone(), e.role));
     kept.sort_by(|(a, _), (b, _)| b.cmp(a));
-    Ok(kept.into_iter().map(|(_, entry)| entry).collect())
+    let ids: Vec<String> = kept.iter().map(|(_, entry)| entry.file_id.clone()).collect();
+    let readable = filter_accessible(db, Some(user), &ids).await?;
+    Ok(kept
+        .into_iter()
+        .map(|(_, entry)| entry)
+        .filter(|entry| readable.contains(&entry.file_id))
+        .collect())
 }
 
 /// Files owned by `user_id` that have a live grant (user or group) or an active share link,

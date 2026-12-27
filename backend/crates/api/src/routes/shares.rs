@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use validator::Validate;
 
+use super::tags::access_user;
 use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::{ClientIp, CurrentUser, UnlockedFile, ValidJson, ValidQuery, Viewer};
@@ -187,7 +188,7 @@ async fn shared_with_me(
     State(db): State<PgPool>,
     CurrentUser(user): CurrentUser,
 ) -> ApiResult<Json<Vec<SharedWithMeEntry>>> {
-    Ok(Json(shares::list_shared_with_me(&db, &user.id).await?))
+    Ok(Json(shares::list_shared_with_me(&db, access_user(&user)).await?))
 }
 
 /// Files the caller shares out (`listSharedByMe`).

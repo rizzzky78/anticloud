@@ -10,6 +10,7 @@ use anticloud_core::scan::ScanPolicy;
 use anticloud_core::search::{self, RawSearchFilters, SearchPage};
 use anticloud_core::session::AuthUser;
 use axum::extract::State;
+use axum::http::HeaderMap;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -20,7 +21,7 @@ use validator::Validate;
 use super::tags::access_user;
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{CurrentUser, ValidQuery};
+use crate::extract::{CurrentUser, ValidQuery, lift_unlocked};
 
 /// Search routes.
 pub fn router() -> Router<AppState> {
@@ -54,7 +55,7 @@ pub struct SearchQuery {
     /// Created at or after (ISO-8601 or `YYYY-MM-DD`).
     #[validate(length(max = 64, message = "Input is too long"))]
     start: Option<String>,
-    /// Created at or before (ISO-8601 or `YYYY-MM-DD`).
+    /// Created at or before (ISO-8601, or `YYYY-MM-DD` for that whole day).
     #[validate(length(max = 64, message = "Input is too long"))]
     end: Option<String>,
     /// `nextCursor` of the previous page.
@@ -75,9 +76,12 @@ pub async fn search_files(
     State(db): State<PgPool>,
     State(redis): State<RedisHandle>,
     State(config): State<Arc<Config>>,
+    headers: HeaderMap,
     ValidQuery(query): ValidQuery<SearchQuery>,
 ) -> ApiResult<Json<SearchPage>> {
-    Ok(Json(search_page(&db, &redis, &config, &user, &query).await?))
+    Ok(Json(
+        search_page(&db, &redis, &config, &user, &headers, &query).await?,
+    ))
 }
 
 /// One result page for `query`, shared with `GET /api/files?view=search`.
@@ -86,6 +90,7 @@ pub(super) async fn search_page(
     redis: &RedisHandle,
     config: &Config,
     user: &AuthUser,
+    headers: &HeaderMap,
     query: &SearchQuery,
 ) -> AppResult<SearchPage> {
     let filters = search::parse_search_filters(RawSearchFilters {
@@ -95,7 +100,7 @@ pub(super) async fn search_page(
         start: query.start.as_deref(),
         end: query.end.as_deref(),
     });
-    search::search_files(
+    let mut page = search::search_files(
         db,
         redis,
         ScanPolicy::from(config),
@@ -104,5 +109,9 @@ pub(super) async fn search_page(
         &filters,
         query.cursor.as_deref(),
     )
-    .await
+    .await?;
+    /* After the shared result cache: an unlock belongs to this browser only. */
+    let locks = page.results.iter_mut().map(|r| (r.id.as_str(), &mut r.locked));
+    lift_unlocked(db, config, headers, locks).await?;
+    Ok(page)
 }

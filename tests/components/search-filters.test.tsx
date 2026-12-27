@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
-import { searchUsers } from "@/actions/users";
+import { getUserById, searchUsers } from "@/actions/users";
 import { SearchFilters } from "@/components/search-filters";
 import { navigationState, routerMock } from "../helpers/next-runtime";
 import { fail, ok, setup } from "../helpers/components-render";
 
-vi.mock("@/actions/users", () => ({ searchUsers: vi.fn() }));
+vi.mock("@/actions/users", () => ({ getUserById: vi.fn(), searchUsers: vi.fn() }));
 
 const fetchMock = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   navigationState.pathname = "/search";
   vi.mocked(searchUsers).mockResolvedValue(ok([]) as never);
+  vi.mocked(getUserById).mockResolvedValue(ok({ id: "u-bob", name: "Bob Builder" }) as never);
   fetchMock.mockResolvedValue(Response.json({ suggestions: [] }));
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -90,13 +91,11 @@ describe("<SearchFilters>", () => {
 
   it("resolves the uploader name from the URL, falling back to a generic label", async () => {
     navigationState.searchParams = new URLSearchParams("uploaderId=u-bob");
-    vi.mocked(searchUsers).mockResolvedValueOnce(
-      ok([{ id: "u-bob", name: "Bob Builder", email: "b@x.io", image: null, username: null }]) as never,
-    );
     const { unmount } = setup(<SearchFilters />);
     expect(await screen.findByText("Bob Builder")).toBeInTheDocument();
+    expect(getUserById).toHaveBeenCalledWith("u-bob");
     unmount();
-    vi.mocked(searchUsers).mockResolvedValueOnce(fail("UNAUTHORIZED", "no"));
+    vi.mocked(getUserById).mockResolvedValueOnce(fail("UNAUTHORIZED", "no"));
     setup(<SearchFilters />);
     expect(await screen.findByText("Selected User")).toBeInTheDocument();
   });

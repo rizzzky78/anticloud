@@ -126,6 +126,16 @@ pub fn parse_js_date(raw: &str) -> Option<Timestamp> {
         .find_map(|format| NaiveDateTime::parse_from_str(raw, format).ok())
 }
 
+/// [`parse_js_date`] for the end of a range: a bare date covers that whole day (UTC), so a file
+/// made on the last chosen day is still inside the range.
+#[must_use]
+pub fn parse_range_end(raw: &str) -> Option<Timestamp> {
+    match NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d") {
+        Ok(day) => day.and_hms_micro_opt(23, 59, 59, 999_999),
+        Err(_) => parse_js_date(raw),
+    }
+}
+
 /// A date filter: the value as given (part of the cache hash, like TS) and its instant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DateBound {
@@ -170,9 +180,9 @@ pub struct RawSearchFilters<'a> {
 #[must_use]
 pub fn parse_search_filters(raw: RawSearchFilters<'_>) -> SearchFilters {
     let non_empty = |v: Option<&str>| v.filter(|v| !v.is_empty()).map(str::to_owned);
-    let date = |v: Option<&str>| {
+    let date = |v: Option<&str>, parse: fn(&str) -> Option<Timestamp>| {
         v.filter(|v| !v.is_empty()).and_then(|v| {
-            parse_js_date(v).map(|at| DateBound {
+            parse(v).map(|at| DateBound {
                 raw: v.to_owned(),
                 at,
             })
@@ -189,8 +199,8 @@ pub fn parse_search_filters(raw: RawSearchFilters<'_>) -> SearchFilters {
             .collect(),
         uploader_id: non_empty(raw.uploader_id),
         mime_type: non_empty(raw.mime_type).filter(|m| m != "all"),
-        start: date(raw.start),
-        end: date(raw.end),
+        start: date(raw.start, parse_js_date),
+        end: date(raw.end, parse_range_end),
     }
 }
 
@@ -247,6 +257,10 @@ pub struct SearchResult {
     pub is_mention_restricted: bool,
     /// An access password is set.
     pub has_password: bool,
+    /// The password must still be entered before the caller gets the content.
+    pub locked: bool,
+    /// The caller holds manage level: may rename, move, share and delete the file.
+    pub can_manage: bool,
     /// Expiry (ISO-8601).
     pub expires_at: Option<String>,
     /// Soft-delete time (ISO-8601).
@@ -294,7 +308,8 @@ fn decode_cursor(raw: Option<&str>, ranked: bool) -> Option<Cursor> {
 }
 
 /// Text-search terms of a query: lowercased words without tag/mention sigils, reduced to
-/// letters, digits and `_` (so no tsquery operator survives).
+/// letters, digits, `_` and inner hyphens (so no tsquery operator survives). The query quotes
+/// each term, so Postgres splits `q4-2026` exactly as it did when it indexed the tag.
 ///
 /// ponytail: JS keeps `\p{L}\p{N}_`; Rust's `is_alphanumeric` also keeps the few combining
 /// marks Unicode lists as Alphabetic (e.g. Devanagari vowel signs), which only helps matching.
@@ -305,9 +320,10 @@ fn search_terms(query: &str) -> Vec<String> {
         .map(|t| t.trim_start_matches(['#', '@']))
         .map(|t| {
             t.chars()
-                .filter(|c| c.is_alphanumeric() || *c == '_')
+                .filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
                 .collect::<String>()
         })
+        .map(|t| t.trim_matches('-').to_owned())
         .filter(|t| !t.is_empty())
         .collect()
 }
@@ -424,7 +440,7 @@ pub async fn search_files(
     let terms = search_terms(raw_query);
     let ts_query = terms
         .iter()
-        .map(|t| format!("{t}:*"))
+        .map(|t| format!("'{t}':*"))
         .collect::<Vec<_>>()
         .join(" & ");
     let ranked_query = (!raw_query.is_empty() && !ts_query.is_empty()).then_some(ts_query.as_str());
@@ -496,7 +512,7 @@ pub async fn search_files(
     let results = if ids.is_empty() {
         Vec::new()
     } else {
-        load_results(db, policy, user.id, &ids).await?
+        load_results(db, policy, user, &ids).await?
     };
 
     let page = SearchPage { results, next_cursor };
@@ -508,9 +524,10 @@ pub async fn search_files(
 async fn load_results(
     db: &PgPool,
     policy: ScanPolicy,
-    viewer_id: &str,
+    user: AccessUser<'_>,
     ids: &[String],
 ) -> AppResult<Vec<SearchResult>> {
+    let managed = access::filter_managed(db, user, ids).await?;
     let rows = sqlx::query!(
         r#"SELECT f.id AS "id!", f."ownerId" AS "owner_id?", f."displayName" AS "display_name!",
                   f."mimeType" AS "mime_type!", f.size AS "size!", f.version AS "version!",
@@ -544,8 +561,9 @@ async fn load_results(
                     scan_status: row.scan_status,
                     uploader_id: row.content_uploaded_by_id.as_deref().or(row.owner_id.as_deref()),
                 },
-                Some(viewer_id),
+                Some(user.id),
             );
+            let can_manage = managed.contains(&row.id);
             SearchResult {
                 owner: row.owner_ref.zip(row.owner_name).map(|(id, name)| SearchOwner {
                     id,
@@ -575,6 +593,8 @@ async fn load_results(
                 is_read_only: row.is_read_only,
                 is_mention_restricted: row.is_mention_restricted,
                 has_password: row.has_password,
+                locked: row.has_password && !can_manage,
+                can_manage,
                 expires_at: row.expires_at.map(iso),
                 deleted_at: row.deleted_at.map(iso),
                 created_at: iso(row.created_at),
@@ -598,7 +618,8 @@ mod tests {
             search_terms("  #Report @jane q4&|!(x) "),
             ["report", "jane", "q4x"]
         );
-        assert_eq!(search_terms("&& |"), Vec::<String>::new());
+        assert_eq!(search_terms("&& | - '"), Vec::<String>::new());
+        assert_eq!(search_terms("#q4-2026 -x- a'b"), ["q4-2026", "x", "ab"]);
     }
 
     #[test]
@@ -615,6 +636,12 @@ mod tests {
             start: Some("2026-01-05"),
             end: Some("not a date"),
         });
+        let end = |raw| parse_range_end(raw).map(|at| at.to_string());
+        assert_eq!(end("2026-01-05").as_deref(), Some("2026-01-05 23:59:59.999999"));
+        assert_eq!(
+            end("2026-01-05T10:00:00Z").as_deref(),
+            Some("2026-01-05 10:00:00")
+        );
         assert_eq!(filters.tags, ["q4", "finance"]);
         assert_eq!(filters.uploader_id, None);
         assert_eq!(filters.mime_type, None);

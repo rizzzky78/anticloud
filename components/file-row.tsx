@@ -47,7 +47,6 @@ import {
 import type { FileListEntry } from "@/lib/api/types";
 import { formatBytes } from "@/lib/format";
 import { RelativeDate } from "@/components/relative-date";
-import { canManage } from "@/lib/ui-access";
 import { MimeIcon } from "@/components/file-list-types";
 import { FileThumbnail } from "@/components/file-thumbnail";
 import { ScanStatusBadge, scanBlockReason } from "@/components/scan-status-badge";
@@ -104,7 +103,7 @@ export function FileRow({
   const router = useRouter();
 
   const isMutateDisabled = file.isReadOnly && userRole !== "SUPERADMIN";
-  const userCanManage = canManage(file, userId, userRole);
+  const userCanManage = file.canManage;
 
   const handleDelete = () => {
     startTransition(async () => {
@@ -520,6 +519,7 @@ export function FileRow({
             file={file}
             currentUserRole={userRole}
             currentUserId={userId}
+            canManageSharing={file.canManage}
             onOpenVisibility={() => {
               setIsShareOpen(false);
               setIsVisibilityOpen(true);

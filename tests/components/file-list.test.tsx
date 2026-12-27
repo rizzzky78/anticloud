@@ -34,7 +34,7 @@ vi.mock("@/actions/share-links", () => ({
 const OWNER = "u-owner";
 const mine = fileEntry({ id: "a", displayName: "mine.pdf" });
 const mine2 = fileEntry({ id: "b", displayName: "mine2.txt", mimeType: "text/plain" });
-const theirs = fileEntry({ id: "c", displayName: "theirs.pdf", ownerId: "u-other" });
+const theirs = fileEntry({ id: "c", displayName: "theirs.pdf", ownerId: "u-other", canManage: false });
 const buckets = [
   { key: "today", label: "Today", files: [mine, theirs] },
   { key: "yesterday", label: "Yesterday", files: [mine2] },

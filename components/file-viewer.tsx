@@ -18,8 +18,8 @@ export interface ViewerFile {
   mimeType: string;
   /** Bytes; serialised BigInt string or number. */
   size: string | number;
-  /** Password-protected: the bytes stay locked until unlocked on the detail page. */
-  hasPassword?: boolean;
+  /** The viewer must still enter the file's password, on its detail page. */
+  locked?: boolean;
   /** Withheld by the antivirus gate for this viewer (lib/scan.ts). */
   contentBlocked?: "INFECTED" | "SCAN_PENDING" | null;
 }
@@ -258,7 +258,7 @@ export function AppFileViewer({
       onReachEnd={onReachEnd}
       renderActions={(f) => (
         <>
-          {!f.hasPassword && !f.contentBlocked && (
+          {!f.locked && !f.contentBlocked && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" asChild>
@@ -270,7 +270,7 @@ export function AppFileViewer({
               <TooltipContent>Download</TooltipContent>
             </Tooltip>
           )}
-          {!f.hasPassword && !f.contentBlocked && canPreview(f.mimeType, f.displayName, f.size) && (
+          {!f.locked && !f.contentBlocked && canPreview(f.mimeType, f.displayName, f.size) && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" asChild>
@@ -310,7 +310,7 @@ export function AppFileViewer({
               <Link href={`/files/${f.id}`}>Open details</Link>
             </Button>
           </ViewerFallback>
-        ) : f.hasPassword ? (
+        ) : f.locked ? (
           <ViewerFallback
             file={f}
             locked

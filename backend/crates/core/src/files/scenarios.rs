@@ -615,3 +615,88 @@ async fn passwords_unlock_and_bulk_delete(db: PgPool) {
     let err = lifecycle::recover(&ctx, &me, &file).await.unwrap_err();
     assert_eq!(err.status(), 403);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_folder_manager_sees_what_they_manage_and_can_restore(db: PgPool) {
+    let ctx = ctx(&db).await;
+    let seed = Seed::new(&db);
+    let owner = seed.user(Role::Viewer).await;
+    let manager = seed.user(Role::Viewer).await;
+    let reader = seed.user(Role::Viewer).await;
+    let folder = seed.folder("/team", Some(&owner), false).await;
+    seed.folder_share(&folder, &manager, false, Role::Admin, None)
+        .await;
+    seed.folder_share(&folder, &reader, false, Role::Viewer, None)
+        .await;
+    let kept = seed.file(Some(&owner), "/team", Visibility::Private).await;
+    seed.exec(
+        r#"UPDATE file SET "accessPasswordHash" = 'hash' WHERE id = $1"#,
+        &kept,
+    )
+    .await;
+    let trashed = seed.file(Some(&owner), "/team", Visibility::Private).await;
+    lifecycle::soft_delete(&ctx, &actor(&owner, Role::Viewer), &trashed)
+        .await
+        .unwrap();
+
+    for (user, manages) in [(&owner, true), (&manager, true), (&reader, false)] {
+        let me = actor(user, Role::Viewer);
+        let page = list::list_files_page(&db, POLICY, Some(me.access()), &ListOptions::default())
+            .await
+            .unwrap();
+        let entry = &page.buckets[0].files[0];
+        assert_eq!(
+            (entry.id.as_str(), entry.can_manage, entry.locked),
+            (kept.as_str(), manages, !manages)
+        );
+        let bin = list::list_deleted_page(&db, me.access(), None, None)
+            .await
+            .unwrap();
+        let listed: Vec<&str> = bin.files.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(
+            listed,
+            if manages {
+                vec![trashed.as_str()]
+            } else {
+                Vec::new()
+            }
+        );
+    }
+    lifecycle::restore(&ctx, &actor(&manager, Role::Viewer), &trashed)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn folder_changes_respect_read_only_files(db: PgPool) {
+    let ctx = ctx(&db).await;
+    let seed = Seed::new(&db);
+    let owner = seed.user(Role::Viewer).await;
+    let root = seed.user(Role::Superadmin).await;
+    seed.folder("/team", Some(&owner), false).await;
+    seed.folder("/other", Some(&owner), false).await;
+    let file = seed.file(Some(&owner), "/team/deep", Visibility::Private).await;
+    seed.exec(r#"UPDATE file SET "isReadOnly" = TRUE WHERE id = $1"#, &file)
+        .await;
+
+    let me = actor(&owner, Role::Viewer);
+    let refused = [
+        folders::rename_folder(&ctx, &me, "/team", "crew")
+            .await
+            .map(|_| ()),
+        folders::move_folder(&ctx, &me, "/team", "/other")
+            .await
+            .map(|_| ()),
+        folders::delete_folder(&ctx, &me, "/team").await.map(|_| ()),
+    ];
+    for result in refused {
+        assert_eq!(result.unwrap_err().status(), 423);
+    }
+    folders::rename_folder(&ctx, &actor(&root, Role::Superadmin), "/team", "crew")
+        .await
+        .unwrap();
+    seed.exec(r#"UPDATE file SET "isReadOnly" = FALSE WHERE id = $1"#, &file)
+        .await;
+    let deleted = folders::delete_folder(&ctx, &me, "/crew").await.unwrap();
+    assert_eq!(deleted.files_trashed, 1);
+}

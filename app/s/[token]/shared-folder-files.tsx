@@ -20,6 +20,8 @@ export interface SharedFolderFile {
   updatedAt: string;
   /** Inline preview the share endpoint allows for this type (`image`, `video`, `audio`, `pdf` or `text`), if any. */
   kind: string | null;
+  /** The antivirus gate withholds the content. */
+  blocked: boolean;
 }
 
 interface SharedFolderFilesProps {
@@ -57,7 +59,7 @@ export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFil
             <span className="hidden whitespace-nowrap text-xs text-muted-foreground md:inline">
               <LocalDate iso={file.updatedAt} />
             </span>
-            {canDownload && (
+            {canDownload && !file.blocked && (
               <Button asChild variant="ghost" size="icon" className="size-9 shrink-0">
                 <a href={contentUrl(file.id)} rel="nofollow" aria-label={`Download ${file.displayName}`}>
                   <Download className="size-4" />
@@ -75,7 +77,7 @@ export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFil
         onClose={viewer.close}
         renderActions={(f) => (
           <>
-            {canDownload && (
+            {canDownload && !f.blocked && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon-sm" asChild>
@@ -96,6 +98,16 @@ export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFil
           </>
         )}
         renderContent={(f) => {
+          if (f.blocked) {
+            return (
+              <ViewerFallback
+                file={f}
+                locked
+                title="Not available"
+                hint="This file is not available for download right now."
+              />
+            );
+          }
           const src = `${contentUrl(f.id)}&preview=1`;
           switch (f.kind) {
             case "image":

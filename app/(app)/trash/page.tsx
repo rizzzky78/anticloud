@@ -22,7 +22,7 @@ export default async function TrashPage() {
       <PageHeader
         icon={<Trash2Icon />}
         title="Recycle Bin"
-        description="Files you deleted are kept here for 30 days. Restore them before they are permanently removed."
+        description="Deleted files you own or manage are kept here for 30 days. Restore them before they are permanently removed."
       />
 
       <TrashClient initialFiles={files} initialCursor={nextCursor} />

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT \"displayName\" AS display_name, \"ownerId\" AS owner_id FROM \"file\" WHERE id = $1",
+  "query": "SELECT \"displayName\" AS display_name, \"ownerId\" AS owner_id, \"folderPath\" AS folder_path\n        FROM \"file\" WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "ownerId"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "folder_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "folderPath"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "f67fb51d84957371fb248ab182f46eee46db7197a0844181c065024214764a4c"
+  "hash": "186cd3258998258212d3b7f32751094cb0c844143d8e15961020cb4a68214e3f"
 }

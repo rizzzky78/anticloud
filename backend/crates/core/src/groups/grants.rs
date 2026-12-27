@@ -10,6 +10,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use super::types::{FileGroupGrant, GroupGrantInput, iso, parse_expiry};
+use crate::access::folders::isolation_excludes_any;
 use crate::access::invalidate;
 use crate::audit::{self, AuditAction, AuditEntry, AuditTarget};
 use crate::error::{AppError, AppResult};
@@ -21,7 +22,7 @@ use crate::session::AuthUser;
 use crate::shares::bump_search_epoch;
 
 /// Members told about a new group share (`MAX_NOTIFIED_MEMBERS`).
-const MAX_NOTIFIED_MEMBERS: i64 = 500;
+const MAX_NOTIFIED_MEMBERS: usize = 500;
 
 /// The live (unexpired) group shares of a file, newest first (`getFileGroupPermissions`).
 #[tracing::instrument(skip_all, fields(file_id = %file_id))]
@@ -76,19 +77,24 @@ pub async fn grant_group_role(
         .await?
         .ok_or_else(|| AppError::not_found("Group not found"))?;
     let file = sqlx::query!(
-        r#"SELECT "displayName" AS display_name, "ownerId" AS owner_id FROM "file" WHERE id = $1"#,
+        r#"SELECT "displayName" AS display_name, "ownerId" AS owner_id, "folderPath" AS folder_path
+        FROM "file" WHERE id = $1"#,
         file_id
     )
     .fetch_optional(db)
     .await?
     .ok_or_else(|| AppError::not_found("File not found"))?;
     let members = sqlx::query_scalar!(
-        r#"SELECT "userId" AS user_id FROM group_member WHERE "groupId" = $1 LIMIT $2"#,
+        r#"SELECT "userId" AS user_id FROM group_member WHERE "groupId" = $1"#,
         group_id,
-        MAX_NOTIFIED_MEMBERS,
     )
     .fetch_all(db)
     .await?;
+    if isolation_excludes_any(db, &members, &file.folder_path).await? {
+        return Err(AppError::bad_request(
+            "This file is in an isolated folder that not all members of this group can open. Share the folder with the group first.",
+        ));
+    }
 
     // Lock the existing grant so the "level changed" notification decision matches the write.
     let now = Utc::now().naive_utc();
@@ -126,6 +132,7 @@ pub async fn grant_group_role(
     if previous != Some(role) {
         let recipients = members
             .iter()
+            .take(MAX_NOTIFIED_MEMBERS)
             .filter(|id| **id != actor.id && Some(id.as_str()) != file.owner_id.as_deref());
         let message = format!(
             "{} shared \"{}\" with {group_name} as {}.",

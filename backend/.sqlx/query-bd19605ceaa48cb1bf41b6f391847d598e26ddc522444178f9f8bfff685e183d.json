@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id, f.\"displayName\" AS display_name, f.\"mimeType\" AS mime_type, f.size,\n            f.\"folderPath\" AS folder_path, f.\"deletedAt\" AS deleted_at\n        FROM file f\n        WHERE f.\"deletedAt\" IS NOT NULL AND f.\"deletedAt\" > $2\n            AND (f.\"ownerId\" = $1 OR EXISTS (\n                SELECT 1 FROM file_permission p\n                WHERE p.\"fileId\" = f.id AND p.\"userId\" = $1 AND p.role IN ('ADMIN', 'SUPERADMIN')\n            ))\n            AND ($3::timestamp IS NULL OR f.\"deletedAt\" < $3 OR (f.\"deletedAt\" = $3 AND f.id < $4))\n        ORDER BY f.\"deletedAt\" DESC, f.id DESC\n        LIMIT $5",
+  "query": "SELECT id, \"displayName\" AS display_name, \"mimeType\" AS mime_type, size,\n            \"updatedAt\" AS updated_at, \"scanStatus\" AS \"scan_status: ScanStatus\"\n        FROM file\n        WHERE \"folderPath\" = $1 AND \"deletedAt\" IS NULL AND \"isMentionRestricted\" = false\n            AND \"accessPasswordHash\" IS NULL\n            AND (\"expiresAt\" IS NULL OR \"expiresAt\" > (now() AT TIME ZONE 'UTC'))\n            AND NOT EXISTS (SELECT 1 FROM folder iso WHERE iso.isolated AND starts_with(iso.path, $3 || '/')\n                AND (\"folderPath\" = iso.path OR starts_with(\"folderPath\", iso.path || '/')))\n        ORDER BY \"displayName\" ASC\n        LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -49,23 +49,36 @@
       },
       {
         "ordinal": 4,
-        "name": "folder_path",
-        "type_info": "Text",
+        "name": "updated_at",
+        "type_info": "Timestamp",
         "origin": {
           "Table": {
             "table": "file",
-            "name": "folderPath"
+            "name": "updatedAt"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "deleted_at",
-        "type_info": "Timestamp",
+        "name": "scan_status: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
         "origin": {
           "Table": {
             "table": "file",
-            "name": "deletedAt"
+            "name": "scanStatus"
           }
         }
       }
@@ -73,10 +86,8 @@
     "parameters": {
       "Left": [
         "Text",
-        "Timestamp",
-        "Timestamp",
-        "Text",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -88,5 +99,5 @@
       true
     ]
   },
-  "hash": "2298d47131fe4764d238ba0c24c4d9fb4706f9000373276c1427f4b7211a2dfb"
+  "hash": "bd19605ceaa48cb1bf41b6f391847d598e26ddc522444178f9f8bfff685e183d"
 }

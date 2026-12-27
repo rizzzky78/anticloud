@@ -13,6 +13,7 @@ use super::share_preview_kind;
 use crate::error::AppResult;
 use crate::model::{File, ScanStatus};
 use crate::paths::normalize_folder_path;
+use crate::scan::{ScanPolicy, ScannedContent, scan_block};
 
 /// Files listed per directory (`MAX_DIR_FILES`).
 pub const MAX_DIR_FILES: usize = 500;
@@ -66,6 +67,8 @@ pub struct ListedFile {
     pub updated_at: String,
     /// Inline viewer of the listing row (`previewKind`), `null` when the browser cannot show it.
     pub preview_kind: Option<&'static str>,
+    /// The antivirus gate refuses the bytes.
+    pub blocked: bool,
 }
 
 /// Immediate subfolders and files of a directory (`FolderLinkListing`).
@@ -86,11 +89,16 @@ pub(crate) fn iso(ts: crate::model::Timestamp) -> String {
 
 /// Immediate subfolders and files of `abs` visible through a link on `root`
 /// (`listFolderLinkDir`).
-pub async fn list_folder_link_dir(db: &PgPool, root: &str, abs: &str) -> AppResult<FolderLinkListing> {
+pub async fn list_folder_link_dir(
+    db: &PgPool,
+    policy: ScanPolicy,
+    root: &str,
+    abs: &str,
+) -> AppResult<FolderLinkListing> {
     let limit = i64::try_from(MAX_DIR_FILES + 1).unwrap_or(i64::MAX);
     let files = sqlx::query!(
         r#"SELECT id, "displayName" AS display_name, "mimeType" AS mime_type, size,
-            "updatedAt" AS updated_at
+            "updatedAt" AS updated_at, "scanStatus" AS "scan_status: ScanStatus"
         FROM file
         WHERE "folderPath" = $1 AND "deletedAt" IS NULL AND "isMentionRestricted" = false
             AND "accessPasswordHash" IS NULL
@@ -155,13 +163,21 @@ pub async fn list_folder_link_dir(db: &PgPool, root: &str, abs: &str) -> AppResu
         files: files
             .into_iter()
             .take(MAX_DIR_FILES)
-            .map(|f| ListedFile {
-                preview_kind: share_preview_kind(&f.mime_type),
-                id: f.id,
-                display_name: f.display_name,
-                mime_type: f.mime_type,
-                size: f.size.to_string(),
-                updated_at: iso(f.updated_at),
+            .map(|f| {
+                let content = ScannedContent {
+                    scan_status: f.scan_status,
+                    uploader_id: None,
+                };
+                let blocked = scan_block(policy, content, None).is_some();
+                ListedFile {
+                    preview_kind: share_preview_kind(&f.mime_type).filter(|_| !blocked),
+                    id: f.id,
+                    display_name: f.display_name,
+                    mime_type: f.mime_type,
+                    size: f.size.to_string(),
+                    updated_at: iso(f.updated_at),
+                    blocked,
+                }
             })
             .collect(),
         truncated,

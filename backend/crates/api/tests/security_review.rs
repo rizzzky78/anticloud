@@ -436,6 +436,14 @@ async fn a_locked_file_hides_its_note_versions_and_access_list(db: PgPool) {
     let set = unlocked.headers()[header::SET_COOKIE].to_str().unwrap();
     let with_unlock = format!("{reader_cookie}; {}", set.split(';').next().unwrap());
     assert_eq!(read(&with_unlock).await, [StatusCode::OK; 5]);
+
+    // Lists and search show the lock to the reader only, until this browser has opened it.
+    for (cookie, locked) in [(&cookie, false), (&reader_cookie, true), (&with_unlock, false)] {
+        let list = body_json(get(&app, "/api/files?view=folder&folderPath=/", cookie).await).await;
+        assert_eq!(list["buckets"][0]["files"][0]["locked"], locked);
+        let found = body_json(get(&app, "/api/v1/search?q=locked", cookie).await).await;
+        assert_eq!(found["results"][0]["locked"], locked);
+    }
     drop_bucket(&ctx).await;
 }
 

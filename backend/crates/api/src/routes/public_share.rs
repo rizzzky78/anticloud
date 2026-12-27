@@ -206,7 +206,12 @@ fn private_headers(headers: &mut HeaderMap) {
 }
 
 fn bytes_response(shared: SharedBytes) -> Response {
-    let SharedBytes { file, preview, body } = shared;
+    let SharedBytes {
+        file,
+        preview,
+        range,
+        body,
+    } = shared;
     let content = ContentHeaders::for_content(&file.mime_type, &file.display_name, !preview);
     let mut response = Body::from_stream(ReaderStream::new(body.into_async_read())).into_response();
     let headers = response.headers_mut();
@@ -216,7 +221,19 @@ fn bytes_response(shared: SharedBytes) -> Response {
         }
     }
     headers.insert(header::CONTENT_LENGTH, HeaderValue::from(file.size));
+    if preview {
+        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    }
+    if let Some((start, end)) = range {
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(end - start + 1));
+        if let Ok(value) = HeaderValue::from_str(&format!("bytes {start}-{end}/{}", file.size)) {
+            headers.insert(header::CONTENT_RANGE, value);
+        }
+    }
     private_headers(headers);
+    if range.is_some() {
+        *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+    }
     response
 }
 
@@ -224,7 +241,8 @@ fn bytes_response(shared: SharedBytes) -> Response {
 /// otherwise a counted download.
 #[utoipa::path(get, path = "/api/s/{token}", tag = "public-share", security(()),
     params(("token" = String, Path), ("file" = Option<String>, Query), ("preview" = Option<String>, Query)),
-    responses((status = 200, description = "File bytes"), (status = 401), (status = 403), (status = 404),
+    responses((status = 200, description = "File bytes"),
+        (status = 206, description = "Requested byte range of a preview"), (status = 401), (status = 403), (status = 404),
         (status = 410), (status = 415), (status = 423)))]
 async fn content(
     State(state): State<AppState>,
@@ -240,8 +258,10 @@ async fn content(
         cookies: &cookies,
     };
     let preview = params.preview.as_deref() == Some("1");
+    let range = header_str(&headers, "range");
     let outcome =
-        share_links::shared_file_bytes(&state.0, visitor, &token, params.file.as_deref(), preview).await?;
+        share_links::shared_file_bytes(&state.0, visitor, &token, params.file.as_deref(), preview, range)
+            .await?;
     Ok(outcome.map_or_else(refusal, bytes_response))
 }
 

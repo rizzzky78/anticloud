@@ -812,13 +812,15 @@ struct MailParts<'a> {
     message: Option<&'a str>,
 }
 
-/// Send the magic-link email of `link` (`deliverShareEmail`).
+/// Send the magic-link email of `link` (`deliverShareEmail`). `once` lets the provider drop a
+/// repeat of this mail; a resend the owner asked for must go out, so it passes `false`.
 async fn deliver_share_email(
     ctx: &Ctx,
     mailer: &Mailer,
     origin: &str,
     link: &ShareLink,
     mail: &MailParts<'_>,
+    once: bool,
 ) -> AppResult<()> {
     let url = share_url(origin, link, &ctx.config.better_auth_secret);
     let content = share_link_email(&ShareEmailInput {
@@ -831,8 +833,11 @@ async fn deliver_share_email(
         max_views: link.max_views,
         require_otp: link.require_otp,
     })?;
-    let token_prefix: String = link.token.chars().take(16).collect();
-    let msg = content.to(mail.recipient, Some(format!("share-{}-{token_prefix}", link.id)));
+    let key = once.then(|| {
+        let token_prefix: String = link.token.chars().take(16).collect();
+        format!("share-{}-{token_prefix}", link.id)
+    });
+    let msg = content.to(mail.recipient, key);
     send_email(Some(mailer), &msg).await
 }
 
@@ -950,7 +955,7 @@ pub async fn share_by_email(
             target_name: &created.target_name,
             message: message.as_deref(),
         };
-        let delivered = deliver_share_email(ctx, &mailer, origin, link, &parts).await;
+        let delivered = deliver_share_email(ctx, &mailer, origin, link, &parts, true).await;
         if delivered.is_ok() {
             result.sent.push(email);
         } else {
@@ -1007,7 +1012,7 @@ pub async fn resend_share_email(
         target_name: &name,
         message: None,
     };
-    deliver_share_email(ctx, &mailer, origin, link, &parts).await?;
+    deliver_share_email(ctx, &mailer, origin, link, &parts, false).await?;
     Ok(LinkIdResult {
         link_id: link.id.clone(),
     })

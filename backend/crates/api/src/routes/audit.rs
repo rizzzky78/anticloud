@@ -4,7 +4,7 @@ use anticloud_core::audit::{self, AuditPage, AuditQuery};
 use anticloud_core::error::AppError;
 use anticloud_core::model::{Role, Timestamp};
 use anticloud_core::redis::RedisHandle;
-use anticloud_core::search::parse_js_date;
+use anticloud_core::search::{parse_js_date, parse_range_end};
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -52,7 +52,7 @@ pub struct AuditLogQuery {
     /// From (ISO-8601 or `YYYY-MM-DD`).
     #[validate(length(max = 64, message = "Input is too long"))]
     start_date: Option<String>,
-    /// Until (ISO-8601 or `YYYY-MM-DD`).
+    /// Until (ISO-8601, or `YYYY-MM-DD` for that whole day).
     #[validate(length(max = 64, message = "Input is too long"))]
     end_date: Option<String>,
     /// 1-based page (1–10 000, default 1).
@@ -66,10 +66,14 @@ pub struct AuditLogQuery {
 }
 
 /// An optional date parameter; empty means unset, anything unparsable is `400`.
-fn date_param(raw: Option<&str>, name: &str) -> Result<Option<Timestamp>, ApiError> {
+fn date_param(
+    raw: Option<&str>,
+    name: &str,
+    parse: fn(&str) -> Option<Timestamp>,
+) -> Result<Option<Timestamp>, ApiError> {
     match raw.filter(|v| !v.is_empty()) {
         None => Ok(None),
-        Some(v) => parse_js_date(v)
+        Some(v) => parse(v)
             .map(Some)
             .ok_or_else(|| ApiError(AppError::bad_request(format!("Invalid {name}")))),
     }
@@ -93,8 +97,8 @@ pub async fn audit_logs(
         return Err(ApiError(AppError::forbidden("Superadmin access required")));
     }
     let filters = AuditQuery {
-        start: date_param(query.start_date.as_deref(), "startDate")?,
-        end: date_param(query.end_date.as_deref(), "endDate")?,
+        start: date_param(query.start_date.as_deref(), "startDate", parse_js_date)?,
+        end: date_param(query.end_date.as_deref(), "endDate", parse_range_end)?,
         actor_query: query.actor_query.filter(|v| !v.is_empty()),
         target_id: query.target_id.filter(|v| !v.is_empty()),
         action: query.action.filter(|v| !v.is_empty()),
