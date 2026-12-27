@@ -27,7 +27,7 @@ async function shareWithPerson(page: Page, username: string, displayName: string
     await page.getByRole("option", { name: role, exact: true }).click();
   }
   await form.getByRole("button", { name: "Share", exact: true }).click();
-  await expectToast(page, `Shared with ${displayName} as ${role}`);
+  await expectToast(page, `Shared with ${displayName}`);
 }
 
 /** Creates a link from the "Links" (or "Requests") panel and returns its URL. */

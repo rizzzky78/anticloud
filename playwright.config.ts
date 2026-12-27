@@ -30,6 +30,8 @@ export default defineConfig({
   ],
   use: {
     baseURL,
+    /** Headless Chromium denies the clipboard otherwise, and "copied" toasts only appear after a real copy. */
+    permissions: ["clipboard-read", "clipboard-write"],
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

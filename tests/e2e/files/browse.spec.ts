@@ -46,7 +46,7 @@ test.describe("files: upload dialog", () => {
     await expect(tray).toBeHidden();
   });
 
-  test("uploads a public, password-protected file that expires", async ({ page }) => {
+  test("uploads a public, password-protected file that expires", async ({ page, pageAs }) => {
     const folder = folderOf("opts");
     await apiUpload(page.request, test.info(), { name: "seed.txt", folderPath: folder });
     await openFolder(page, folder);
@@ -78,14 +78,23 @@ test.describe("files: upload dialog", () => {
     await expect(row.getByText("Public", { exact: true }).first()).toBeVisible();
     await expect(row.getByTitle("Password protected")).toBeVisible();
 
-    // A double-click opens the full-screen viewer, which keeps a locked file's bytes
-    // hidden and points to its details page; the folder's other file is one slide away.
+    /** The password holds for everyone but the owner and managers. */
+    const id = (await fileLink(page, name).getAttribute("href"))!.split("/").pop()!;
+    const bob = await pageAs("bob");
+    await bob.goto(`/files/${id}`);
+    await expect(bob.locator('input[type="password"]')).toBeVisible();
+    const refused = await appGet(bob, `/api/files/${id}`);
+    expect(refused.status).toBe(404);
+    expect(refused.body.toString()).not.toContain("top secret");
+
+    // A double-click opens the full-screen viewer: the owner reads the file without the
+    // password, and the folder's other file is one slide away.
     await fileLink(page, name).dblclick();
     const viewer = page.getByRole("dialog", { name });
-    await expect(viewer.getByText("This file is password-protected")).toBeVisible();
+    await expect(viewer.getByText("top secret")).toBeVisible();
     await expect(viewer.getByText("1 of 2", { exact: false })).toBeVisible();
     await expect(viewer.getByRole("button", { name: "Next: seed.txt" })).toBeVisible();
-    await viewer.getByRole("link", { name: "Open details" }).click();
+    await viewer.getByRole("link", { name: "Details", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await expect(page.getByText(/Expires: \d/)).toBeVisible();
   });

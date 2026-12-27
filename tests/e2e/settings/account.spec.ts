@@ -116,7 +116,7 @@ test.describe("settings: sessions", () => {
     const { page } = account;
     await page.goto("/settings?tab=security");
     const card = page.locator("div").filter({ has: page.getByText("Active sessions", { exact: true }) }).last();
-    await expect(page.getByText("This device")).toBeVisible();
+    await expect(page.getByText("This device", { exact: true })).toBeVisible();
     // Each revoke button is named after its device; the title is the short hint.
     const revokeButtons = page.getByTitle("Sign out this device");
     await expect(revokeButtons).toHaveCount(1);

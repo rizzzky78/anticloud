@@ -82,7 +82,7 @@ test.describe("files: preview", () => {
       folderPath: `/pv-${uid()}`,
     });
     await page.goto(`/files/${id}`);
-    const audio = page.locator(`audio[src="/api/files/${id}"]`);
+    const audio = page.locator(`audio[src="/api/files/${id}?v=1"]`);
     await expect(audio).toHaveCount(1);
     await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.readyState)).toBeGreaterThan(0);
   });

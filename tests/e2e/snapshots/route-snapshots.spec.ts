@@ -438,7 +438,7 @@ test.describe("member routes", () => {
       .filter({ has: alice.getByRole("button", { name: "Share", exact: true }) })
       .last();
     await form.getByRole("button", { name: "Share", exact: true }).click();
-    await expectToast(alice, `Shared with ${member.name} as Viewer`);
+    await expectToast(alice, `Shared with ${member.name}`);
 
     await page.goto("/shared");
     await expect(heading(page, "Shared")).toBeVisible();

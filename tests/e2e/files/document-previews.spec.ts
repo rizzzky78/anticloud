@@ -54,7 +54,7 @@ test.describe("files: document previews (real fixtures)", () => {
     const { id } = await upload(page, "report.docx", "report.docx", DOCX_MIME);
 
     // The bytes are fetched once, same-origin, from the app's own endpoint.
-    const bytes = page.waitForResponse((r) => r.url().endsWith(`/api/files/${id}`) && r.request().method() === "GET");
+    const bytes = page.waitForResponse((r) => r.url().endsWith(`/api/files/${id}?v=1`) && r.request().method() === "GET");
     await page.goto(`/files/${id}`);
     expect((await bytes).status()).toBe(200);
 

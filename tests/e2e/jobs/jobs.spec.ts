@@ -34,7 +34,7 @@ test.describe("jobs: compression", () => {
     await expect(page.getByText("Derived Versions").first()).toBeVisible();
   });
 
-  test("refuses to compress an already-compressed type", async ({ page }) => {
+  test("offers no compression for an already-compressed type", async ({ page }) => {
     const { id } = await apiUpload(page.request, test.info(), {
       name: `already-${uid()}.zip`,
       content: Buffer.from("PK\u0003\u0004 not much of a zip"),
@@ -42,8 +42,8 @@ test.describe("jobs: compression", () => {
       folderPath: `/jobs-${uid()}`,
     });
     await page.goto(`/files/${id}`);
-    await page.getByRole("button", { name: "Compress File" }).click();
-    await expectToast(page, "This file type is already compressed");
+    await expect(page.getByText(/This file type is already compressed/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Compress File" })).toHaveCount(0);
   });
 });
 
@@ -119,7 +119,7 @@ test.describe("notifications", () => {
     await page.getByPlaceholder("Type name or email...").fill(accounts.bob.username);
     await page.getByRole("option", { name: new RegExp(accounts.bob.name) }).click();
     await page.getByRole("button", { name: "Share", exact: true }).first().click();
-    await expectToast(page, `Shared with ${accounts.bob.name} as Viewer`);
+    await expectToast(page, `Shared with ${accounts.bob.name}`);
 
     const bob = await pageAs("bob");
     await bob.goto("/files");
