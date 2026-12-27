@@ -382,6 +382,63 @@ async fn the_unlock_cookie_is_secure_on_an_https_origin(db: PgPool) {
     drop_bucket(&ctx).await;
 }
 
+/// What the locked detail page hides is not readable through its own routes either, until the
+/// reader has entered the password; managers never need it.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_locked_file_hides_its_note_versions_and_access_list(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (reader, reader_cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (id, _) = file(&ctx, &owner, "/", "locked.txt", b"locked").await;
+    let grant = json!({ "targetUserId": reader, "role": "VIEWER" });
+    let uri = format!("/api/v1/files/{id}/permissions");
+    assert_eq!(status(&app, "POST", &uri, &cookie, &grant).await, StatusCode::OK);
+    let uri = format!("/api/v1/files/{id}/note");
+    let note = json!({ "body": "secret note" });
+    assert_eq!(status(&app, "PUT", &uri, &cookie, &note).await, StatusCode::OK);
+
+    let routes = [
+        "note",
+        "versions",
+        "permissions",
+        "group-permissions",
+        "integrity",
+    ];
+    let read = async |cookie: &str| {
+        let mut codes = Vec::new();
+        for route in routes {
+            codes.push(
+                get(&app, &format!("/api/v1/files/{id}/{route}"), cookie)
+                    .await
+                    .status(),
+            );
+        }
+        codes
+    };
+    assert_eq!(read(&reader_cookie).await, [StatusCode::OK; 5], "no password yet");
+
+    let password = json!({ "password": "correct horse" });
+    let uri = format!("/api/v1/files/{id}/password");
+    assert_eq!(
+        status(&app, "PUT", &uri, &cookie, &password).await,
+        StatusCode::OK
+    );
+    assert_eq!(read(&reader_cookie).await, [StatusCode::FORBIDDEN; 5]);
+    assert_eq!(
+        read(&cookie).await,
+        [StatusCode::OK; 5],
+        "the owner manages the file"
+    );
+
+    let uri = format!("/api/v1/files/{id}/unlock");
+    let unlocked = call(&app, "POST", &uri, &reader_cookie, &password).await;
+    let set = unlocked.headers()[header::SET_COOKIE].to_str().unwrap();
+    let with_unlock = format!("{reader_cookie}; {}", set.split(';').next().unwrap());
+    assert_eq!(read(&with_unlock).await, [StatusCode::OK; 5]);
+    drop_bucket(&ctx).await;
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn promoting_needs_access_to_both_files_and_swaps_the_checksum(db: PgPool) {
     let ctx = ctx(db, &[]).await;

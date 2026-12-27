@@ -25,7 +25,7 @@ use anticloud_core::session::AuthUser;
 use anticloud_core::stars::{self, StarResult};
 use anticloud_core::versions::{self, FileVersionEntry, RestoreResult, VersionDeleted};
 use axum::extract::{Path, State};
-use axum::http::header::{COOKIE, SET_COOKIE};
+use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -37,7 +37,9 @@ use validator::Validate;
 use super::search::{SearchQuery, search_page};
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{ClientIp, CurrentUser, MaybeUser, ValidJson, ValidQuery};
+use crate::extract::{
+    ClientIp, CurrentUser, Guest, MaybeUser, UnlockedFile, ValidJson, ValidQuery, Viewer, cookie,
+};
 
 /// File routes.
 pub fn router() -> Router<AppState> {
@@ -246,16 +248,6 @@ async fn list_files(
             FileListing::Search(search_page(&ctx.db, &ctx.redis, &ctx.config, signed_in()?, &search).await?)
         }
     }))
-}
-
-/// Value of one request cookie.
-fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    headers
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|line| line.split(';'))
-        .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
 /// Everything the file detail page renders; `404` when missing or unreadable.
@@ -624,18 +616,10 @@ async fn revoke_token(
 async fn list_versions(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Viewer>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<FileVersionEntry>>> {
     let ctx = &state.0;
-    let viewer = access_user(&user);
-    anticloud_core::access::require(
-        &ctx.db,
-        &ctx.redis,
-        Some(viewer),
-        &id,
-        anticloud_core::model::Role::Viewer,
-    )
-    .await?;
     let policy = ScanPolicy::from(&*ctx.config);
     Ok(Json(
         versions::list_versions(&ctx.db, policy, &id, Some(&user.id)).await?,
@@ -708,6 +692,7 @@ async fn delete_version_by_id(
 async fn integrity(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Guest>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<FileIntegrity>> {
     let ctx = &state.0;

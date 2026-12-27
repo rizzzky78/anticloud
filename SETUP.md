@@ -300,7 +300,8 @@ Recommended rollout on an existing install:
 4. Review **Admin → Quarantine** (superadmin only). It lists infected files
    and failed scans: rescan one, **Rescan failed** after a clamd outage,
    release a false positive (the signature stays on record), or delete the file
-   permanently. Every action is written to the audit log, and owners, uploaders
+   permanently. An infected file stays blocked during a rescan, until the new
+   result is in. Every action is written to the audit log, and owners, uploaders
    and superadmins get a security notification when a file is flagged.
 
 To roll back, empty `CLAMAV_HOST` and run `up -d` again: pending and failed files

@@ -135,9 +135,13 @@ export function QuarantineClient({
   const handleRescan = async (file: QuarantinedFile) => {
     setBusyId(file.id);
     try {
-      unwrap(await rescanFile({ fileId: file.id }));
-      hide([file]);
-      toast.success(`Rescan queued for "${file.displayName}"`);
+      const { scanStatus } = unwrap(await rescanFile({ fileId: file.id }));
+      if (scanStatus === "INFECTED") {
+        toast.success(`Rescan queued for "${file.displayName}". It stays blocked until the result is in.`);
+      } else {
+        hide([file]);
+        toast.success(`Rescan queued for "${file.displayName}"`);
+      }
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to queue the rescan");

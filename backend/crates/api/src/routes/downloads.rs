@@ -30,7 +30,7 @@ use validator::Validate;
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{CurrentUser, MaybeUser, ValidJson};
+use crate::extract::{CurrentUser, MaybeUser, ValidJson, cookie};
 
 /// Content routes.
 pub fn router() -> Router<AppState> {
@@ -88,17 +88,6 @@ fn access_user(user: Option<&anticloud_core::session::AuthUser>) -> Option<Acces
         id: &u.id,
         role: u.role,
     })
-}
-
-/// Value of the named cookie across all `Cookie` headers.
-fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|line| line.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .find_map(|(n, v)| (n == name).then_some(v))
 }
 
 /// Stream an object body into a response body.

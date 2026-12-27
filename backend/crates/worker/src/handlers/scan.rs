@@ -45,6 +45,12 @@ impl Holder {
     }
 }
 
+/// The row that holds the binary when its scan starts.
+struct Held {
+    size: i64,
+    scan_status: Option<ScanStatus>,
+}
+
 /// A verdict as stored on the row.
 struct Verdict {
     status: ScanStatus,
@@ -85,7 +91,7 @@ pub async fn scan_object(
 }
 
 async fn scan(ctx: &Ctx, object_key: &str) -> anyhow::Result<serde_json::Value> {
-    let Some(size) = holder_size(ctx, object_key).await? else {
+    let Some(held) = holder(ctx, object_key).await? else {
         if ctx.storage.stat(object_key).await?.is_some() {
             return Err(anyhow!(
                 "Scan target has no holder row yet (content swap in progress)"
@@ -96,7 +102,7 @@ async fn scan(ctx: &Ctx, object_key: &str) -> anyhow::Result<serde_json::Value> 
     };
 
     let max = ctx.config.clamav_max_scan_mb.saturating_mul(1024 * 1024);
-    let verdict = if u64::try_from(size).unwrap_or(0) > max {
+    let verdict = if u64::try_from(held.size).unwrap_or(0) > max {
         Verdict {
             status: ScanStatus::Skipped,
             signature: None,
@@ -125,6 +131,13 @@ async fn scan(ctx: &Ctx, object_key: &str) -> anyhow::Result<serde_json::Value> 
             },
         }
     };
+
+    // Skipped content was not scanned, so it cannot lift an earlier block: a rescan may meet a
+    // lower size limit than the scan that flagged the file.
+    if verdict.status == ScanStatus::Skipped && held.scan_status == Some(ScanStatus::Infected) {
+        set_scan_phase(&ctx.redis, object_key, None).await;
+        return Ok(json!({ "skipped": "too large to rescan, still blocked" }));
+    }
 
     let target = write_verdict(ctx, object_key, &verdict).await?;
     set_scan_phase(&ctx.redis, object_key, None).await;
@@ -161,16 +174,21 @@ async fn engine_version(config: &ClamdConfig) -> Option<String> {
     }
 }
 
-/// Size of the content, from the row that holds `object_key` now.
-async fn holder_size(ctx: &Ctx, object_key: &str) -> anyhow::Result<Option<i64>> {
-    let file = sqlx::query_scalar!(r#"SELECT size FROM file WHERE "objectKey" = $1"#, object_key)
-        .fetch_optional(&ctx.db)
-        .await?;
+/// Size and status of the content, from the row that holds `object_key` now.
+async fn holder(ctx: &Ctx, object_key: &str) -> anyhow::Result<Option<Held>> {
+    let file = sqlx::query_as!(
+        Held,
+        r#"SELECT size, "scanStatus" AS "scan_status: ScanStatus" FROM file WHERE "objectKey" = $1"#,
+        object_key
+    )
+    .fetch_optional(&ctx.db)
+    .await?;
     if file.is_some() {
         return Ok(file);
     }
-    Ok(sqlx::query_scalar!(
-        r#"SELECT size FROM file_version WHERE "objectKey" = $1"#,
+    Ok(sqlx::query_as!(
+        Held,
+        r#"SELECT size, "scanStatus" AS "scan_status: ScanStatus" FROM file_version WHERE "objectKey" = $1"#,
         object_key
     )
     .fetch_optional(&ctx.db)
@@ -557,6 +575,14 @@ mod tests {
         .await;
         scan_object(&ctx, &key, false).await.unwrap();
         assert_eq!(status(&db, &file).await.0, Some(ScanStatus::Skipped));
+
+        // A rescan that skips the content keeps an earlier block.
+        sqlx::query!(r#"UPDATE file SET "scanStatus" = 'INFECTED' WHERE id = $1"#, file)
+            .execute(&db)
+            .await
+            .unwrap();
+        scan_object(&ctx, &key, false).await.unwrap();
+        assert_eq!(status(&db, &file).await.0, Some(ScanStatus::Infected));
         forget_jobs(&ctx).await;
         drop_bucket(&ctx.storage).await;
     }

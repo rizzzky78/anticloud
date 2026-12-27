@@ -21,7 +21,7 @@ use validator::Validate;
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{ClientIp, CurrentUser, ValidJson, ValidQuery};
+use crate::extract::{ClientIp, CurrentUser, UnlockedFile, ValidJson, ValidQuery, Viewer};
 
 /// Sharing routes.
 pub fn router() -> Router<AppState> {
@@ -122,6 +122,7 @@ async fn file_permissions(
     State(db): State<PgPool>,
     State(redis): State<RedisHandle>,
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Viewer>,
     Path(file_id): Path<String>,
 ) -> ApiResult<Json<Vec<FilePermissionEntry>>> {
     Ok(Json(

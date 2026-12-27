@@ -263,6 +263,32 @@ async fn rescans_reset_to_pending_and_queue_scans(db: PgPool) {
     drop_bucket(&ctx).await;
 }
 
+/// A rescan queues a scan of an infected file but keeps it blocked until the new verdict, also
+/// where unscanned content is served (`CLAMAV_STRICT=false`).
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_rescan_keeps_an_infected_file_blocked(db: PgPool) {
+    let ctx = ctx(db, &[("CLAMAV_HOST", "clamav"), ("CLAMAV_STRICT", "false")]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (_, root) = sign_in(&ctx, "SUPERADMIN", None).await;
+    let (owner, cookie) = sign_in(&ctx, "VIEWER", None).await;
+    let (id, key) = file(&ctx, &owner, Some("INFECTED")).await;
+
+    let response = post(&app, &format!("/api/v1/files/{id}/rescan"), &root).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_json(response).await["scanStatus"], "INFECTED");
+    assert_eq!(status_of(&ctx, &id).await.as_deref(), Some("INFECTED"));
+    let detail = body_json(get(&app, &format!("/api/v1/files/{id}"), Some(&cookie)).await).await;
+    assert_eq!(detail["scanBlocked"], "INFECTED");
+    let queued: Vec<String> =
+        sqlx::query_scalar("SELECT payload->>'objectKey' FROM job WHERE type = 'VIRUS_SCAN'")
+            .fetch_all(&ctx.db)
+            .await
+            .unwrap();
+    assert_eq!(queued, [key]);
+    forget_scan_jobs(&ctx).await;
+    drop_bucket(&ctx).await;
+}
+
 /// Only quarantined files can be deleted from the quarantine; the delete is permanent.
 #[sqlx::test(migrations = "../../migrations")]
 async fn delete_removes_only_quarantined_files(db: PgPool) {

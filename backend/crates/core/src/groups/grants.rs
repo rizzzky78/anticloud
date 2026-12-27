@@ -1,6 +1,6 @@
 //! File ↔ group sharing (`actions/groups.ts`, file-managers section).
 //!
-//! The access decision is the route's (`FileAccess<Viewer>` to list, `FileAccess<Admin>` to
+//! The access decision is the route's (`UnlockedFile<Viewer>` to list, `FileAccess<Admin>` to
 //! grant or revoke, as TS `requireAccess`); these services assume it was made. Every grant
 //! change bumps the file's perm epoch and the search epoch, where TS calls
 //! `invalidatePermCache(null, fileId)` and `invalidateUserSearchCache`.

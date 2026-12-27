@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"updatedAt\" = $3,\n            \"scanStatus\" = CASE WHEN \"scanStatus\" = 'INFECTED' THEN \"scanStatus\" ELSE 'PENDING' END\n        WHERE id = $1 AND \"objectKey\" = $2\n        RETURNING \"scanStatus\" AS \"scan_status!: ScanStatus\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "scan_status!: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "scanStatus"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "09f28a2537cfc4b5d5c5a317389ba7647351e7baa0b0cad8309a031b67fd3b91"
+}

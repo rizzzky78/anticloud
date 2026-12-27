@@ -17,7 +17,7 @@ use validator::Validate;
 use super::files::access_user;
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{ClientIp, CurrentUser, ValidJson, ValidQuery};
+use crate::extract::{ClientIp, CurrentUser, Guest, UnlockedFile, ValidJson, ValidQuery};
 
 /// Drive routes.
 pub fn router() -> Router<AppState> {
@@ -150,6 +150,7 @@ pub async fn disconnect(
 )]
 pub async fn file_state(
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Guest>,
     State(AppState(ctx)): State<AppState>,
     Path(file_id): Path<String>,
 ) -> ApiResult<Json<FileDriveState>> {

@@ -43,7 +43,7 @@ pub struct ScanStatusView {
 pub struct ScanStatusChange {
     /// The file.
     pub file_id: String,
-    /// Its status now (`PENDING` after a rescan, `CLEAN` after a release).
+    /// Its status now: `CLEAN` after a release; after a rescan `PENDING`, or still `INFECTED`.
     pub scan_status: ScanStatus,
 }
 
@@ -219,6 +219,7 @@ pub async fn list(ctx: &Ctx, q: Option<&str>, cursor: Option<&str>, limit: i64) 
 }
 
 /// Scan a file's current content again (`rescanFile`): back to `PENDING`, scan queued, audited.
+/// An `INFECTED` file keeps its status, so it stays blocked until the worker writes a new verdict.
 pub async fn rescan_file(ctx: &Ctx, actor_id: &str, file_id: &str) -> AppResult<ScanStatusChange> {
     require_scanner(ctx)?;
     let file = sqlx::query!(
@@ -231,19 +232,18 @@ pub async fn rescan_file(ctx: &Ctx, actor_id: &str, file_id: &str) -> AppResult<
     .await?
     .ok_or_else(file_not_found)?;
 
-    let updated = sqlx::query!(
-        r#"UPDATE file SET "scanStatus" = 'PENDING', "updatedAt" = $3 WHERE id = $1 AND "objectKey" = $2"#,
+    let scan_status = sqlx::query_scalar!(
+        r#"UPDATE file SET "updatedAt" = $3,
+            "scanStatus" = CASE WHEN "scanStatus" = 'INFECTED' THEN "scanStatus" ELSE 'PENDING' END
+        WHERE id = $1 AND "objectKey" = $2
+        RETURNING "scanStatus" AS "scan_status!: ScanStatus""#,
         file_id,
         file.object_key,
         Utc::now().naive_utc()
     )
-    .execute(&ctx.db)
-    .await?;
-    if updated.rows_affected() == 0 {
-        return Err(AppError::conflict(
-            "The file content changed; reload and try again",
-        ));
-    }
+    .fetch_optional(&ctx.db)
+    .await?
+    .ok_or_else(|| AppError::conflict("The file content changed; reload and try again"))?;
 
     queue_scan(ctx, &file.object_key).await?;
     bust_file_meta(&ctx.redis, file_id).await;
@@ -258,7 +258,7 @@ pub async fn rescan_file(ctx: &Ctx, actor_id: &str, file_id: &str) -> AppResult<
     .await;
     Ok(ScanStatusChange {
         file_id: file_id.to_owned(),
-        scan_status: ScanStatus::Pending,
+        scan_status,
     })
 }
 

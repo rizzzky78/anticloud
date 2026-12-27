@@ -4,7 +4,8 @@
 //! file links, share routes, the public browser) and [`RequireRole`] adds a system-role gate
 //! (`403 FORBIDDEN`). The session is resolved once per request and cached in the request
 //! extensions, so stacking extractors costs one Redis read. [`FileAccess`] is
-//! `withPermission` (R3.5): it resolves the caller's level on the `{id}` file of the route.
+//! `withPermission` (R3.5): it resolves the caller's level on the `{id}` file of the route;
+//! [`UnlockedFile`] also asks for the file's password.
 //! [`ValidJson`] and [`ValidQuery`] deserialise and `validator::Validate` a request (§7.4).
 //! [`CronSecret`] guards the operational endpoints (`/api/metrics`, `/api/cron/expire`).
 
@@ -16,14 +17,15 @@ use anticloud_core::client_ip::{CLIENT_IP_HEADER, client_ip_from};
 use anticloud_core::config::Config;
 use anticloud_core::crypto::constant_time_eq;
 use anticloud_core::error::AppError;
-use anticloud_core::model::Role;
+use anticloud_core::file_password::{is_file_locked, unlock_cookie_name};
+use anticloud_core::model::{File, Role};
 use anticloud_core::redis::RedisHandle;
 use anticloud_core::session::{AuthUser, current_user};
 use axum::Json;
 use axum::extract::{FromRef, FromRequest, FromRequestParts, Query, RawPathParams, Request};
-use axum::http::StatusCode;
 use axum::http::header::{AUTHORIZATION, COOKIE};
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use secrecy::ExposeSecret;
 use serde::Deserialize;
@@ -33,6 +35,17 @@ use sqlx::PgPool;
 use validator::{Validate, ValidationErrors, ValidationErrorsKind};
 
 use crate::error::ApiError;
+
+/// Value of the named cookie across all `Cookie` headers.
+pub(crate) fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|line| line.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find_map(|(n, v)| (n == name).then_some(v))
+}
 
 /// The resolved caller, cached per request.
 #[derive(Clone)]
@@ -230,6 +243,43 @@ where
             level,
             marker: PhantomData,
         })
+    }
+}
+
+/// [`FileAccess`] that also covers the file's access password: `403 FORBIDDEN` while a caller
+/// below `ADMIN` level has not unlocked the file in this browser. For every route that reveals
+/// what the locked detail page hides (note, versions, access list, checksum, Drive copy).
+#[derive(Debug, Clone)]
+pub struct UnlockedFile<M: MinRole>(pub FileAccess<M>);
+
+impl<S, M> FromRequestParts<S> for UnlockedFile<M>
+where
+    S: Send + Sync,
+    M: MinRole + Send + Sync,
+    RedisHandle: FromRef<S>,
+    Arc<Config>: FromRef<S>,
+    PgPool: FromRef<S>,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let access = FileAccess::<M>::from_request_parts(parts, state).await?;
+        let file = File::find(&PgPool::from_ref(state), &access.file_id)
+            .await?
+            .ok_or_else(|| AppError::not_found("File not found"))?;
+        let locked = is_file_locked(
+            &file.id,
+            file.access_password_hash.as_deref(),
+            access.level,
+            cookie(&parts.headers, &unlock_cookie_name(&file.id)),
+            &Arc::<Config>::from_ref(state).better_auth_secret,
+        );
+        if locked {
+            return Err(ApiError(AppError::forbidden(
+                "This file is password-protected. Enter its password first",
+            )));
+        }
+        Ok(Self(access))
     }
 }
 

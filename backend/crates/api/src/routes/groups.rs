@@ -2,7 +2,7 @@
 //!
 //! Every route needs a session (`CurrentUser`, `401` first, as `requireSession`). Group-level
 //! rules (system admin, group manager, self-leave) live in `core::groups`; the file routes
-//! gate on the file through `FileAccess` (`VIEWER` to list, `ADMIN` to grant or revoke).
+//! gate on the file (`UnlockedFile<Viewer>` to list, `FileAccess<Admin>` to grant or revoke).
 
 use anticloud_core::groups::{
     self, FileGroupGrant, GroupDetail, GroupGrantInput, GroupRef, GroupsPage, ShareRole,
@@ -18,7 +18,9 @@ use validator::{Validate, ValidationError};
 
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{Admin, ClientIp, CurrentUser, FileAccess, ListQuery, ValidJson, ValidQuery, Viewer};
+use crate::extract::{
+    Admin, ClientIp, CurrentUser, FileAccess, ListQuery, UnlockedFile, ValidJson, ValidQuery, Viewer,
+};
 
 /// Group routes.
 pub fn router() -> Router<AppState> {
@@ -258,7 +260,7 @@ async fn set_manager(
 async fn list_file_grants(
     State(db): State<PgPool>,
     CurrentUser(_user): CurrentUser,
-    access: FileAccess<Viewer>,
+    UnlockedFile(access): UnlockedFile<Viewer>,
 ) -> ApiResult<Json<Vec<FileGroupGrant>>> {
     Ok(Json(groups::file_group_grants(&db, &access.file_id).await?))
 }

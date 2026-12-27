@@ -3235,7 +3235,7 @@
         "tags": [
           "scan"
         ],
-        "summary": "Scan a file's current content again: back to `PENDING`, a scan queued (`rescanFile`).",
+        "summary": "Scan a file's current content again (`rescanFile`): a scan is queued and the status goes back\nto `PENDING`, except that an `INFECTED` file stays blocked until the new verdict.",
         "operationId": "rescan",
         "parameters": [
           {
@@ -9298,7 +9298,7 @@
           },
           "scanStatus": {
             "$ref": "#/components/schemas/ScanStatus",
-            "description": "Its status now (`PENDING` after a rescan, `CLEAN` after a release)."
+            "description": "Its status now: `CLEAN` after a release; after a rescan `PENDING`, or still `INFECTED`."
           }
         }
       },

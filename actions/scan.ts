@@ -12,7 +12,10 @@ import { safeAction } from "@/lib/result";
 
 const fileIdSchema = z.object({ fileId: z.string().min(1) });
 
-/** Scan one file's current content again: it goes back to PENDING and a scan is queued. */
+/**
+ * Scan one file's current content again: a scan is queued and the file goes back to PENDING,
+ * except that an INFECTED file stays blocked until the new verdict.
+ */
 export const rescanFile = safeAction(async (payload: unknown) => {
   const { fileId } = fileIdSchema.parse(payload);
   return call(api.POST("/api/v1/files/{id}/rescan", { params: { path: { id: fileId } } }));

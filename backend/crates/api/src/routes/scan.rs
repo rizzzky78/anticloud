@@ -49,7 +49,8 @@ pub fn router() -> Router<AppState> {
 )]
 pub(crate) struct ApiDoc;
 
-/// Scan a file's current content again: back to `PENDING`, a scan queued (`rescanFile`).
+/// Scan a file's current content again (`rescanFile`): a scan is queued and the status goes back
+/// to `PENDING`, except that an `INFECTED` file stays blocked until the new verdict.
 #[utoipa::path(
     post,
     path = "/api/v1/files/{id}/rescan",

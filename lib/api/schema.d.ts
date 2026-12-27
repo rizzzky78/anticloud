@@ -1163,7 +1163,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Scan a file's current content again: back to `PENDING`, a scan queued (`rescanFile`). */
+        /**
+         * Scan a file's current content again (`rescanFile`): a scan is queued and the status goes back
+         *     to `PENDING`, except that an `INFECTED` file stays blocked until the new verdict.
+         */
         post: operations["rescan"];
         delete?: never;
         options?: never;
@@ -3538,7 +3541,7 @@ export interface components {
         ScanStatusChange: {
             /** @description The file. */
             fileId: string;
-            /** @description Its status now (`PENDING` after a rescan, `CLEAN` after a release). */
+            /** @description Its status now: `CLEAN` after a release; after a rescan `PENDING`, or still `INFECTED`. */
             scanStatus: components["schemas"]["ScanStatus"];
         };
         /** @description Current antivirus status of a file's content (`getScanStatus`). */

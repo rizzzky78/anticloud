@@ -14,7 +14,7 @@ use validator::Validate;
 use super::tags::access_user;
 use crate::AppState;
 use crate::error::ApiResult;
-use crate::extract::{Admin, ClientIp, CurrentUser, FileAccess, ValidJson, ValidQuery};
+use crate::extract::{Admin, ClientIp, CurrentUser, FileAccess, Guest, UnlockedFile, ValidJson, ValidQuery};
 
 /// Note routes.
 pub fn router() -> Router<AppState> {
@@ -38,6 +38,7 @@ pub(crate) struct ApiDoc;
 )]
 pub async fn current_note(
     CurrentUser(user): CurrentUser,
+    _: UnlockedFile<Guest>,
     State(db): State<PgPool>,
     State(redis): State<RedisHandle>,
     Path(file_id): Path<String>,
