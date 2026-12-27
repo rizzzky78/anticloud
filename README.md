@@ -147,7 +147,8 @@ A few design rules fall out of this:
   ZIP download) with expiry presets, password, open and download limits,
   view-only mode, QR code, copy and native share, edit, regenerate and revoke.
   Tokens are stored hashed. Each link keeps a coarse access log (views,
-  downloads, network and browser), and the owner is notified when it is opened.
+  downloads, network and browser), and whoever created the link is
+  notified when it is opened.
 - **Share by email** — personal magic links to any address (no account needed),
   single-use or limited-use, optionally verified with a one-time emailed code.
 - **File requests** — upload links into a folder for people without an account,
@@ -162,7 +163,7 @@ A few design rules fall out of this:
   `GUEST`), direct/group/folder grants, visibility and mention restrictions are
   resolved in one place and enforced identically by listings, search, downloads
   and ZIP exports.
-- **Visibility modes** — `PUBLIC` / `PRIVATE`, optional **guest access**,
+- **Visibility modes** — `PUBLIC` / `PRIVATE`,
   **read-only** locks (mutations rejected until lifted), and
   **mention-restricted** public files (only mentioned users, people with their
   own access and superadmins may open them).

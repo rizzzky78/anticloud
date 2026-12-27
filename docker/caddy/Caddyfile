@@ -1,8 +1,7 @@
 # anticloud gateway (RUST_MIGRATION.md R2.4, decision D3).
 #
 # One origin on :3070: /api/* except /api/auth/* goes to the Rust API, everything
-# else (pages, _next, Better-Auth) goes to Next.js. Runs only under the compose
-# profile `rust` until the R13 cutover.
+# else (pages, _next, Better-Auth) goes to Next.js. The only published port.
 #
 # Deviations from the plan's sketch (R2 section 3), both deliberate:
 # - The /api/internal 404 is a `handle` block placed first. A bare `respond`

@@ -13,15 +13,15 @@ related:
 
 ## Purpose
 
-Gives a user a safety net for deleted files — soft-deleted files sit here for a grace period before being permanently removed, and the owner can restore them.
+Gives a user a safety net for deleted files — soft-deleted files sit here for a grace period before being permanently removed, and whoever owns or manages them can restore them.
 
 ## What the user sees
 
-A page titled "Recycle Bin" explaining that deleted files are kept for 30 days, a search box to filter by file name, and a table listing each deleted file's name/folder, size, deletion date, and time remaining before permanent removal (color-coded as it runs low), with a restore action per row.
+A page titled "Recycle Bin" explaining that deleted files are kept for 30 days, a search box to filter by file name, and a table listing each deleted file's name/folder, size, deletion date, and time remaining before permanent removal (color-coded as it runs low), with "Restore" and "Delete permanently" actions per row.
 
 ## What the user can do
 
-Search deleted files by name, and click "Restore" on any file to move it back out of the recycle bin.
+Search deleted files by name, click "Restore" on any file to move it back out of the recycle bin, or delete it permanently after a confirmation. A permanent delete cannot be undone.
 
 ## States & feedback
 

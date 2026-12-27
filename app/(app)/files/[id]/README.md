@@ -17,16 +17,21 @@ A dedicated workspace for a single file — preview it, edit its metadata, manag
 
 ## What the user sees
 
-A header with a back button, the file icon, name, and quick actions menu. Depending on file type, an inline preview (image viewer, video/audio player, or text preview) is shown. Below or alongside it are panels for file info (owner, size, dates, visibility), tags, @mentions, versioned notes (with a "view history" option), and a sharing panel for tokenized share links. If the file has derived versions (e.g. a compressed copy) or is itself derived from another file, that relationship is shown.
+A header with a back button, the file icon, name, and quick actions menu. Depending on file type, an inline preview is shown: image viewer, video or audio player, PDF, Markdown, text and code, spreadsheets, Word documents and presentations. Four tabs follow:
+
+- **Overview**: file info (owner, size, dates, visibility, integrity check), tags, @mentions, settings, and related files when the file has a compressed copy or is one.
+- **Notes**: the note of the file, with its history.
+- **Sharing**: people and groups with access, public links and links sent by email.
+- **Versions**: earlier contents of the file, each to preview, download or restore.
 
 ## What the user can do
 
 - Rename the file, move it to another folder, or change its visibility (public/private, guest access, read-only, mention-restricted).
-- Replace the file's binary content with a new upload.
+- Upload a new version, which replaces the content and keeps the old one under Versions; restore an earlier version.
 - Compress the file into a new derived version, or promote a derivative to become the canonical file.
 - Add/remove tags and @mention other users.
 - Write and edit notes, and view prior note revisions.
-- Generate/manage a tokenized share link.
+- Share with people or groups, and create, change, revoke or email public links.
 - Soft-delete the file (moves it to the Recycle Bin) or recover it if already deleted.
 - Download the file.
 

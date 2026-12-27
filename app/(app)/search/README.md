@@ -17,16 +17,16 @@ Lets a user find files across their entire library by name, tag, mention, or typ
 
 ## What the user sees
 
-A page titled "Search" with a card containing a search input and "Search" button, plus two additional filter fields — "Tags (comma separated)" and "File Type" (e.g. `image/png`). Below the form, matching files are displayed using the same file-list component as the main [Files](../files/README.md) page.
+A page titled "Search" with one search box. Results follow in the same file list as the main [Files](../files/README.md) page. A side panel holds the filters: tags, uploader, file type and upload date. On a phone the filters open from a button next to the search box. Active filters are listed as chips above the results.
 
 ## What the user can do
 
-Type a search term and optionally narrow results by tags or MIME type, then submit to see matching files. Clicking a result opens its [file detail page](../files/[id]/README.md).
+Type a search term; results update while typing. Narrow them with the filters, and remove one filter with the cross on its chip. More results load while scrolling. Clicking a result opens its [file detail page](../files/[id]/README.md).
 
 ## States & feedback
 
-- While a search is running, the button shows a loading spinner.
-- If a query returns no matches, a "No files found matching your search" message is shown.
+- The search and its filters are part of the address, so a search can be bookmarked or shared.
+- Without a term or a filter the page invites to search; without matches it says so.
 - Results only ever include files the current user is permitted to see.
 
 ## Flow

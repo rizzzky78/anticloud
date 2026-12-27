@@ -20,11 +20,11 @@ Gives a superadmin a system-wide view of every soft-deleted file (from any user)
 
 ## What the user sees
 
-A page titled "Recycle Bin" (with a "SUPERADMIN Console" description) with a search box and a table listing every deleted file across the system, its owner, size, deletion date, and time remaining in the 30-day grace window, with a restore action per row.
+A page titled "Recycle Bin" with a search box and a table listing every deleted file across the system, its owner, size, deletion date, and time remaining in the 30-day grace window, with "Restore" and "Delete permanently" actions per row.
 
 ## What the user can do
 
-Search deleted files by name and restore any user's deleted file.
+Search deleted files by name, restore any user's deleted file, or delete it permanently after a confirmation.
 
 ## States & feedback
 

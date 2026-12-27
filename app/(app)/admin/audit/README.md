@@ -19,15 +19,15 @@ Lets a superadmin review the append-only audit trail — who did what, to which 
 
 ## What the user sees
 
-A page titled "Security Audit Logs" with a search box, an action-type filter dropdown, and a date filter, above a paginated table of log entries showing the actor, action, target, timestamp, and IP address. Clicking a row (or an info icon) opens a dialog with the full entry detail, including raw metadata.
+A page titled "Security Audit Logs" with filters (actor, target ID, action type, start and end date) above a table of log entries showing the actor, action, target, timestamp, and IP address. Clicking a row (or an info icon) opens a dialog with the full entry detail, including raw metadata.
 
 ## What the user can do
 
-Search, filter by action type or date, page through results, and open any entry to inspect its full metadata in a dialog.
+Filter by actor, target, action type or date, load more entries at the end of the list, and open any entry to inspect its full metadata in a dialog.
 
 ## States & feedback
 
-Pagination controls (previous/next) reflect total pages; there's no edit or delete path exposed, consistent with the log being append-only.
+A line under the table says how many of the matching entries are shown; there's no edit or delete path exposed, consistent with the log being append-only.
 
 ## Flow
 

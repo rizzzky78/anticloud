@@ -1,5 +1,5 @@
 ---
-page: User Role Management
+page: Users & Accounts
 route: /admin/users
 root: ../../../../README.md
 related:
@@ -8,7 +8,7 @@ related:
   - ../recycle-bin/README.md
 ---
 
-# User Role Management
+# Users & Accounts
 
 **Route / access:** `/admin/users`, reached via "Users & Roles" in the sidebar's Admin section. Visible to `ADMIN` and `SUPERADMIN` roles; anyone else gets a not-found page.
 **Part of:** [Project root README](../../../../README.md)
@@ -19,7 +19,7 @@ Gives administrators a place to see every registered user and change their syste
 
 ## What the user sees
 
-A page titled "User Role Management" with a search box and a table listing every user: avatar, name, email/username, current role (as a badge), and join date, with a role selector per row.
+A page titled "Users & Accounts" with a search box and a table listing every user: avatar, name, email/username, current role (as a badge), and join date, with a role selector per row.
 
 ## What the user can do
 
