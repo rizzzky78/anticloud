@@ -9,10 +9,10 @@ import { ErrorFallback } from "@/components/error-fallback";
 // <html>/<body> and pull in global styles, fonts, and providers itself.
 export default function GlobalError({
   error,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  unstable_retry: () => void;
+  retry: () => void;
 }) {
   return (
     <html lang="en" suppressHydrationWarning className="h-full antialiased font-sans">
@@ -26,7 +26,7 @@ export default function GlobalError({
           disableTransitionOnChange
         >
           <main className={cn("flex flex-1 items-center justify-center px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]")}>
-            <ErrorFallback error={error} onRetry={unstable_retry} />
+            <ErrorFallback error={error} onRetry={retry} />
           </main>
         </ThemeProvider>
       </body>

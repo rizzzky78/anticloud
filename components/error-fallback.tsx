@@ -18,7 +18,7 @@ import {
 type ErrorFallbackProps = {
   /** The error forwarded from a Next.js error boundary. */
   error: Error & { digest?: string };
-  /** Re-render the boundary's children (e.g. Next.js `unstable_retry`/`reset`). */
+  /** Re-render the boundary's children (e.g. Next.js `retry`/`reset`). */
   onRetry?: () => void;
   /** Whether to show a link back to the app home. Defaults to `true`. */
   showHome?: boolean;
