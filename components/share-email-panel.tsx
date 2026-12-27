@@ -129,7 +129,8 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
         if (res.failed.length) toast.error(`Could not send to ${res.failed.join(", ")}`);
         setRecipients(res.failed);
         setDraft("");
-        if (res.sent.length) {
+        /** With failed addresses the form stays open, so they can be corrected and resent. */
+        if (res.sent.length && !res.failed.length) {
           setMessage("");
           onSent?.();
         }

@@ -35,9 +35,16 @@ import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { z } from "zod";
 import { Role } from "@prisma/client";
-import { auth } from "../lib/auth";
-import { db } from "../lib/db";
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../lib/password-policy";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
+
+/**
+ * The account is created through the sign-up call, which `ALLOW_SIGNUP=false` turns off. Open it
+ * for this process only. `lib/env` reads the environment once at load, so the modules that need
+ * it are imported afterwards.
+ */
+process.env.ALLOW_SIGNUP = "true";
+const { auth } = await import("@/lib/auth");
+const { db } = await import("@/lib/db");
 
 // ── Arg parsing ──────────────────────────────────────────────────────────────
 

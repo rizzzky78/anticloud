@@ -222,6 +222,11 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24, // 1 day
+    /**
+     * Listing one's own sessions must work for the whole life of a session, not only in the
+     * first day after signing in. Password changes still ask for the current password.
+     */
+    freshAge: 0,
     cookieCache: {
       enabled: true,
       maxAge: 5 * 60, // 5 minutes

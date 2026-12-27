@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/command";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { searchUsers, type UserSearchHit } from "@/actions/users";
+import { getUserById, searchUsers, type UserSearchHit } from "@/actions/users";
 import { unwrap } from "@/lib/result";
 import { useChanged } from "@/hooks/use-changed";
 import {
@@ -37,7 +37,7 @@ import {
   Filter,
   RefreshCw,
 } from "lucide-react";
-import { format } from "date-fns";
+import { endOfDay, format, startOfDay } from "date-fns";
 import { DateRange } from "react-day-picker";
 
 interface SearchFiltersProps {
@@ -146,21 +146,17 @@ export function SearchFilters({ className }: SearchFiltersProps) {
   if (useChanged(uploaderParam) && !uploaderParam) setUploaderName("");
   useEffect(() => {
     if (!uploaderParam) return;
-    // We can run a small search or just use a placeholder
-    const fetchUploaderName = async () => {
-      try {
-        const users = unwrap(await searchUsers(uploaderParam));
-        const match = users.find((u) => u.id === uploaderParam);
-        if (match) {
-          setUploaderName(match.name);
-        } else {
-          setUploaderName("Selected User");
-        }
-      } catch {
-        setUploaderName("Selected User");
-      }
+    let cancelled = false;
+    getUserById(uploaderParam)
+      .then(unwrap)
+      .then((user) => user.name)
+      .catch(() => "Selected User")
+      .then((name) => {
+        if (!cancelled) setUploaderName(name);
+      });
+    return () => {
+      cancelled = true;
     };
-    fetchUploaderName();
   }, [uploaderParam]);
 
   // Apply filters by updating searchParams and pushing to router
@@ -199,15 +195,15 @@ export function SearchFilters({ className }: SearchFiltersProps) {
       }
     }
 
-    // Date range
+    /** Whole days in the searcher's own time zone, sent as exact instants. */
     if (updates.dateRange !== undefined) {
       if (updates.dateRange?.from) {
-        params.set("start", updates.dateRange.from.toISOString().split("T")[0]);
+        params.set("start", startOfDay(updates.dateRange.from).toISOString());
       } else {
         params.delete("start");
       }
       if (updates.dateRange?.to) {
-        params.set("end", updates.dateRange.to.toISOString().split("T")[0]);
+        params.set("end", endOfDay(updates.dateRange.to).toISOString());
       } else {
         params.delete("end");
       }

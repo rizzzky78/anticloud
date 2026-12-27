@@ -37,6 +37,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/responsive-dialog";
+import { endOfDay, parseISO, startOfDay } from "date-fns";
 import { formatRelativeDate } from "@/lib/format";
 import { getAuditLogs, type AuditQueryInput } from "@/actions/audit";
 import { errorMessage, unwrap } from "@/lib/result";
@@ -126,8 +127,9 @@ export function AuditClient({
         actorQuery: actorQuery.trim() || undefined,
         targetId: targetId.trim() || undefined,
         action: action === "all" ? undefined : action,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
+        /** Whole days in the viewer's own time zone, sent as exact instants. */
+        startDate: startDate ? startOfDay(parseISO(startDate)).toISOString() : undefined,
+        endDate: endDate ? endOfDay(parseISO(endDate)).toISOString() : undefined,
       },
       "Failed to search audit logs",
     );

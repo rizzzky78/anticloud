@@ -3,7 +3,7 @@ import Image from "next/image";
 import { Clock, KeyRound, LinkIcon, UploadCloud, User } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { formatDate } from "@/lib/format";
+import { LocalDate } from "@/components/relative-date";
 import { ShareGate } from "@/components/share-gate";
 import { api, call } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -96,7 +96,7 @@ function SharedContent({ token, content }: { token: string; content: ShareConten
             )}
             {content.expiresAt && (
               <Badge variant="outline" className="gap-1 font-normal">
-                <Clock className="size-3" /> Open until {formatDate(content.expiresAt)}
+                <Clock className="size-3" /> Open until <LocalDate iso={content.expiresAt} />
               </Badge>
             )}
           </div>

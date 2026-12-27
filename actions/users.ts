@@ -32,6 +32,12 @@ export const searchUsers = safeAction(async (query: string): Promise<UserSearchH
   return call(api.GET("/api/v1/users/search", { params: { query: { q } } }));
 });
 
+/** One user's name, username and avatar by id (`GET /api/v1/users/{id}`). */
+export const getUserById = safeAction(async (id: string): Promise<UserSearchHit> => {
+  const userId = z.string().min(1).max(64).parse(id);
+  return call(api.GET("/api/v1/users/{id}", { params: { path: { id: userId } } }));
+});
+
 /**
  * First page of users, newest first, optionally only those whose name, email or username
  * contains `q`. Further pages load from the same endpoint with `nextCursor`. Admin or

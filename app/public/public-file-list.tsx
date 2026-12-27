@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
 import type { FileBucket, FileListEntry } from "@/lib/api/types";
-import { formatBytes, formatDate } from "@/lib/format";
+import { LocalDate } from "@/components/relative-date";
+import { formatBytes } from "@/lib/format";
 import { MimeIcon } from "@/components/file-list-types";
 import { LoadMore } from "@/components/load-more";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -81,7 +82,7 @@ export function PublicFileList({ initialFiles, initialCursor, pageUrl }: PublicF
                   {formatBytes(file.size)}
                 </TableCell>
                 <TableCell className="hidden md:table-cell text-right text-muted-foreground whitespace-nowrap">
-                  {formatDate(file.createdAt)}
+                  <LocalDate iso={file.createdAt} />
                 </TableCell>
               </TableRow>
             );

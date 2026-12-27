@@ -7,7 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { MimeIcon } from "@/components/file-list-types";
 import { AudioPlayer, ImageViewer, VideoPlayer } from "@/components/file-media-viewer";
 import { FileViewer, ViewerFallback, usePreviewParam, viewerLinkClick } from "@/components/file-viewer";
-import { formatBytes, formatDate } from "@/lib/format";
+import { LocalDate } from "@/components/relative-date";
+import { formatBytes } from "@/lib/format";
 
 export interface SharedFolderFile {
   id: string;
@@ -54,7 +55,7 @@ export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFil
               {formatBytes(file.size)}
             </span>
             <span className="hidden whitespace-nowrap text-xs text-muted-foreground md:inline">
-              {formatDate(file.updatedAt)}
+              <LocalDate iso={file.updatedAt} />
             </span>
             {canDownload && (
               <Button asChild variant="ghost" size="icon" className="size-9 shrink-0">

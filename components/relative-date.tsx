@@ -1,11 +1,23 @@
 "use client";
 
 import { useMounted } from "@/hooks/use-client-value";
+import { format } from "date-fns";
 import { formatDate, formatRelativeDate } from "@/lib/format";
 
 interface RelativeDateProps {
   iso: string;
   className?: string;
+}
+
+/**
+ * A date in the visitor's own time zone. The server does not know that zone, so the server
+ * render and the hydration render both show the UTC day, and the local day follows after mount.
+ */
+export function LocalDate({ iso, pattern = "MMM d, yyyy" }: { iso: string; pattern?: string }) {
+  const mounted = useMounted();
+  const date = new Date(iso);
+  const shown = mounted ? date : new Date(date.getTime() + date.getTimezoneOffset() * 60_000);
+  return <time dateTime={iso}>{format(shown, pattern)}</time>;
 }
 
 /**

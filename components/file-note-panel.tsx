@@ -8,7 +8,7 @@ import {
   getNoteHistory,
   type NoteSnapshot,
 } from "@/actions/notes";
-import { unwrap } from "@/lib/result";
+import { isAppError, unwrap } from "@/lib/result";
 import { useChanged } from "@/hooks/use-changed";
 import {
   Card,
@@ -120,6 +120,8 @@ export function FileNotePanel({
     null,
   );
   const [draftBody, setDraftBody] = React.useState("");
+  /** A version someone else saved while this draft was being written. */
+  const [newerNote, setNewerNote] = React.useState<NoteSnapshot | null>(null);
   const [history, setHistory] = React.useState<NoteSnapshot[]>([]);
   const [historyLoaded, setHistoryLoaded] = React.useState(false);
 
@@ -127,7 +129,10 @@ export function FileNotePanel({
   const isDirty = draftBody !== (currentNote?.body ?? "");
 
   // ── Load current note on mount ─────────────────────────────────────────────
-  if (useChanged(fileId)) setLoading(true);
+  if (useChanged(fileId)) {
+    setLoading(true);
+    setNewerNote(null);
+  }
   React.useEffect(() => {
     let cancelled = false;
     getCurrentNote({ fileId }).then(unwrap)
@@ -171,16 +176,33 @@ export function FileNotePanel({
     if (saving || isLocked || !isDirty) return;
     setSaving(true);
     try {
-      const saved = unwrap(await saveNote({ fileId, body: draftBody }));
+      const saved = unwrap(
+        await saveNote({ fileId, body: draftBody, baseVersion: currentNote?.version ?? 0 }),
+      );
       setCurrentNote(saved);
       setDraftBody(saved.body);
+      setNewerNote(null);
       // Invalidate history cache so next visit re-fetches.
       setHistoryLoaded(false);
       toast.success(`Note saved (v${saved.version})`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save note");
+      if (isAppError(err) && err.code === "CONFLICT") await showNewerNote();
+      else toast.error(err instanceof Error ? err.message : "Failed to save note");
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Someone saved first: show their text next to the draft, which stays as typed. */
+  async function showNewerNote() {
+    try {
+      const latest = unwrap(await getCurrentNote({ fileId }));
+      setCurrentNote(latest);
+      setNewerNote(latest);
+      setHistoryLoaded(false);
+      toast.error("Someone else changed this note. Your text is not saved yet.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to load note");
     }
   }
 
@@ -251,22 +273,47 @@ export function FileNotePanel({
             <Skeleton className="h-4 w-2/3" />
           </div>
         ) : tab === "editor" ? (
-          <Textarea
-            id="file-note-editor"
-            value={draftBody}
-            onChange={(e) => setDraftBody(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              isReadOnly
-                ? "This file is read-only — notes cannot be edited."
-                : !canEdit
-                  ? "No note yet. Only editors and mentioned people can write one."
-                  : "Write a shared note for this file… (Ctrl+S to save)"
-            }
-            disabled={isLocked || saving}
-            className="min-h-[160px] flex-1 resize-none"
-            aria-label="File note editor"
-          />
+          <>
+            {newerNote && (
+              <div role="status" className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                <p className="font-medium">
+                  {newerNote.authorName ?? "Someone else"} saved v{newerNote.version} while you were writing
+                </p>
+                <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-muted-foreground">
+                  {newerNote.body || "(empty note)"}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setDraftBody(newerNote.body);
+                      setNewerNote(null);
+                    }}
+                  >
+                    Use this text
+                  </Button>
+                  <span className="text-xs text-muted-foreground">Saving your text replaces it.</span>
+                </div>
+              </div>
+            )}
+            <Textarea
+              id="file-note-editor"
+              value={draftBody}
+              onChange={(e) => setDraftBody(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                isReadOnly
+                  ? "This file is read-only — notes cannot be edited."
+                  : !canEdit
+                    ? "No note yet. Only editors and mentioned people can write one."
+                    : "Write a shared note for this file… (Ctrl+S to save)"
+              }
+              disabled={isLocked || saving}
+              className="min-h-[160px] flex-1 resize-none"
+              aria-label="File note editor"
+            />
+          </>
         ) : (
           // History tab
           <ScrollArea className="max-h-[360px] pr-2">

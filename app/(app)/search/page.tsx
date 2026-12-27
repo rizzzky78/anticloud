@@ -25,7 +25,7 @@ import {
   FileSearch,
 } from "lucide-react";
 import Link from "next/link";
-import { format } from "date-fns";
+import { LocalDate } from "@/components/relative-date";
 
 interface PageProps {
   searchParams: Promise<{
@@ -228,9 +228,9 @@ export default async function SearchPage({ searchParams }: PageProps) {
               asChild
             >
               <Link href={getFilterClearUrl("date")}>
-                Uploaded: {start ? format(new Date(start), "LLL dd") : ""}
+                Uploaded: {start ? <LocalDate iso={start} pattern="LLL dd" /> : ""}
                 {start && end ? " - " : ""}
-                {end ? format(new Date(end), "LLL dd") : ""}
+                {end ? <LocalDate iso={end} pattern="LLL dd" /> : ""}
                 <X className="size-3 text-muted-foreground hover:text-foreground" />
               </Link>
             </Button>

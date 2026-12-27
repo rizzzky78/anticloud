@@ -17,6 +17,8 @@ const saveNoteSchema = z.object({
   fileId: z.string().min(1),
   /** Generous cap; a blank body is a valid clear. */
   body: z.string().max(100_000),
+  /** Version the editor started from, 0 for a new note. */
+  baseVersion: z.number().int().min(0),
 });
 
 const historySchema = z.object({
@@ -60,15 +62,15 @@ export const getCurrentNote = safeAction(async (
 });
 
 /**
- * Save a new note version (`PUT /api/v1/files/{id}/note`). No `baseVersion` is sent, so the
- * save always appends, as the TS action did.
+ * Save a new note version (`PUT /api/v1/files/{id}/note`). `CONFLICT` when someone saved a newer
+ * version than `baseVersion` meanwhile, so nobody's text is replaced unseen.
  */
 export const saveNote = safeAction(async (
   payload: z.infer<typeof saveNoteSchema>,
 ): Promise<NoteSnapshot> => {
-  const { fileId, body } = saveNoteSchema.parse(payload);
+  const { fileId, body, baseVersion } = saveNoteSchema.parse(payload);
   const note = await call(
-    api.PUT("/api/v1/files/{id}/note", { params: { path: { id: fileId } }, body: { body } }),
+    api.PUT("/api/v1/files/{id}/note", { params: { path: { id: fileId } }, body: { body, baseVersion } }),
   );
   return toSnapshot(note);
 });

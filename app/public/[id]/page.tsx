@@ -4,7 +4,8 @@ import { ArrowLeft, Download, ExternalLink, KeyRound, User } from "lucide-react"
 import { getCurrentUser } from "@/lib/auth-context";
 import { api, call } from "@/lib/api/client";
 import { AppError } from "@/lib/result";
-import { formatBytes, formatDate } from "@/lib/format";
+import { LocalDate } from "@/components/relative-date";
+import { formatBytes } from "@/lib/format";
 import { MimeIcon } from "@/components/file-list-types";
 import { LockedFileCard } from "@/components/locked-file-card";
 import { FilePreview } from "@/components/file-preview";
@@ -84,7 +85,7 @@ export default async function PublicFilePage({ params }: PageProps) {
                 {file.displayName}
               </CardTitle>
               <p className="text-xs break-all text-muted-foreground">
-                {formatBytes(meta.size)} · {mime} · {formatDate(file.createdAt)}
+                {formatBytes(meta.size)} · {mime} · <LocalDate iso={file.createdAt} />
               </p>
             </div>
           </div>

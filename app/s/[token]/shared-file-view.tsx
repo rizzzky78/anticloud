@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MimeIcon } from "@/components/file-list-types";
 import { ImageViewer, VideoPlayer, AudioPlayer } from "@/components/file-media-viewer";
-import { formatBytes, formatDate } from "@/lib/format";
+import { LocalDate } from "@/components/relative-date";
+import { formatBytes } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
 
 interface SharedFileViewProps {
@@ -62,7 +63,7 @@ export function SharedFileView({
           )}
           {expiresAt && (
             <Badge variant="outline" className="gap-1 font-normal">
-              <Clock className="size-3" /> Expires {formatDate(expiresAt)}
+              <Clock className="size-3" /> Expires <LocalDate iso={expiresAt} />
             </Badge>
           )}
           {!allowDownload && (

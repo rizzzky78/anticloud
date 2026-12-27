@@ -174,6 +174,8 @@ export function FileDetailClient({
     (isManager || permissionLevel === "EDITOR") &&
     (!file.isReadOnly || isAdminOrAbove(user.role));
   const isSoftDeleted = !!file.deletedAt;
+  /** Content of a file in the recycle bin is not served, whoever asks. */
+  const downloadBlockedReason = isSoftDeleted ? "Restore this file to download it" : blockedReason;
   /** Same rule as the server: editors, managers and mentioned people may write the note. */
   const canWriteNote =
     isManager ||
@@ -459,9 +461,9 @@ export function FileDetailClient({
             />
           )}
 
-          {/* Download button - always shown, disabled while the antivirus gate blocks it */}
-          {blockedReason ? (
-            <ScanBlockedAction reason={blockedReason}>
+          {/* Download button - always shown, disabled in the recycle bin or while the antivirus gate blocks it */}
+          {downloadBlockedReason ? (
+            <ScanBlockedAction reason={downloadBlockedReason}>
               <Button disabled className="shadow-xs">
                 <Download className="size-4 mr-2" /> Download
               </Button>

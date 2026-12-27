@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
-import { formatDate } from "@/lib/format";
+import { LocalDate } from "@/components/relative-date";
 import type { components } from "@/lib/api/schema";
 import { SharedFileView } from "./shared-file-view";
 import { SharedFolderFiles } from "./shared-folder-files";
@@ -122,7 +122,7 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
           )}
           {expiresAt && (
             <Badge variant="outline" className="gap-1 font-normal">
-              <Clock className="size-3" /> Expires {formatDate(expiresAt)}
+              <Clock className="size-3" /> Expires <LocalDate iso={expiresAt} />
             </Badge>
           )}
           {!content.allowDownload && (
