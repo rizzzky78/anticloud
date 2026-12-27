@@ -173,10 +173,16 @@ pub async fn storage_summary(ctx: &Ctx, user_id: &str, role: Role) -> AppResult<
     })
     .collect();
     let duplicate_groups = list_own_duplicate_groups(db, user_id, 20).await?;
-    let reclaimable: i128 = duplicate_groups
-        .iter()
-        .filter_map(|g| g.wasted.parse::<i128>().ok())
-        .sum();
+    let reclaimable = sqlx::query_scalar!(
+        r#"SELECT COALESCE(SUM(g.wasted), 0)::bigint AS "bytes!" FROM (
+            SELECT MAX(size) * (COUNT(*) - 1) AS wasted FROM file
+            WHERE "ownerId" = $1 AND "deletedAt" IS NULL AND sha256 IS NOT NULL AND sha256 <> ''
+            GROUP BY sha256 HAVING COUNT(*) > 1
+        ) g"#,
+        user_id
+    )
+    .fetch_one(db)
+    .await?;
     let activity = sqlx::query!(
         r#"SELECT to_char(d.day, 'YYYY-MM-DD') AS "day!", COUNT(f.id) AS "files!",
             COALESCE(SUM(f.size), 0)::bigint AS "bytes!"

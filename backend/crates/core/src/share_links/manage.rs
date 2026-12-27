@@ -126,11 +126,14 @@ pub struct LinkIdResult {
 
 /// Outcome of share-by-email: addresses that got a link and those that did not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareByEmailResult {
     /// Delivered.
     pub sent: Vec<String>,
-    /// Not delivered (rate limit or delivery failure).
+    /// Not delivered (rate limit, link cap or delivery failure).
     pub failed: Vec<String>,
+    /// Why, when a limit stopped them; `null` for a delivery failure.
+    pub failed_reason: Option<String>,
 }
 
 /// Link controls as sent by the client. The outer `Option` is "field present", the inner one
@@ -935,19 +938,30 @@ pub async fn share_by_email(
     let mut result = ShareByEmailResult {
         sent: Vec::new(),
         failed: Vec::new(),
+        failed_reason: None,
     };
     for email in emails {
         let limit =
             check_rate_limit(&ctx.redis, &format!("share-email:{}", user.id), EMAILS_PER_HOUR).await?;
         if !limit.allowed {
             result.failed.push(email);
+            result.failed_reason = Some("Too many emails sent. Try again later.".to_owned());
             continue;
         }
         let recipient = EmailTarget {
             recipient: &email,
             require_otp: input.require_otp,
         };
-        let created = create_link_for(ctx, user, ip, &target, &controls, Some(recipient)).await?;
+        let created = match create_link_for(ctx, user, ip, &target, &controls, Some(recipient)).await {
+            Ok(created) => created,
+            /* Earlier recipients have their mail: report who is left (the link cap, usually). */
+            Err(err) if !result.sent.is_empty() => {
+                result.failed.push(email);
+                result.failed_reason = Some(err.message().to_owned());
+                continue;
+            }
+            Err(err) => return Err(err),
+        };
         let link = &created.row.link;
         let parts = MailParts {
             sender_name: &user.name,

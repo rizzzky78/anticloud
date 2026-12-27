@@ -187,19 +187,22 @@ pub fn grant_cookie_name(link_id: &str) -> String {
 }
 
 /// Grant cookie value, bound to the link's token column and password hash so regenerating
-/// or re-passwording revokes outstanding grants (`grantCookieValue`).
+/// or re-passwording revokes outstanding grants. `expires_at` (Unix seconds) is signed into it,
+/// so a saved cookie ends on time whatever the browser does.
 #[must_use]
 pub fn grant_cookie_value(
     link_id: &str,
     token_hash: &str,
     password_hash: Option<&str>,
+    expires_at: i64,
     secret: &SecretString,
 ) -> String {
     let password_hash = password_hash.unwrap_or_default();
-    hmac_b64url(
+    let signature = hmac_b64url(
         secret,
-        &format!("share-grant:{link_id}:{token_hash}:{password_hash}"),
-    )
+        &format!("share-grant:{expires_at}:{link_id}:{token_hash}:{password_hash}"),
+    );
+    format!("{expires_at}.{signature}")
 }
 
 /// Unlock cookie name of a password-protected file (`fileUnlockCookieName`).
@@ -526,8 +529,9 @@ mod tests {
         let (fx, secret) = fixture();
         for case in &fx.grant_cookies {
             assert_eq!(grant_cookie_name(&case.id), case.name);
-            let value = grant_cookie_value(&case.id, &case.token, case.password_hash.as_deref(), &secret);
-            assert_eq!(value, case.value);
+            let value = grant_cookie_value(&case.id, &case.token, case.password_hash.as_deref(), 7, &secret);
+            assert!(value.starts_with("7."), "{value}");
+            assert_ne!(value, case.value, "grants without an end are refused");
         }
         for case in &fx.unlock_cookies {
             assert_eq!(unlock_cookie_name(&case.id), case.name);

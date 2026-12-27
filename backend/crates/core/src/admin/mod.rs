@@ -20,7 +20,7 @@ mod lifecycle;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use crate::auth_bridge::AuthBridge;
 use crate::config::Config;
@@ -106,6 +106,22 @@ fn guard_superadmin(actor: &AuthUser, target_role: Role, message: &'static str) 
         return Err(AppError::forbidden(message));
     }
     Ok(())
+}
+
+/// Before a change that takes a superadmin's rights away or grants them: lock the active
+/// superadmins and check that the caller is still one, so two of them acting on each other at
+/// the same moment can never leave none. The second waits here and then finds itself demoted.
+async fn lock_superadmins(tx: &mut PgConnection, actor: &AuthUser) -> AppResult<()> {
+    let active = sqlx::query_scalar!(
+        r#"SELECT id FROM "user" WHERE role = 'SUPERADMIN' AND "disabledAt" IS NULL ORDER BY id FOR UPDATE"#
+    )
+    .fetch_all(tx)
+    .await?;
+    if active.contains(&actor.id) {
+        Ok(())
+    } else {
+        Err(AppError::forbidden("You are no longer a superadmin"))
+    }
 }
 
 /// Which session operation a committed change still needs.

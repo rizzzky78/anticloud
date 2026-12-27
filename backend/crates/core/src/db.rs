@@ -22,11 +22,16 @@ const STATEMENT_TIMEOUT_MS: &str = "30000";
 /// Build the pool. No connection is opened until the first query.
 ///
 /// JIT is off: the access predicates have many subplans and a high cost estimate, so Postgres
-/// spent 1.6 s compiling a listing query that runs in 1 ms.
+/// spent 1.6 s compiling a listing query that runs in 1 ms. The time zone is fixed because every
+/// timestamp column holds UTC wall-clock time and is compared with `NOW()`.
 pub fn connect(database_url: &SecretString, max_connections: u32) -> AppResult<PgPool> {
     let options = PgConnectOptions::from_str(database_url.expose_secret())
         .map_err(AppError::internal)?
-        .options([("statement_timeout", STATEMENT_TIMEOUT_MS), ("jit", "off")]);
+        .options([
+            ("statement_timeout", STATEMENT_TIMEOUT_MS),
+            ("jit", "off"),
+            ("timezone", "UTC"),
+        ]);
     Ok(PgPoolOptions::new()
         .max_connections(max_connections)
         .acquire_timeout(ACQUIRE_TIMEOUT)

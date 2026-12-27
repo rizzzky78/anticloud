@@ -3381,7 +3381,7 @@ export interface components {
         QuarantinePage: {
             /**
              * Format: int64
-             * @description Every `FAILED` file, whatever the page and the search.
+             * @description Every `FAILED` file and version, whatever the page and the search.
              */
             failedCount: number;
             /** @description Files flagged `INFECTED` or `FAILED`, newest verdict first. */
@@ -3398,11 +3398,13 @@ export interface components {
             /** @description Display name. */
             name: string;
         };
-        /** @description One flagged file (`QuarantinedFile` of the TS page). */
+        /** @description One flagged file, or one flagged older version of a file (`QuarantinedFile` of the TS page). */
         QuarantinedFile: {
             /** @description Display name. */
             displayName: string;
-            /** @description File id. */
+            /** @description The file. */
+            fileId: string;
+            /** @description Row id: the file's, or the version's for an older version. */
             id: string;
             /** @description The file is also in the recycle bin. */
             inRecycleBin: boolean;
@@ -3423,6 +3425,11 @@ export interface components {
             /** @description Size in bytes, as a decimal string (a JSON number loses precision past 2^53). */
             size: string;
             uploader?: components["schemas"]["QuarantineUser"] | null;
+            /**
+             * Format: int32
+             * @description Number of the flagged older version; `null` for a file's current content.
+             */
+            version?: number | null;
         };
         /** @description `{ queued }`, the result of a bulk retry. */
         Queued: {
@@ -3460,10 +3467,13 @@ export interface components {
             /** @description Size in bytes, as a decimal string. */
             size: string;
         };
-        /** @description Response of a replace. */
-        Replaced: {
+        /** @description Response of `PUT /api/files/[id]/replace`. */
+        ReplacedFile: {
+            /** @description Files with the same content the uploader can already see. */
+            duplicates: components["schemas"]["DuplicateFile"][];
             /** @description File id. */
             id: string;
+            scanStatus?: components["schemas"]["ScanStatus"] | null;
             /**
              * Format: int32
              * @description New version number.
@@ -3659,8 +3669,10 @@ export interface components {
         };
         /** @description Outcome of share-by-email: addresses that got a link and those that did not. */
         ShareByEmailResult: {
-            /** @description Not delivered (rate limit or delivery failure). */
+            /** @description Not delivered (rate limit, link cap or delivery failure). */
             failed: string[];
+            /** @description Why, when a limit stopped them; `null` for a delivery failure. */
+            failedReason?: string | null;
             /** @description Delivered. */
             sent: string[];
         };
@@ -4501,7 +4513,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Replaced"];
+                    "application/json": components["schemas"]["ReplacedFile"];
                 };
             };
             /** @description Invalid size, content type or quota exceeded */

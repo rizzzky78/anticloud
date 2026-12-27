@@ -208,7 +208,9 @@ async fn folders_shared_with_me(
     State(db): State<PgPool>,
     CurrentUser(user): CurrentUser,
 ) -> ApiResult<Json<Vec<SharedFolderEntry>>> {
-    Ok(Json(shares::list_folders_shared_with_me(&db, &user.id).await?))
+    Ok(Json(
+        shares::list_folders_shared_with_me(&db, access_user(&user)).await?,
+    ))
 }
 
 /// Shares on a folder (`listFolderShares`; needs manage rights on the folder).

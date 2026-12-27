@@ -3,8 +3,8 @@
 //!
 //! A selection of up to 1000 files becomes one ZIP of the files the requester may still read,
 //! plus `manifest.txt` listing every requested id as INCLUDED or EXCLUDED with the TS reasons.
-//! Up to [`MAX_SYNC_FILES`] files stream straight back to the browser; larger selections become a
-//! `BULK_ARCHIVE` job the worker writes into an `archives/` object. Both paths share
+//! Up to [`MAX_SYNC_FILES`] files and [`MAX_SYNC_BYTES`] stream straight back to the browser; larger
+//! selections become a `BULK_ARCHIVE` job the worker writes into an `archives/` object. Both paths share
 //! [`Selection`] and [`write_archive`].
 
 use std::collections::{HashMap, HashSet};
@@ -34,6 +34,8 @@ use crate::zip::{ZipNamer, ZipStream};
 pub const MAX_REQUESTED: usize = 1000;
 /// Up to this many files stream synchronously; more become a `BULK_ARCHIVE` job.
 pub const MAX_SYNC_FILES: usize = 50;
+/// Selections larger than this become a job too: the browser holds a streamed ZIP in memory.
+pub const MAX_SYNC_BYTES: i64 = 500 * 1024 * 1024;
 /// Buffer between the archive writer and the response; bounds memory per download.
 const PIPE_BYTES: usize = 64 * 1024;
 
@@ -51,16 +53,18 @@ pub struct Selection {
     user_id: String,
     files: HashMap<String, SelectedFile>,
     permitted: HashSet<String>,
+    locked: HashSet<String>,
     policy: ScanPolicy,
 }
 
 impl Selection {
     /// Load the requested files and which of them `user` may read (`filterAccessibleFileIds`:
     /// excludes soft-deleted, expired and mention-restricted files). `user = None` (a deleted
-    /// requester) permits nothing.
+    /// requester) permits nothing. `locked` files are only named in the manifest.
     pub async fn load(
         ctx: &Ctx,
         file_ids: Vec<String>,
+        locked: Vec<String>,
         user_id: &str,
         user: Option<AccessUser<'_>>,
     ) -> AppResult<Self> {
@@ -94,6 +98,7 @@ impl Selection {
             user_id: user_id.to_owned(),
             files,
             permitted,
+            locked: locked.into_iter().collect(),
             policy: ScanPolicy::from(ctx.config.as_ref()),
         })
     }
@@ -108,6 +113,8 @@ where
 {
     let mut zip = ZipFileWriter::with_tokio(sink);
     let mut names = ZipNamer::new();
+    /* Reserved first, so a selected file of that name is the one renamed. */
+    let manifest_name = names.entry_name("manifest.txt");
     let modified = zip_now();
     let mut manifest = String::from("Bulk Download Manifest\n\n");
     let mut included = 0;
@@ -121,6 +128,13 @@ where
         if !selection.permitted.contains(id) {
             // The id is all the requester sent; the name would tell them more.
             let _ = writeln!(manifest, "[EXCLUDED] ID {id}: Access denied");
+            continue;
+        }
+        if selection.locked.contains(id) {
+            let _ = writeln!(
+                manifest,
+                "[EXCLUDED] {name}: Password protected, open it with its password first"
+            );
             continue;
         }
         let content = ScannedContent {
@@ -163,7 +177,7 @@ where
         included += 1;
     }
 
-    let entry = ZipEntryBuilder::new("manifest.txt".to_owned().into(), Compression::Stored)
+    let entry = ZipEntryBuilder::new(manifest_name.into(), Compression::Stored)
         .unix_permissions(0o644)
         .last_modification_date(modified);
     zip.write_entry_whole(entry, manifest.as_bytes())
@@ -189,7 +203,7 @@ fn zip_now() -> ZipDateTime {
 
 /// What a bulk-download request produced.
 pub enum BulkDownload {
-    /// More than [`MAX_SYNC_FILES`] files: a `BULK_ARCHIVE` job was queued.
+    /// More than [`MAX_SYNC_FILES`] files or [`MAX_SYNC_BYTES`]: a `BULK_ARCHIVE` job was queued.
     Queued {
         /// The job to poll (`/api/v1/jobs/{id}`, then `/api/jobs/{id}/download`).
         job_id: String,
@@ -200,8 +214,8 @@ pub enum BulkDownload {
 
 /// Start a bulk download for a signed-in caller (`POST /api/files/bulk-download`).
 ///
-/// Duplicate ids are dropped. Password-protected files this browser has not unlocked are left
-/// out here, because the worker has no browser cookies: `unlock_cookie(file_id)` returns the
+/// Duplicate ids are dropped. Password-protected files this browser has not unlocked are found
+/// here, because the worker has no browser cookies: `unlock_cookie(file_id)` returns the
 /// caller's `ac_file_<id>` cookie. The request is audited (`file.bulk_download`).
 pub async fn start(
     ctx: &Ctx,
@@ -228,7 +242,7 @@ pub async fn start(
     )
     .fetch_all(&ctx.db)
     .await?;
-    let mut locked = HashSet::new();
+    let mut locked = Vec::new();
     for file in protected {
         let Some(level) = access_for(&ctx.db, &ctx.redis, Some(caller), &file.id).await? else {
             continue;
@@ -241,15 +255,11 @@ pub async fn start(
             cookie.as_deref(),
             &ctx.config.better_auth_secret,
         ) {
-            locked.insert(file.id);
+            locked.push(file.id);
         }
     }
-    let file_ids: Vec<String> = requested
-        .iter()
-        .filter(|id| !locked.contains(*id))
-        .cloned()
-        .collect();
-    if file_ids.is_empty() {
+    let count = requested.len() - locked.len();
+    if count == 0 {
         return Err(AppError::bad_request(if requested.is_empty() {
             "No files selected"
         } else {
@@ -257,11 +267,18 @@ pub async fn start(
         }));
     }
 
-    let queued = file_ids.len() > MAX_SYNC_FILES;
+    let bytes = sqlx::query_scalar!(
+        r#"SELECT COALESCE(SUM(size), 0)::bigint AS "bytes!" FROM file WHERE id = ANY($1) AND id <> ALL($2)"#,
+        &requested,
+        &locked,
+    )
+    .fetch_one(&ctx.db)
+    .await?;
+    let queued = count > MAX_SYNC_FILES || bytes > MAX_SYNC_BYTES;
     let entry = AuditEntry::new(AuditAction::FileBulkDownload)
         .actor(caller.id)
         .ip(ip)
-        .metadata(json!({ "fileIdsCount": file_ids.len(), "async": queued }));
+        .metadata(json!({ "fileIdsCount": count, "async": queued }));
     // `targetType: "bulk"` with no target id, as TS records it.
     audit::record(
         &ctx.db,
@@ -275,14 +292,15 @@ pub async fn start(
     if queued {
         let job = JobQueue::new(ctx.db.clone(), ctx.redis.clone())
             .enqueue(&BulkArchivePayload {
-                file_ids,
+                file_ids: requested,
+                locked_ids: locked,
                 user_id: caller.id.to_owned(),
             })
             .await?;
         return Ok(BulkDownload::Queued { job_id: job.id });
     }
 
-    let selection = Selection::load(ctx, file_ids, caller.id, Some(caller)).await?;
+    let selection = Selection::load(ctx, requested, locked, caller.id, Some(caller)).await?;
     let storage = ctx.storage.clone();
     let (reader, writer) = tokio::io::duplex(PIPE_BYTES);
     let (failed_tx, failed_rx) = tokio::sync::oneshot::channel::<io::Error>();

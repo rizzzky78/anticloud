@@ -173,16 +173,13 @@ const IMAGE_TYPES: &[&str] = &[
     "image/svg+xml",
 ];
 
-/// Lowercased extension of the last path segment; extension-less names (`Dockerfile`)
-/// and dotfiles (`.gitignore`) return the whole lowercased name.
+/// Lowercased extension of the last path segment. Extension-less names (`Dockerfile`) return the
+/// whole lowercased name, dotfiles (`.gitignore`) the name without its dot.
 #[must_use]
 pub fn file_extension(name: &str) -> String {
     let lower = name.to_lowercase();
     let base = lower.rsplit(['\\', '/']).next().unwrap_or_default();
-    match base.rfind('.') {
-        Some(dot) if dot > 0 => base[dot + 1..].to_owned(),
-        _ => base.to_owned(),
-    }
+    base.rsplit('.').next().unwrap_or_default().to_owned()
 }
 
 /// The viewer for a stored file, or `None` when nothing in the app can render it.
@@ -586,7 +583,7 @@ mod tests {
             ("C:\\Users\\me\\data.CSV", "csv"),
             ("Dockerfile", "dockerfile"),
             ("Makefile", "makefile"),
-            (".gitignore", ".gitignore"),
+            (".gitignore", "gitignore"),
             ("", ""),
         ] {
             assert_eq!(file_extension(name), expected, "{name:?}");

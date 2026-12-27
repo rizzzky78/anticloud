@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(g.wasted), 0)::bigint AS \"bytes!\" FROM (\n            SELECT MAX(size) * (COUNT(*) - 1) AS wasted FROM file\n            WHERE \"ownerId\" = $1 AND \"deletedAt\" IS NULL AND sha256 IS NOT NULL AND sha256 <> ''\n            GROUP BY sha256 HAVING COUNT(*) > 1\n        ) g",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1bfcdaf5072f5f74cd55ce0f08e6da1a355e731f0de4c0f4061d798f6c81db59"
+}

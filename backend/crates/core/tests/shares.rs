@@ -340,7 +340,7 @@ async fn folder_share_cascades_to_the_subtree_until_revoked(db: PgPool) {
             .await
             .unwrap();
     assert_eq!(folder_owner.as_deref(), Some(owner.id.as_str()));
-    let with_me = shares::list_folders_shared_with_me(&db, &friend.id)
+    let with_me = shares::list_folders_shared_with_me(&db, as_access(&friend))
         .await
         .unwrap();
     assert_eq!(with_me.len(), 1);

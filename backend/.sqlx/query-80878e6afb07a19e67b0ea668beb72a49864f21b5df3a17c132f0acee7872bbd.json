@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id, f.\"displayName\" AS display_name, f.\"ownerId\" AS owner_id, v.version,\n            v.\"uploadedById\" AS uploader_id\n        FROM file_version v JOIN file f ON f.id = v.\"fileId\" WHERE v.\"objectKey\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "displayName"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "ownerId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "uploader_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file_version",
+            "name": "uploadedById"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "80878e6afb07a19e67b0ea668beb72a49864f21b5df3a17c132f0acee7872bbd"
+}

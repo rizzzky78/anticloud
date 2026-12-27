@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use anticloud_core::access::AccessUser;
 use anticloud_core::content::{
-    AVATAR_MAX_BYTES, ReplaceRequest, UploadMeta, UploadedFile, check_avatar_request, clear_avatar,
-    replace_file, set_avatar, upload_file,
+    AVATAR_MAX_BYTES, ReplaceRequest, ReplacedFile, UploadMeta, UploadedFile, check_avatar_request,
+    clear_avatar, replace_file, set_avatar, upload_file,
 };
 use anticloud_core::error::{AppError, AppErrorCode};
 use anticloud_core::file_password::unlock_cookie_name;
@@ -71,7 +71,10 @@ pub(crate) fn decoded(headers: &HeaderMap, name: &str) -> Option<String> {
 
 /// The request body as a reader that fails after [`IDLE_READ_TIMEOUT`] without data.
 pub(crate) fn body_reader(body: Body) -> IdleTimeout<impl AsyncRead + Unpin + Send> {
-    let stream = body.into_data_stream().map_err(io::Error::other);
+    /* A body that breaks off is the sender's doing (a cancelled upload), not a server fault. */
+    let stream = body
+        .into_data_stream()
+        .map_err(|err| io::Error::new(io::ErrorKind::ConnectionAborted, err));
     IdleTimeout::new(StreamReader::new(stream), IDLE_READ_TIMEOUT)
 }
 
@@ -142,15 +145,6 @@ pub async fn upload(
     }
 }
 
-/// Response of a replace.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct Replaced {
-    /// File id.
-    id: String,
-    /// New version number.
-    version: i32,
-}
-
 /// Upload new content for an existing file (`PUT /api/files/[id]/replace`); the previous
 /// binary is kept as a version. EDITOR or above; read-only files answer `423`.
 #[utoipa::path(
@@ -162,7 +156,7 @@ pub struct Replaced {
         ("Content-Length" = u64, Header, description = "Exact body size, at most 2 GiB"),
     ),
     responses(
-        (status = 200, description = "Replaced", body = Replaced),
+        (status = 200, description = "Replaced", body = ReplacedFile),
         (status = 400, description = "Invalid size, content type or quota exceeded", body = anticloud_core::error::ApiErrorBody),
         (status = 403, description = "The file's password has not been entered", body = anticloud_core::error::ApiErrorBody),
         (status = 404, description = "Missing file or caller below EDITOR", body = anticloud_core::error::ApiErrorBody),
@@ -190,7 +184,7 @@ pub async fn replace(
         unlock_cookie: cookie(&headers, &unlock_cookie_name(&id)),
     };
     match replace_file(&state.0, request, body_reader(body)).await {
-        Ok(version) => Json(Replaced { id, version }).into_response(),
+        Ok(file) => Json(file).into_response(),
         Err(err) => error_response(err, Some(REPLACE_RATE_LIMIT.window_seconds)),
     }
 }

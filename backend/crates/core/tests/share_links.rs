@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use anticloud_core::config::{API_DEFAULT_MAX_CONNECTIONS, Config};
+use anticloud_core::crypto::grant_cookie_value;
 use anticloud_core::ctx::Ctx;
 use anticloud_core::model::{Role, ShareLinkKind};
 use anticloud_core::scan::ScanPolicy;
@@ -142,7 +143,6 @@ struct FixtureGrant {
     id: String,
     token: String,
     name: String,
-    value: String,
 }
 
 fn fixture() -> Fixture {
@@ -169,7 +169,7 @@ fn url_token(url: &str) -> String {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn links_and_grants_made_by_typescript_work_in_rust(db: PgPool) {
+async fn links_made_by_typescript_work_in_rust(db: PgPool) {
     let ctx = ctx(db).await;
     let owner = user(&ctx.db, Role::Viewer).await;
     let file_id = file(&ctx.db, &owner.id, "/", "a.txt", "k-a", Some("CLEAN")).await;
@@ -201,13 +201,15 @@ async fn links_and_grants_made_by_typescript_work_in_rust(db: PgPool) {
     );
 
     let secret = &ctx.config.better_auth_secret;
-    let cookie = format!("{}={}", grant.name, grant.value);
+    let later = chrono::Utc::now().timestamp() + 60;
+    let value = grant_cookie_value(&grant.id, &grant.token, None, later, secret);
+    let cookie = format!("{}={value}", grant.name);
     let access = share_access(&ctx.db, secret, &token.token, &cookie)
         .await
         .unwrap()
         .ok()
         .unwrap();
-    assert!(access.granted, "the TS grant cookie is accepted");
+    assert!(access.granted, "a grant opens the link");
     let anonymous = share_access(&ctx.db, secret, &token.token, "")
         .await
         .unwrap()

@@ -114,6 +114,35 @@ async fn the_quarantine_lists_flagged_files_for_superadmins_only(db: PgPool) {
     drop_bucket(&ctx).await;
 }
 
+/// A flagged older version is listed under its file, although the current content is clean.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_quarantine_lists_flagged_versions(db: PgPool) {
+    let ctx = ctx(db, &[]).await;
+    let app = anticloud_api::app(ctx.clone());
+    let (_, root) = sign_in(&ctx, "SUPERADMIN", None).await;
+    let (owner, _) = sign_in(&ctx, "VIEWER", None).await;
+    let (id, key) = file(&ctx, &owner, Some("CLEAN")).await;
+    let version = new_cuid();
+    sqlx::query(
+        r#"INSERT INTO file_version (id, "fileId", version, "objectKey", "mimeType", size, "scanStatus", "uploadedAt")
+        VALUES ($1, $2, 1, $3, 'text/plain', 3, 'FAILED', now())"#,
+    )
+    .bind(&version)
+    .bind(&id)
+    .bind(format!("{key}-v1"))
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+
+    let page = body_json(get(&app, "/api/v1/admin/quarantine", Some(&root)).await).await;
+    assert_eq!(page["files"].as_array().unwrap().len(), 1);
+    assert_eq!(page["files"][0]["id"], version.as_str());
+    assert_eq!(page["files"][0]["fileId"], id.as_str());
+    assert_eq!(page["files"][0]["version"], 1);
+    assert_eq!(page["failedCount"], 1);
+    drop_bucket(&ctx).await;
+}
+
 /// Pages cover every flagged file once, newest verdict first and unscanned files last, although
 /// verdicts share a timestamp; the failed count spans pages and ignores the search.
 #[sqlx::test(migrations = "../../migrations")]

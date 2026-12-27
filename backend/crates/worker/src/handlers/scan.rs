@@ -141,8 +141,12 @@ async fn scan(ctx: &Ctx, object_key: &str) -> anyhow::Result<serde_json::Value> 
 
     let target = write_verdict(ctx, object_key, &verdict).await?;
     set_scan_phase(&ctx.redis, object_key, None).await;
-    if target == Some(Holder::File) {
-        after_file_verdict(ctx, object_key, &verdict).await?;
+    match target {
+        Some(Holder::File) => after_file_verdict(ctx, object_key, &verdict).await?,
+        Some(Holder::Version) if verdict.status == ScanStatus::Infected => {
+            after_infected_version(ctx, object_key, &verdict).await?;
+        }
+        _ => {}
     }
     Ok(json!({
         "objectKey": object_key,
@@ -279,37 +283,9 @@ async fn after_file_verdict(ctx: &Ctx, object_key: &str, verdict: &Verdict) -> a
 
     match verdict.status {
         ScanStatus::Infected => {
-            let mut recipients = sqlx::query_scalar!(
-                r#"SELECT id FROM "user" WHERE role = 'SUPERADMIN' AND "disabledAt" IS NULL"#
-            )
-            .fetch_all(&ctx.db)
-            .await?;
-            recipients.extend(file.uploader_id);
-            recipients.extend(file.owner_id);
-            let signature = verdict.signature.as_deref().unwrap_or("unknown signature");
-            let message = format!(
-                "\"{}\" was flagged by the antivirus scanner ({signature}) and blocked.",
-                file.display_name
-            );
-            let input = NotifyInput {
-                kind: NotificationKind::Security,
-                message: &message,
-                file_id: Some(&file.id),
-            };
-            if let Err(err) = notify(&ctx.db, &ctx.redis, &recipients, &input).await {
-                tracing::error!(error = %err, "infected follow-up failed: notify");
-            }
-            audit::record(
-                &ctx.db,
-                AuditEntry::new(AuditAction::FileScanInfected)
-                    .target(AuditTarget::File, &file.id)
-                    .metadata(json!({
-                        "signature": verdict.signature,
-                        "objectKey": object_key,
-                        "scanEngine": verdict.engine,
-                    })),
-            )
-            .await;
+            let subject = format!("\"{}\"", file.display_name);
+            let people = file.uploader_id.into_iter().chain(file.owner_id);
+            alert_infected(ctx, &file.id, &subject, None, people, object_key, verdict).await?;
         }
         ScanStatus::Clean | ScanStatus::Skipped => {
             let size = u64::try_from(file.size).unwrap_or(0);
@@ -321,6 +297,68 @@ async fn after_file_verdict(ctx: &Ctx, object_key: &str, verdict: &Verdict) -> a
         }
         ScanStatus::Pending | ScanStatus::Failed => {}
     }
+    Ok(())
+}
+
+/// Alert on malware found in an older version of a file: only that version is blocked.
+async fn after_infected_version(ctx: &Ctx, object_key: &str, verdict: &Verdict) -> anyhow::Result<()> {
+    let Some(held) = sqlx::query!(
+        r#"SELECT f.id, f."displayName" AS display_name, f."ownerId" AS owner_id, v.version,
+            v."uploadedById" AS uploader_id
+        FROM file_version v JOIN file f ON f.id = v."fileId" WHERE v."objectKey" = $1"#,
+        object_key
+    )
+    .fetch_optional(&ctx.db)
+    .await?
+    else {
+        return Ok(());
+    };
+    let subject = format!("Version {} of \"{}\"", held.version, held.display_name);
+    let people = held.uploader_id.into_iter().chain(held.owner_id);
+    let version = Some(held.version);
+    alert_infected(ctx, &held.id, &subject, version, people, object_key, verdict).await
+}
+
+/// Tell the superadmins, the uploader and the owner that content was blocked, and audit it.
+async fn alert_infected(
+    ctx: &Ctx,
+    file_id: &str,
+    subject: &str,
+    version: Option<i32>,
+    people: impl Iterator<Item = String>,
+    object_key: &str,
+    verdict: &Verdict,
+) -> anyhow::Result<()> {
+    let mut recipients =
+        sqlx::query_scalar!(r#"SELECT id FROM "user" WHERE role = 'SUPERADMIN' AND "disabledAt" IS NULL"#)
+            .fetch_all(&ctx.db)
+            .await?;
+    recipients.extend(people);
+    let signature = verdict.signature.as_deref().unwrap_or("unknown signature");
+    let message = format!("{subject} was flagged by the antivirus scanner ({signature}) and blocked.");
+    let input = NotifyInput {
+        kind: NotificationKind::Security,
+        message: &message,
+        file_id: Some(file_id),
+    };
+    if let Err(err) = notify(&ctx.db, &ctx.redis, &recipients, &input).await {
+        tracing::error!(error = %err, "infected follow-up failed: notify");
+    }
+    let mut metadata = json!({
+        "signature": verdict.signature,
+        "objectKey": object_key,
+        "scanEngine": verdict.engine,
+    });
+    if let Some(version) = version {
+        metadata["version"] = json!(version);
+    }
+    audit::record(
+        &ctx.db,
+        AuditEntry::new(AuditAction::FileScanInfected)
+            .target(AuditTarget::File, file_id)
+            .metadata(metadata),
+    )
+    .await;
     Ok(())
 }
 
@@ -535,6 +573,15 @@ mod tests {
         .unwrap();
         assert_eq!(version, Some(ScanStatus::Infected));
         assert_eq!(status(&db, &file).await.0, Some(ScanStatus::Pending));
+        let told: Vec<String> = sqlx::query_scalar(r#"SELECT message FROM notification WHERE "userId" = $1"#)
+            .bind(&owner)
+            .fetch_all(&db)
+            .await
+            .unwrap();
+        assert!(
+            told.len() == 1 && told[0].starts_with("Version 1 of "),
+            "{told:?}"
+        );
         drop_bucket(&ctx.storage).await;
     }
 

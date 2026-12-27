@@ -56,7 +56,7 @@ pub(super) fn locked(file: &File, level: Role, unlock_cookie: Option<&str>, secr
     )
 }
 
-/// A historical version of a non-deleted file the signed-in caller may read, with the file's
+/// A historical version of a live file the signed-in caller may read, with the file's
 /// display name. `None` for a missing version, a version of another file, or no access.
 pub async fn readable_version(
     ctx: &Ctx,
@@ -71,10 +71,7 @@ pub async fn readable_version(
     else {
         return Ok(None);
     };
-    let Some(file) = File::find(&ctx.db, file_id)
-        .await?
-        .filter(|f| f.deleted_at.is_none())
-    else {
+    let Some(file) = File::find(&ctx.db, file_id).await?.filter(is_live) else {
         return Ok(None);
     };
     let Some(level) = access_for(&ctx.db, &ctx.redis, Some(user), file_id).await? else {

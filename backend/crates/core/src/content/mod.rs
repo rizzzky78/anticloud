@@ -17,7 +17,7 @@ pub use read::{
     readable_version,
 };
 pub use upload::{
-    ContentSwap, MAX_UPLOAD_BYTES, NewUpload, ReplaceRequest, StoredUpload, ThumbnailTarget, UploadMeta,
-    UploadedFile, after_content_change, ingest_upload, parse_content_length, prune_versions, queue_scan,
-    queue_thumbnail, replace_file, replace_file_content, upload_file,
+    ContentSwap, MAX_UPLOAD_BYTES, NewUpload, ReplaceRequest, ReplacedFile, StoredUpload, ThumbnailTarget,
+    UploadMeta, UploadedFile, after_content_change, ingest_upload, parse_content_length, prune_versions,
+    queue_scan, queue_thumbnail, replace_file, replace_file_content, upload_file,
 };

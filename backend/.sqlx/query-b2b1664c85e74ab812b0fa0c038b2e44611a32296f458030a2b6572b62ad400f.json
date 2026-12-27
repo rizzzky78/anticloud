@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.path AS \"path!\" FROM (\n                SELECT path FROM folder WHERE starts_with(path, $1)\n                UNION SELECT \"folderPath\" FROM file WHERE starts_with(\"folderPath\", $1)\n            ) p ORDER BY array_length(string_to_array(p.path, '/'), 1) DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b2b1664c85e74ab812b0fa0c038b2e44611a32296f458030a2b6572b62ad400f"
+}

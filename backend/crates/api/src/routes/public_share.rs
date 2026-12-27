@@ -183,10 +183,25 @@ async fn send_otp(
     ))
 }
 
-/// The bare status the TS routes answer with (no body), plus `Retry-After` on 429.
+/// The status with a short page, since a visitor follows these addresses as plain links; plus
+/// `Retry-After` on 429.
 fn refusal(refusal: Refusal) -> Response {
     let status = StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::NOT_FOUND);
-    let mut response = status.into_response();
+    let message = match refusal {
+        Refusal::NotFound => "This file is not available, or there is nothing to download.",
+        Refusal::Gone => "This link has ended, or its downloads are used up.",
+        Refusal::Unauthorized => "Open the share link again before you download.",
+        Refusal::Forbidden => "The owner has turned off downloads for this link.",
+        Refusal::Unsupported => "This file cannot be shown in the browser.",
+        Refusal::RateLimited(_) => "Too many downloads. Wait a moment, then try again.",
+    };
+    let page = format!(
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">\
+        <meta name=\"viewport\" content=\"width=device-width\"><title>Anticloud</title>\
+        <p>{message}</p><p>Use your browser's Back button to return.</p></html>"
+    );
+    let mut response = (status, axum::response::Html(page)).into_response();
+    private_headers(response.headers_mut());
     if let Refusal::RateLimited(seconds) = refusal {
         response
             .headers_mut()

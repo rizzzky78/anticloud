@@ -26,8 +26,10 @@ use crate::files::{Actor, audit_as};
 use crate::model::Role;
 use crate::notify::{NotificationKind, NotifyInput, notify};
 use crate::paths::{
-    UPLOAD_CONFLICT_BATCH, display_name_param, folder_name_param, folder_path_param, split_extension,
+    MAX_DEPTH, UPLOAD_CONFLICT_BATCH, display_name_param, folder_name_param, folder_path_param,
+    split_extension,
 };
+use crate::quota::bust_storage_usage;
 use crate::redis::RedisHandle;
 
 /// Advisory-lock class of folder-tree rewrites (`pg_advisory_xact_lock(class, key)`).
@@ -87,6 +89,45 @@ async fn path_occupied(db: &PgPool, user_id: &str, path: &str) -> AppResult<bool
     )
     .fetch_one(db)
     .await?)
+}
+
+/// `409` when `path` is taken: `message` when something is there to see, another text when only
+/// other people's deleted files hold the name.
+async fn assert_path_free(db: &PgPool, user_id: &str, path: &str, message: &'static str) -> AppResult<()> {
+    if !path_occupied(db, user_id, path).await? {
+        return Ok(());
+    }
+    let live = sqlx::query_scalar!(
+        r#"SELECT (
+            EXISTS (SELECT 1 FROM folder WHERE path = $1 OR starts_with(path, $2))
+            OR EXISTS (SELECT 1 FROM file WHERE "deletedAt" IS NULL
+                AND ("folderPath" = $1 OR starts_with("folderPath", $2)))
+        ) AS "live!""#,
+        path,
+        format!("{path}/"),
+    )
+    .fetch_one(db)
+    .await?;
+    Err(AppError::conflict(if live {
+        message
+    } else {
+        "Deleted files of another person still use this folder name. Choose another name."
+    }))
+}
+
+/// Number of segments of a normalised path.
+fn depth(path: &str) -> usize {
+    path.split('/').filter(|s| !s.is_empty()).count()
+}
+
+/// `400` when a folder would end up deeper than any page or route accepts.
+fn assert_depth(levels: usize) -> AppResult<()> {
+    if levels > MAX_DEPTH {
+        return Err(AppError::bad_request(format!(
+            "Folders can be at most {MAX_DEPTH} levels deep"
+        )));
+    }
+    Ok(())
 }
 
 /// First segment of a path (`/a/b` → `a`), the granularity of the tree lock.
@@ -515,13 +556,22 @@ pub async fn create_folder(
 ) -> AppResult<PathResult> {
     let parent = folder_path_param(parent)?;
     let name = folder_name_param(name)?;
+    /* A guest is never more than a viewer in a governed folder, so could not use their own. */
+    if actor.role == Role::Guest {
+        return Err(AppError::forbidden("Guest accounts cannot create folders"));
+    }
     assert_can_upload(&ctx.db, actor.access(), &parent).await?;
     let path = child_path(&parent, &name);
+    assert_depth(depth(&path))?;
     /* The new row makes the caller ADMIN of everything below it, so a legacy folder that
     already holds something may only be claimed by whoever manages it. */
     let existing = folder_access(&ctx.db, actor.access(), &path).await?;
-    if existing.exists || (!existing.can_manage && path_occupied(&ctx.db, actor.id, &path).await?) {
-        return Err(AppError::conflict("A folder with this name already exists here"));
+    let taken = "A folder with this name already exists here";
+    if existing.exists {
+        return Err(AppError::conflict(taken));
+    }
+    if !existing.can_manage {
+        assert_path_free(&ctx.db, actor.id, &path, taken).await?;
     }
     let resolved = match dedication {
         Some(input) => Some(resolve_dedication(&ctx.db, input, actor.id).await?),
@@ -680,15 +730,25 @@ async fn relocate(
         });
     }
     require_manager(&ctx.db, actor.access(), from).await?;
-    if path_occupied(&ctx.db, actor.id, to).await? {
-        return Err(AppError::conflict(
-            "A folder or files already exist at the destination",
-        ));
-    }
+    let taken = "A folder or files already exist at the destination";
+    assert_path_free(&ctx.db, actor.id, to, taken).await?;
 
     let below = format!("{from}/");
     let mut tx = ctx.db.begin().await?;
     lock_trees(&mut tx, &[from, to]).await?;
+    if depth(to) > depth(from) {
+        let deepest = sqlx::query_scalar!(
+            r#"SELECT p.path AS "path!" FROM (
+                SELECT path FROM folder WHERE starts_with(path, $1)
+                UNION SELECT "folderPath" FROM file WHERE starts_with("folderPath", $1)
+            ) p ORDER BY array_length(string_to_array(p.path, '/'), 1) DESC LIMIT 1"#,
+            below
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let inside = deepest.map_or(0, |path| depth(&path) - depth(from));
+        assert_depth(depth(to) + inside)?;
+    }
     assert_no_read_only_files(&mut tx, actor, from, &below).await?;
     ensure_folder_row(&mut tx, from, actor.id).await?;
     sqlx::query!(
@@ -761,7 +821,8 @@ pub struct FolderDeleted {
 }
 
 /// Delete a folder: every live file below goes to the recycle bin and the folder rows are
-/// removed; restored files reappear at their old path (`deleteFolder`).
+/// removed; restored files reappear at their old path (`deleteFolder`). Public files of an isolated
+/// folder become private, because the isolation that hid them does not come back with them.
 pub async fn delete_folder(ctx: &Ctx, actor: &Actor<'_>, path: &str) -> AppResult<FolderDeleted> {
     let path = folder_path_param(path)?;
     require_manager(&ctx.db, actor.access(), &path).await?;
@@ -769,16 +830,26 @@ pub async fn delete_folder(ctx: &Ctx, actor: &Actor<'_>, path: &str) -> AppResul
     let mut tx = ctx.db.begin().await?;
     lock_trees(&mut tx, &[&path]).await?;
     assert_no_read_only_files(&mut tx, actor, &path, &below).await?;
-    let trashed = sqlx::query!(
+    sqlx::query!(
+        r#"UPDATE file f SET visibility = 'PRIVATE' FROM folder i
+        WHERE i.isolated AND (i.path = $1 OR starts_with(i.path, $2))
+            AND (f."folderPath" = i.path OR starts_with(f."folderPath", i.path || '/'))
+            AND f.visibility = 'PUBLIC'"#,
+        path,
+        below
+    )
+    .execute(&mut *tx)
+    .await?;
+    let trashed = sqlx::query_scalar!(
         r#"UPDATE file SET "deletedAt" = $3
-        WHERE "deletedAt" IS NULL AND ("folderPath" = $1 OR starts_with("folderPath", $2))"#,
+        WHERE "deletedAt" IS NULL AND ("folderPath" = $1 OR starts_with("folderPath", $2))
+        RETURNING "ownerId""#,
         path,
         below,
         now_utc()
     )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .fetch_all(&mut *tx)
+    .await?;
     sqlx::query!(
         "DELETE FROM folder WHERE path = $1 OR starts_with(path, $2)",
         path,
@@ -789,7 +860,9 @@ pub async fn delete_folder(ctx: &Ctx, actor: &Actor<'_>, path: &str) -> AppResul
     tx.commit().await?;
 
     after_tree_change(&ctx.redis).await?;
+    bust_storage_usage(&ctx.redis, trashed.iter().map(Option::as_deref)).await;
     drive::queue_sync_subtree(ctx, &path).await;
+    let trashed = trashed.len() as u64;
     let metadata = json!({ "filesTrashed": trashed });
     audit_as(
         &ctx.db,

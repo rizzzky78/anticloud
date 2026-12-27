@@ -28,7 +28,14 @@ pub async fn dispatch(ctx: &Ctx, renderer: &Renderer, job: Job) -> anyhow::Resul
         }
         JobType::BulkArchive => {
             let payload: BulkArchivePayload = payload(&job)?;
-            archive::build_bulk_archive(ctx, &job.id, &payload.file_ids, &payload.user_id).await
+            archive::build_bulk_archive(
+                ctx,
+                &job.id,
+                &payload.file_ids,
+                &payload.locked_ids,
+                &payload.user_id,
+            )
+            .await
         }
         JobType::Thumbnail => {
             let payload: ThumbnailPayload = payload(&job)?;

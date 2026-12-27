@@ -26,6 +26,7 @@ pub async fn build_bulk_archive(
     ctx: &Ctx,
     job_id: &str,
     file_ids: &[String],
+    locked_ids: &[String],
     user_id: &str,
 ) -> anyhow::Result<serde_json::Value> {
     let requester = User::find(&ctx.db, user_id).await?;
@@ -33,7 +34,7 @@ pub async fn build_bulk_archive(
         id: &user.id,
         role: user.role,
     });
-    let selection = Selection::load(ctx, file_ids.to_vec(), user_id, access).await?;
+    let selection = Selection::load(ctx, file_ids.to_vec(), locked_ids.to_vec(), user_id, access).await?;
 
     let target = build_object_key(None, KeyPrefix::Archive, None);
     let (zip_end, upload_end) = tokio::io::duplex(PIPE_BUFFER);
@@ -63,7 +64,8 @@ pub async fn build_bulk_archive(
         }
     };
 
-    let message = format!("Your ZIP archive of {included} file(s) is ready to download from the jobs panel.");
+    let message =
+        format!("Your ZIP archive of {included} file(s) is ready to download from the Task Console.");
     let input = NotifyInput {
         kind: NotificationKind::Job,
         message: &message,
@@ -142,7 +144,7 @@ mod tests {
             "no-such-file".to_owned(),
         ];
 
-        let result = build_bulk_archive(&ctx, "job-1", &ids, &user).await.unwrap();
+        let result = build_bulk_archive(&ctx, "job-1", &ids, &[], &user).await.unwrap();
         let key = result["archiveKey"].as_str().unwrap();
         assert!(key.starts_with("archives/"));
         assert_eq!(
@@ -168,7 +170,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             message,
-            "Your ZIP archive of 1 file(s) is ready to download from the jobs panel."
+            "Your ZIP archive of 1 file(s) is ready to download from the Task Console."
         );
         drop_bucket(&ctx.storage).await;
     }
@@ -183,7 +185,7 @@ mod tests {
         // The worker dies mid-archive: the job future is dropped while the upload is running.
         let interrupted = tokio::time::timeout(
             Duration::from_millis(150),
-            build_bulk_archive(&ctx, "job-2", &ids, &user),
+            build_bulk_archive(&ctx, "job-2", &ids, &[], &user),
         )
         .await;
         assert!(
@@ -194,7 +196,7 @@ mod tests {
         assert_eq!(list_keys(&ctx.storage, "archives/").await, [] as [&str; 0]);
 
         // Recovery re-queues the job; the retry writes one complete archive under a fresh key.
-        let result = build_bulk_archive(&ctx, "job-2", &ids, &user).await.unwrap();
+        let result = build_bulk_archive(&ctx, "job-2", &ids, &[], &user).await.unwrap();
         assert_eq!(
             list_keys(&ctx.storage, "archives/").await,
             [result["archiveKey"].as_str().unwrap()]

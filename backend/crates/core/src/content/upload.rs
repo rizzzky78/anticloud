@@ -52,7 +52,7 @@ pub fn parse_content_length(raw: Option<&str>) -> AppResult<u64> {
         .and_then(|v| v.trim().parse::<u64>().ok())
         .ok_or_else(|| AppError::bad_request("Content-Length header is required"))?;
     if size > MAX_UPLOAD_BYTES {
-        return Err(AppError::bad_request("File exceeds the 2 GiB upload limit"));
+        return Err(AppError::bad_request("File exceeds the 2 GB upload limit"));
     }
     Ok(size)
 }
@@ -342,18 +342,27 @@ pub async fn upload_file<R: AsyncRead + Unpin + Send>(
         .target(AuditTarget::File, &stored.id)
         .metadata(metadata);
     record(&ctx.db, entry).await;
-    let duplicates = find_duplicates(&ctx.db, actor, &stored.sha256, &stored.id, 3)
-        .await
-        .unwrap_or_else(|err| {
-            tracing::error!(file_id = %stored.id, error = ?err.source_error(), "failed to find duplicates");
-            Vec::new()
-        });
+    let duplicates = visible_duplicates(ctx, actor, &stored.sha256, &stored.id).await;
     Ok(UploadedFile {
         id: stored.id,
         sha256: stored.sha256,
         scan_status: stored.scan_status,
         duplicates,
     })
+}
+
+/// Response of `PUT /api/files/[id]/replace`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplacedFile {
+    /// File id.
+    pub id: String,
+    /// New version number.
+    pub version: i32,
+    /// Scan status of the new content (`PENDING` while scanning is on, else `null`).
+    pub scan_status: Option<ScanStatus>,
+    /// Files with the same content the uploader can already see.
+    pub duplicates: Vec<DuplicateFile>,
 }
 
 /// A content replacement request (`PUT /api/files/[id]/replace`).
@@ -378,12 +387,11 @@ pub struct ReplaceRequest<'a> {
 /// Replace a file's content, keeping the previous binary as a version. Missing files and
 /// callers below EDITOR both get `404 Not found` (no enumeration); a password the caller has not
 /// entered yet is `403`, a read-only file `423`.
-/// Returns the new version number.
 pub async fn replace_file<R: AsyncRead + Unpin + Send>(
     ctx: &Ctx,
     req: ReplaceRequest<'_>,
     body: R,
-) -> AppResult<i32> {
+) -> AppResult<ReplacedFile> {
     let not_found = || AppError::not_found("Not found");
     let file = File::find(&ctx.db, req.file_id)
         .await?
@@ -476,7 +484,29 @@ pub async fn replace_file<R: AsyncRead + Unpin + Send>(
     if let Err(err) = notified {
         tracing::warn!(error = ?err.source_error(), "replace notification failed");
     }
-    Ok(version)
+    let duplicates = visible_duplicates(ctx, req.actor, &outcome.sha256, req.file_id).await;
+    Ok(ReplacedFile {
+        id: file.id,
+        version,
+        scan_status: initial_scan_status(ScanPolicy::from(ctx.config.as_ref())),
+        duplicates,
+    })
+}
+
+/// Files with the same content the caller can already see, at most three. A failed lookup is
+/// logged: the content is stored either way.
+async fn visible_duplicates(
+    ctx: &Ctx,
+    actor: AccessUser<'_>,
+    sha256: &str,
+    file_id: &str,
+) -> Vec<DuplicateFile> {
+    find_duplicates(&ctx.db, actor, sha256, file_id, 3)
+        .await
+        .unwrap_or_else(|err| {
+            tracing::error!(file_id, error = ?err.source_error(), "failed to find duplicates");
+            Vec::new()
+        })
 }
 
 /// New content for an existing file ([`replace_file_content`]).
@@ -740,7 +770,7 @@ mod tests {
             MAX_UPLOAD_BYTES
         );
         let too_big = parse_content_length(Some("2147483649")).unwrap_err();
-        assert_eq!(too_big.message(), "File exceeds the 2 GiB upload limit");
+        assert_eq!(too_big.message(), "File exceeds the 2 GB upload limit");
         for bad in [None, Some(""), Some("-1"), Some("abc")] {
             assert_eq!(
                 parse_content_length(bad).unwrap_err().message(),

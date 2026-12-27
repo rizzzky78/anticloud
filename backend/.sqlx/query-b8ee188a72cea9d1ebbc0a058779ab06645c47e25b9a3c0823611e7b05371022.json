@@ -1,0 +1,164 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"id!\", c.file_id AS \"file_id!\", c.version, c.display_name AS \"display_name!\",\n            c.mime_type AS \"mime_type!\", c.size AS \"size!\", c.scan_status AS \"scan_status!: ScanStatus\",\n            c.scan_signature, c.scanned_at, c.scan_engine, c.deleted_at,\n            COALESCE(c.scanned_at, 'epoch') AS \"sort_at!\",\n            o.name AS \"owner_name?\", o.email AS \"owner_email?\",\n            u.name AS \"uploader_name?\", u.email AS \"uploader_email?\"\n        FROM (\n            SELECT f.id, f.id AS file_id, NULL::int AS version, f.\"displayName\" AS display_name,\n                f.\"mimeType\" AS mime_type, f.size, f.\"scanStatus\" AS scan_status,\n                f.\"scanSignature\" AS scan_signature, f.\"scannedAt\" AS scanned_at,\n                f.\"scanEngine\" AS scan_engine, f.\"deletedAt\" AS deleted_at, f.\"ownerId\" AS owner_id,\n                COALESCE(f.\"contentUploadedById\", f.\"ownerId\") AS uploader_id\n            FROM file f WHERE f.\"scanStatus\" IN ('INFECTED', 'FAILED')\n            UNION ALL\n            SELECT v.id, f.id, v.version, f.\"displayName\", v.\"mimeType\", v.size, v.\"scanStatus\",\n                v.\"scanSignature\", v.\"scannedAt\", v.\"scanEngine\", f.\"deletedAt\", f.\"ownerId\",\n                COALESCE(v.\"uploadedById\", f.\"ownerId\")\n            FROM file_version v JOIN file f ON f.id = v.\"fileId\"\n            WHERE v.\"scanStatus\" IN ('INFECTED', 'FAILED')\n        ) c\n        LEFT JOIN \"user\" o ON o.id = c.owner_id\n        LEFT JOIN \"user\" u ON u.id = c.uploader_id\n        WHERE ($1::text IS NULL OR c.display_name ILIKE $1 OR c.scan_signature ILIKE $1\n                OR o.email ILIKE $1 OR u.email ILIKE $1)\n            AND ($2::timestamp IS NULL OR COALESCE(c.scanned_at, 'epoch') < $2\n                OR (COALESCE(c.scanned_at, 'epoch') = $2 AND c.id < $3))\n        ORDER BY COALESCE(c.scanned_at, 'epoch') DESC, c.id DESC\n        LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "file_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "display_name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "mime_type!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "scan_status!: ScanStatus",
+        "type_info": {
+          "Custom": {
+            "name": "\"ScanStatus\"",
+            "kind": {
+              "Enum": [
+                "PENDING",
+                "CLEAN",
+                "INFECTED",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "scan_signature",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "scanned_at",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "scan_engine",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "deleted_at",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "sort_at!",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "owner_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "owner_email?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "uploader_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "uploader_email?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "\"user\"",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b8ee188a72cea9d1ebbc0a058779ab06645c47e25b9a3c0823611e7b05371022"
+}

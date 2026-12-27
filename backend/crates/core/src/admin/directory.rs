@@ -5,7 +5,7 @@ use chrono::Utc;
 use serde::Serialize;
 use serde_json::json;
 
-use super::{SessionOp, SystemRole, guard_superadmin, sessions_after_commit};
+use super::{SessionOp, SystemRole, guard_superadmin, lock_superadmins, sessions_after_commit};
 use crate::access;
 use crate::audit::{AuditAction, AuditEntry, AuditTarget, record};
 use crate::ctx::Ctx;
@@ -272,14 +272,19 @@ pub async fn set_system_role(
     let old_role = target_role(ctx, user_id).await?;
     guard_superadmin(actor, old_role, "Only superadmin can modify a superadmin")?;
 
+    let mut tx = ctx.db.begin().await?;
+    if old_role == Role::Superadmin || new_role == Role::Superadmin {
+        lock_superadmins(&mut tx, actor).await?;
+    }
     sqlx::query!(
         r#"UPDATE "user" SET role = $2, "updatedAt" = $3 WHERE id = $1"#,
         user_id,
         new_role as Role,
         Utc::now().naive_utc(),
     )
-    .execute(&ctx.db)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     access::invalidate(&ctx.redis, Some(user_id), None).await?;
     let entry = AuditEntry::new(AuditAction::RoleSetSystem)
         .actor(&actor.id)

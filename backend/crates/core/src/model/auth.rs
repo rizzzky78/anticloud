@@ -65,8 +65,8 @@ impl User {
     }
 }
 
-/// One `session` row. Better-Auth keeps live sessions in Redis (`session:<token>`); this table is
-/// its durable copy. No `Debug`: `token` is a bearer credential.
+/// One `session` row. Better-Auth keeps live sessions in Redis (`session:<token>`) and does not
+/// write this table. No `Debug`: `token` is a bearer credential.
 #[derive(Clone, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct Session {

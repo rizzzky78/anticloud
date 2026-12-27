@@ -102,7 +102,7 @@ pub async fn list_folder_shares(
     let rows = sqlx::query!(
         r#"SELECT p.id, p.role AS "role: Role", p."expiresAt" AS expires_at,
             u.id AS "user_id?", u.name AS "user_name?", u.username AS "user_username?",
-            u.email AS "user_email?",
+            u.email AS "user_email?", u.role AS "user_role?: Role",
             gr.id AS "group_id?", gr.name AS "group_name?",
             (SELECT COUNT(*) FROM group_member m WHERE m."groupId" = gr.id) AS "group_members!",
             g.name AS "granted_by?"
@@ -123,21 +123,26 @@ pub async fn list_folder_shares(
         .into_iter()
         .filter_map(|r| {
             let (kind, target_id, name, detail) = match (r.user_id, r.user_name, r.group_id, r.group_name) {
-                (Some(id), Some(name), _, _) => (
-                    ShareTarget::User,
-                    id,
-                    name,
-                    Some(
-                        r.user_username
-                            .filter(|u| !u.is_empty())
-                            .map_or_else(|| r.user_email.unwrap_or_default(), |u| format!("@{u}")),
-                    ),
-                ),
+                (Some(id), Some(name), _, _) => {
+                    let handle = r
+                        .user_username
+                        .filter(|u| !u.is_empty())
+                        .map_or_else(|| r.user_email.unwrap_or_default(), |u| format!("@{u}"));
+                    let detail = if r.user_role == Some(Role::Guest) {
+                        format!("{handle} · guest account, can only view")
+                    } else {
+                        handle
+                    };
+                    (ShareTarget::User, id, name, Some(detail))
+                }
                 (_, _, Some(id), Some(name)) => (
                     ShareTarget::Group,
                     id,
                     name,
-                    Some(format!("{} members", r.group_members)),
+                    Some(match r.group_members {
+                        1 => "1 member".to_owned(),
+                        n => format!("{n} members"),
+                    }),
                 ),
                 _ => return None,
             };

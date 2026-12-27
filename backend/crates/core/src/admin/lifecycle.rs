@@ -6,11 +6,15 @@ use secrecy::SecretString;
 use serde::Serialize;
 use serde_json::json;
 
-use super::{SessionOp, SystemRole, find_target, guard_superadmin, load_target, sessions_after_commit};
+use super::{
+    SessionOp, SystemRole, find_target, guard_superadmin, load_target, lock_superadmins,
+    sessions_after_commit,
+};
 use crate::access;
 use crate::audit::{AuditAction, AuditEntry, AuditTarget, record};
 use crate::auth_bridge::AuthBridge;
 use crate::ctx::Ctx;
+use crate::drive;
 use crate::error::{AppError, AppResult};
 use crate::ids::new_cuid;
 use crate::model::Role;
@@ -208,7 +212,7 @@ pub async fn set_disabled(
         return Err(AppError::bad_request(too_big(REASON_MAX)));
     }
     let reason = reason.filter(|r| !r.is_empty());
-    load_target(&ctx.db, actor, user_id).await?;
+    let target = load_target(&ctx.db, actor, user_id).await?;
 
     let now = Utc::now().naive_utc();
     let (disabled_at, stored_reason) = if disabled {
@@ -216,6 +220,10 @@ pub async fn set_disabled(
     } else {
         (None, None)
     };
+    let mut tx = ctx.db.begin().await?;
+    if target.role == Role::Superadmin {
+        lock_superadmins(&mut tx, actor).await?;
+    }
     sqlx::query!(
         r#"UPDATE "user" SET "disabledAt" = $2, "disabledReason" = $3, "updatedAt" = $4 WHERE id = $1"#,
         user_id,
@@ -223,8 +231,9 @@ pub async fn set_disabled(
         stored_reason,
         now,
     )
-    .execute(&ctx.db)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     access::invalidate(&ctx.redis, Some(user_id), None).await?;
 
     let (action, metadata) = if disabled {
@@ -317,7 +326,8 @@ pub async fn reset_password(
 /// Delete an account (`deleteUserAccount`), first handing its files and folders to
 /// `transfer_to` when given; otherwise they stay unowned (the FKs set `ownerId` to `NULL`).
 /// Phase 22.3: the recipient's explicit grants on files it now owns are dropped as redundant.
-/// Sessions are revoked after the commit, per §3.
+/// Sessions are revoked after the commit, per §3. The Google Drive copies the account made are
+/// deleted too, best-effort: nobody could remove them from here afterwards.
 pub async fn delete_account(
     ctx: &Ctx,
     actor: &AuthUser,
@@ -335,7 +345,10 @@ pub async fn delete_account(
         check_recipient(ctx, user_id, recipient).await?;
     }
 
-    let (files, folders) = transfer_and_delete(ctx, user_id, transfer_to).await?;
+    /* The Google grant and the links go with the account, so the copies must go first. */
+    let (copies_removed, copies_failed) = drive::service::remove_account_copies(ctx, user_id).await?;
+    let superadmin = (target.role == Role::Superadmin).then_some(actor);
+    let (files, folders) = transfer_and_delete(ctx, superadmin, user_id, transfer_to).await?;
     access::invalidate(&ctx.redis, None, None).await?;
     invalidate_user_search_cache(&ctx.redis).await?;
     bust_storage_usage(&ctx.redis, [Some(user_id), transfer_to]).await;
@@ -349,6 +362,8 @@ pub async fn delete_account(
             "transferToUserId": transfer_to,
             "filesTransferred": files,
             "foldersTransferred": folders,
+            "driveCopiesRemoved": copies_removed,
+            "driveCopiesFailed": copies_failed,
         }));
     record(&ctx.db, entry).await;
 
@@ -379,8 +394,17 @@ async fn check_recipient(ctx: &Ctx, user_id: &str, recipient: &str) -> AppResult
 }
 
 /// One transaction: move ownership, drop the recipient's redundant grants, delete the row.
-async fn transfer_and_delete(ctx: &Ctx, user_id: &str, transfer_to: Option<&str>) -> AppResult<(u64, u64)> {
+/// `superadmin` is the caller when the account to delete is a superadmin's.
+async fn transfer_and_delete(
+    ctx: &Ctx,
+    superadmin: Option<&AuthUser>,
+    user_id: &str,
+    transfer_to: Option<&str>,
+) -> AppResult<(u64, u64)> {
     let mut tx = ctx.db.begin().await?;
+    if let Some(actor) = superadmin {
+        lock_superadmins(&mut tx, actor).await?;
+    }
     let (mut files, mut folders) = (0, 0);
     if let Some(recipient) = transfer_to {
         let now = Utc::now().naive_utc();

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file SET \"deletedAt\" = $3\n        WHERE \"deletedAt\" IS NULL AND (\"folderPath\" = $1 OR starts_with(\"folderPath\", $2))\n        RETURNING \"ownerId\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ownerId",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "ownerId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamp"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "129116c91101222279a227e03eab881b2fbca2f048c6794fa2502f58d29dd89d"
+}

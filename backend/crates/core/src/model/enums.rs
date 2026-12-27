@@ -34,7 +34,7 @@ pg_enum! {
         Editor,
         /// Read.
         Viewer,
-        /// Read-only, capped (anonymous-equivalent for public content).
+        /// Never more than viewer on what others share; owns and uploads files, creates no folders.
         Guest,
     }
 }

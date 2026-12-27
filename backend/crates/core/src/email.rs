@@ -400,8 +400,8 @@ pub fn share_link_email(input: &ShareEmailInput<'_>) -> AppResult<EmailContent> 
     let mut notes = Vec::new();
     if let Some(expires_at) = input.expires_at {
         notes.push(format!(
-            "The link expires on {}.",
-            expires_at.format("%a, %d %b %Y %H:%M:%S GMT")
+            "The link expires on {} (universal time, UTC).",
+            expires_at.format("%-d %B %Y at %H:%M")
         ));
     }
     match input.max_views {
@@ -412,10 +412,14 @@ pub fn share_link_email(input: &ShareEmailInput<'_>) -> AppResult<EmailContent> 
         None => {}
     }
     if input.require_otp {
-        notes.push("You will be asked for a one-time code sent to this address.".to_owned());
+        notes.push(
+            "No account is needed. You will be asked for a one-time code sent to this address.".to_owned(),
+        );
+    } else {
+        notes.push(
+            "No account is needed. Do not forward this email: anyone with the link can use it.".to_owned(),
+        );
     }
-    notes
-        .push("No account is needed. Do not forward this email: anyone with the link can use it.".to_owned());
 
     let message = input.message.map(|m| one_line(m, 1000)).filter(|m| !m.is_empty());
     let headline = format!("{sender} {action}");
@@ -530,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn share_link_emails_match_typescript() {
+    fn share_link_emails_match_the_reference_texts() {
         for case in &fixture().share_emails {
             let content = share_link_email(&share_input(&case.input)).unwrap();
             assert_same(&content, &case.output);

@@ -20,6 +20,7 @@ use sqlx::PgPool;
 use utoipa::{IntoParams, ToSchema};
 use validator::Validate;
 
+use super::tags::access_user;
 use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::{CurrentUser, ValidQuery};
@@ -28,6 +29,9 @@ use crate::extract::{CurrentUser, ValidQuery};
 const RETRY: Duration = Duration::from_secs(5);
 /// Comment heartbeat that keeps idle streams open through proxies.
 const HEARTBEAT: Duration = Duration::from_secs(25);
+/// How long one stream lives. The browser then reconnects by itself, which checks the session
+/// again: a disabled or signed-out account stops receiving within this time.
+const STREAM_LIFETIME: Duration = Duration::from_mins(5);
 /// Stream opens per user (`sse:<userId>`): a reconnect storm or a script opening streams in
 /// a loop must not pin subscriptions.
 const STREAM_RATE_LIMIT: RateLimit = RateLimit {
@@ -82,11 +86,13 @@ pub async fn stream_notifications(
     }
 
     let ready = Event::default().retry(RETRY).event("ready").data("{}");
-    let events = stream::once(async move { Ok::<_, Infallible>(ready) }).chain(
-        hub.subscribe(&user.id)
-            .into_stream()
-            .map(|payload| Ok(Event::default().event("notification").data(payload))),
-    );
+    let events = stream::once(async move { Ok::<_, Infallible>(ready) })
+        .chain(
+            hub.subscribe(&user.id)
+                .into_stream()
+                .map(|payload| Ok(Event::default().event("notification").data(payload))),
+        )
+        .take_until(Box::pin(tokio::time::sleep(STREAM_LIFETIME)));
     let sse = Sse::new(events).keep_alive(KeepAlive::new().interval(HEARTBEAT).text("ping"));
     (
         [
@@ -147,7 +153,7 @@ pub async fn list(
         limit: query.limit,
         cursor: query.cursor,
     };
-    Ok(Json(notifications::list(&db, &user.id, &params).await?))
+    Ok(Json(notifications::list(&db, access_user(&user), &params).await?))
 }
 
 /// `{ "success": true }`, the TS action result of every mutation here.

@@ -48,10 +48,11 @@ pub enum DriveJob {
 /// Attempt budget of Drive jobs (`maxAttempts: 6`).
 const DRIVE_MAX_ATTEMPTS: i32 = 6;
 
-/// Queue a sync for every linked file among `file_ids` (`queueDriveSyncFiles`).
-pub async fn queue_sync_files(ctx: &Ctx, file_ids: &[&str]) {
+/// Queue a sync for every linked file among `file_ids` (`queueDriveSyncFiles`). Returns how many
+/// were queued; files whose sync already waits are not queued again.
+pub async fn queue_sync_files(ctx: &Ctx, file_ids: &[&str]) -> usize {
     if !ctx.config.google_drive_enabled() || file_ids.is_empty() {
-        return;
+        return 0;
     }
     let ids: Vec<String> = file_ids.iter().map(|id| (*id).to_owned()).collect();
     let linked = sqlx::query_scalar!(
@@ -60,7 +61,7 @@ pub async fn queue_sync_files(ctx: &Ctx, file_ids: &[&str]) {
     )
     .fetch_all(&ctx.db)
     .await;
-    enqueue_syncs(ctx, linked).await;
+    enqueue_syncs(ctx, linked).await
 }
 
 /// Queue a sync for every linked file at `path` or below (folder rename, move, delete;
@@ -104,8 +105,9 @@ pub(crate) async fn enqueue(queue: &JobQueue, job: &DriveJob) -> AppResult<()> {
     Ok(())
 }
 
-/// Enqueue `{op: "sync", fileId}` for each file without a waiting sync job.
-async fn enqueue_syncs(ctx: &Ctx, linked: Result<Vec<String>, sqlx::Error>) {
+/// Enqueue `{op: "sync", fileId}` for each file without a waiting sync job; returns how many.
+async fn enqueue_syncs(ctx: &Ctx, linked: Result<Vec<String>, sqlx::Error>) -> usize {
+    let mut queued = 0;
     let result: AppResult<()> = async {
         let queue = JobQueue::new(ctx.db.clone(), ctx.redis.clone());
         for file_id in linked? {
@@ -120,6 +122,7 @@ async fn enqueue_syncs(ctx: &Ctx, linked: Result<Vec<String>, sqlx::Error>) {
             .await?;
             if !waiting {
                 enqueue(&queue, &DriveJob::Sync { file_id }).await?;
+                queued += 1;
             }
         }
         Ok(())
@@ -128,6 +131,7 @@ async fn enqueue_syncs(ctx: &Ctx, linked: Result<Vec<String>, sqlx::Error>) {
     if let Err(err) = result {
         tracing::error!(error = %err, "failed to queue drive sync");
     }
+    queued
 }
 
 /// Queue removal of a file's Drive copy (`queueDriveDelete`). Call it before the file row is

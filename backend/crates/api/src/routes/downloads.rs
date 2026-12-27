@@ -164,7 +164,12 @@ pub async fn file_content(
     // One audit entry per view: media players re-request ranges while seeking. List previews
     // fire once per visible row and are never audited.
     if !is_preview && range.is_none_or(|(start, _)| start == 0) {
-        let entry = AuditEntry::new(AuditAction::FileDownload)
+        let action = if query.download() {
+            AuditAction::FileDownload
+        } else {
+            AuditAction::FileView
+        };
+        let entry = AuditEntry::new(action)
             .target(AuditTarget::File, &file.id)
             .ip(&ip)
             .metadata(json!({ "displayName": file.display_name }));

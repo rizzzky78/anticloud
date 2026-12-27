@@ -16,6 +16,9 @@ use anticloud_core::scan::{ScanPolicy, ScannedContent, scan_block};
 use chrono::Utc;
 use serde_json::{Value, json};
 
+/// `lastError` of a link whose content may not leave the app.
+const BLOCKED_MESSAGE: &str =
+    "Not copied to Drive: the virus scan blocks this file, or its owner can no longer open it";
 /// Longest `lastError` kept on a link.
 const MAX_ERROR_CHARS: usize = 500;
 
@@ -112,7 +115,20 @@ async fn sync_file(ctx: &Ctx, file_id: &str) -> anyhow::Result<Value> {
                 Some(id) => json!({ "fileId": file_id, "driveFileId": id }),
             })
         }
-        Ok(None) => Ok(json!({ "fileId": file_id, "skipped": "content blocked" })),
+        Ok(None) => {
+            /* A pending scan queues this sync again when it ends; any other block does not. */
+            if linked.scan_status != Some(ScanStatus::Pending) {
+                sqlx::query!(
+                    r#"UPDATE drive_link SET status = 'ERROR', "lastError" = $2, "updatedAt" = $3 WHERE id = $1"#,
+                    linked.link_id,
+                    BLOCKED_MESSAGE,
+                    Utc::now().naive_utc(),
+                )
+                .execute(&ctx.db)
+                .await?;
+            }
+            Ok(json!({ "fileId": file_id, "skipped": "content blocked" }))
+        }
         Err(err) => {
             let message: String = err.to_string().chars().take(MAX_ERROR_CHARS).collect();
             let recorded = sqlx::query!(

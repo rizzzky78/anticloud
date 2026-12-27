@@ -106,16 +106,13 @@ async fn upload_then_download_whole_and_ranged(db: PgPool) {
     assert_eq!(body_bytes(suffix).await, b"6789");
 
     // Seeking (range not starting at 0) is not audited again.
-    assert_eq!(audits(&ctx, "file.download").await, 1);
-    let ip: Option<String> = sqlx::query_scalar("SELECT ip FROM audit_log WHERE action = 'file.download'")
+    assert_eq!(audits(&ctx, "file.view").await, 1);
+    assert_eq!(audits(&ctx, "file.download").await, 0);
+    let ip: Option<String> = sqlx::query_scalar("SELECT ip FROM audit_log WHERE action = 'file.view'")
         .fetch_one(&ctx.db)
         .await
         .unwrap();
-    assert_eq!(
-        ip.as_deref(),
-        Some("203.0.113.7"),
-        "a download records its address"
-    );
+    assert_eq!(ip.as_deref(), Some("203.0.113.7"), "a view records its address");
     assert_eq!(audits(&ctx, "file.upload").await, 1);
     drop_bucket(&ctx).await;
 }
@@ -248,7 +245,7 @@ async fn replace_keeps_at_most_the_version_limit_and_deletes_pruned_objects(db: 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             body_json(response).await,
-            serde_json::json!({ "id": id, "version": n })
+            serde_json::json!({ "id": id, "version": n, "scanStatus": null, "duplicates": [] })
         );
     }
 

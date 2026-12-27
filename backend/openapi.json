@@ -656,7 +656,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Replaced"
+                  "$ref": "#/components/schemas/ReplacedFile"
                 }
               }
             }
@@ -8917,7 +8917,7 @@
           "failedCount": {
             "type": "integer",
             "format": "int64",
-            "description": "Every `FAILED` file, whatever the page and the search."
+            "description": "Every `FAILED` file and version, whatever the page and the search."
           },
           "files": {
             "type": "array",
@@ -8959,9 +8959,10 @@
       },
       "QuarantinedFile": {
         "type": "object",
-        "description": "One flagged file (`QuarantinedFile` of the TS page).",
+        "description": "One flagged file, or one flagged older version of a file (`QuarantinedFile` of the TS page).",
         "required": [
           "id",
+          "fileId",
           "displayName",
           "mimeType",
           "size",
@@ -8973,9 +8974,13 @@
             "type": "string",
             "description": "Display name."
           },
+          "fileId": {
+            "type": "string",
+            "description": "The file."
+          },
           "id": {
             "type": "string",
-            "description": "File id."
+            "description": "Row id: the file's, or the version's for an older version."
           },
           "inRecycleBin": {
             "type": "boolean",
@@ -9036,6 +9041,14 @@
                 "type": "null"
               }
             ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Number of the flagged older version; `null` for a file's current content."
           }
         }
       },
@@ -9132,17 +9145,36 @@
           }
         }
       },
-      "Replaced": {
+      "ReplacedFile": {
         "type": "object",
-        "description": "Response of a replace.",
+        "description": "Response of `PUT /api/files/[id]/replace`.",
         "required": [
           "id",
-          "version"
+          "version",
+          "duplicates"
         ],
         "properties": {
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateFile"
+            },
+            "description": "Files with the same content the uploader can already see."
+          },
           "id": {
             "type": "string",
             "description": "File id."
+          },
+          "scanStatus": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanStatus",
+                "description": "Scan status of the new content (`PENDING` while scanning is on, else `null`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "version": {
             "type": "integer",
@@ -9656,7 +9688,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Not delivered (rate limit or delivery failure)."
+            "description": "Not delivered (rate limit, link cap or delivery failure)."
+          },
+          "failedReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, when a limit stopped them; `null` for a delivery failure."
           },
           "sent": {
             "type": "array",

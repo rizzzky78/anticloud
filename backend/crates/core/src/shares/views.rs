@@ -80,6 +80,16 @@ pub struct SharedFolderEntry {
     pub expires_at: Option<String>,
 }
 
+/// The tier a grant really gives: a system `GUEST` can only view, whatever the grant says
+/// (`access::resolve_access`).
+fn effective_role(user: AccessUser<'_>, granted: Role) -> Role {
+    if user.role == Role::Guest {
+        Role::Viewer
+    } else {
+        granted
+    }
+}
+
 /// Live, unexpired grants to `user_id`, direct or through a group, newest first
 /// (`listSharedWithMe`). A file reachable several ways is listed once at its highest tier;
 /// direct grants win ties. Each source is capped at 500 rows, as in TS. Files in an isolated
@@ -137,7 +147,7 @@ pub async fn list_shared_with_me(db: &PgPool, user: AccessUser<'_>) -> AppResult
                 display_name: r.display_name,
                 mime_type: r.mime_type,
                 size: r.size.to_string(),
-                role: r.role,
+                role: effective_role(user, r.role),
                 expires_at: r.expires_at.map(iso),
                 shared_at: iso(r.shared_at),
                 shared_by: r.shared_by,
@@ -202,11 +212,14 @@ pub async fn list_shared_by_me(db: &PgPool, user_id: &str) -> AppResult<Vec<Shar
         .collect())
 }
 
-/// Folder shares reaching `user_id` (directly or through a group) on folders they do not own,
+/// Folder shares reaching `user` (directly or through a group) on folders they do not own,
 /// one entry per folder at its highest tier, newest share first, from at most 200 shares
 /// (`listFoldersSharedWithMe`).
 #[tracing::instrument(skip_all)]
-pub async fn list_folders_shared_with_me(db: &PgPool, user_id: &str) -> AppResult<Vec<SharedFolderEntry>> {
+pub async fn list_folders_shared_with_me(
+    db: &PgPool,
+    user: AccessUser<'_>,
+) -> AppResult<Vec<SharedFolderEntry>> {
     let rows = sqlx::query!(
         r#"SELECT fo.path, fo.name, p.role AS "role: Role", gr.name AS "via_group?",
             g.name AS "shared_by?", o.name AS "owner?", p."expiresAt" AS expires_at
@@ -221,7 +234,7 @@ pub async fn list_folders_shared_with_me(db: &PgPool, user_id: &str) -> AppResul
             AND (fo."ownerId" IS NULL OR fo."ownerId" <> $1)
         ORDER BY p."updatedAt" DESC
         LIMIT 200"#,
-        user_id
+        user.id
     )
     .fetch_all(db)
     .await?;
@@ -229,7 +242,7 @@ pub async fn list_folders_shared_with_me(db: &PgPool, user_id: &str) -> AppResul
     let entries = rows.into_iter().map(|r| SharedFolderEntry {
         path: r.path,
         name: r.name,
-        role: r.role,
+        role: effective_role(user, r.role),
         via_group: r.via_group,
         shared_by: r.shared_by,
         owner: r.owner,

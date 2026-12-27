@@ -65,12 +65,16 @@ pub struct QuarantineUser {
     pub email: String,
 }
 
-/// One flagged file (`QuarantinedFile` of the TS page).
+/// One flagged file, or one flagged older version of a file (`QuarantinedFile` of the TS page).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QuarantinedFile {
-    /// File id.
+    /// Row id: the file's, or the version's for an older version.
     pub id: String,
+    /// The file.
+    pub file_id: String,
+    /// Number of the flagged older version; `null` for a file's current content.
+    pub version: Option<i32>,
     /// Display name.
     pub display_name: String,
     /// MIME type.
@@ -102,7 +106,7 @@ pub struct QuarantinePage {
     pub files: Vec<QuarantinedFile>,
     /// Pass as `cursor` for older verdicts; `null` on the last page.
     pub next_cursor: Option<String>,
-    /// Every `FAILED` file, whatever the page and the search.
+    /// Every `FAILED` file and version, whatever the page and the search.
     pub failed_count: i64,
     /// Scanning is configured, so rescans are possible.
     pub scanner_enabled: bool,
@@ -150,27 +154,39 @@ pub async fn scan_status(ctx: &Ctx, file_id: &str) -> AppResult<ScanStatusView> 
     })
 }
 
-/// One page of files flagged `INFECTED` or `FAILED`, newest verdict first (unfinished scans
-/// last), optionally only those whose name, signature, owner email or uploader email contains `q`.
+/// One page of files and older versions flagged `INFECTED` or `FAILED`, newest verdict first
+/// (unfinished scans last), optionally only those whose name, signature, owner email or uploader email contains `q`.
 pub async fn list(ctx: &Ctx, q: Option<&str>, cursor: Option<&str>, limit: i64) -> AppResult<QuarantinePage> {
     let pattern = filter_pattern(q);
     let (cursor_at, cursor_id) = decode_cursor(cursor).unzip();
     let mut rows = sqlx::query!(
-        r#"SELECT f.id, f."displayName" AS display_name, f."mimeType" AS mime_type, f.size,
-            f."scanStatus" AS "scan_status!: ScanStatus", f."scanSignature" AS scan_signature,
-            f."scannedAt" AS scanned_at, f."scanEngine" AS scan_engine, f."deletedAt" AS deleted_at,
-            COALESCE(f."scannedAt", 'epoch') AS "sort_at!",
+        r#"SELECT c.id AS "id!", c.file_id AS "file_id!", c.version, c.display_name AS "display_name!",
+            c.mime_type AS "mime_type!", c.size AS "size!", c.scan_status AS "scan_status!: ScanStatus",
+            c.scan_signature, c.scanned_at, c.scan_engine, c.deleted_at,
+            COALESCE(c.scanned_at, 'epoch') AS "sort_at!",
             o.name AS "owner_name?", o.email AS "owner_email?",
             u.name AS "uploader_name?", u.email AS "uploader_email?"
-        FROM file f
-        LEFT JOIN "user" o ON o.id = f."ownerId"
-        LEFT JOIN "user" u ON u.id = COALESCE(f."contentUploadedById", f."ownerId")
-        WHERE f."scanStatus" IN ('INFECTED', 'FAILED')
-            AND ($1::text IS NULL OR f."displayName" ILIKE $1 OR f."scanSignature" ILIKE $1
+        FROM (
+            SELECT f.id, f.id AS file_id, NULL::int AS version, f."displayName" AS display_name,
+                f."mimeType" AS mime_type, f.size, f."scanStatus" AS scan_status,
+                f."scanSignature" AS scan_signature, f."scannedAt" AS scanned_at,
+                f."scanEngine" AS scan_engine, f."deletedAt" AS deleted_at, f."ownerId" AS owner_id,
+                COALESCE(f."contentUploadedById", f."ownerId") AS uploader_id
+            FROM file f WHERE f."scanStatus" IN ('INFECTED', 'FAILED')
+            UNION ALL
+            SELECT v.id, f.id, v.version, f."displayName", v."mimeType", v.size, v."scanStatus",
+                v."scanSignature", v."scannedAt", v."scanEngine", f."deletedAt", f."ownerId",
+                COALESCE(v."uploadedById", f."ownerId")
+            FROM file_version v JOIN file f ON f.id = v."fileId"
+            WHERE v."scanStatus" IN ('INFECTED', 'FAILED')
+        ) c
+        LEFT JOIN "user" o ON o.id = c.owner_id
+        LEFT JOIN "user" u ON u.id = c.uploader_id
+        WHERE ($1::text IS NULL OR c.display_name ILIKE $1 OR c.scan_signature ILIKE $1
                 OR o.email ILIKE $1 OR u.email ILIKE $1)
-            AND ($2::timestamp IS NULL OR COALESCE(f."scannedAt", 'epoch') < $2
-                OR (COALESCE(f."scannedAt", 'epoch') = $2 AND f.id < $3))
-        ORDER BY COALESCE(f."scannedAt", 'epoch') DESC, f.id DESC
+            AND ($2::timestamp IS NULL OR COALESCE(c.scanned_at, 'epoch') < $2
+                OR (COALESCE(c.scanned_at, 'epoch') = $2 AND c.id < $3))
+        ORDER BY COALESCE(c.scanned_at, 'epoch') DESC, c.id DESC
         LIMIT $4"#,
         pattern,
         cursor_at,
@@ -184,10 +200,12 @@ pub async fn list(ctx: &Ctx, q: Option<&str>, cursor: Option<&str>, limit: i64) 
         .last()
         .filter(|_| has_more)
         .map(|last| encode_cursor(last.sort_at, &last.id));
-    let failed_count =
-        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM file WHERE "scanStatus" = 'FAILED'"#)
-            .fetch_one(&ctx.db)
-            .await?;
+    let failed_count = sqlx::query_scalar!(
+        r#"SELECT (SELECT COUNT(*) FROM file WHERE "scanStatus" = 'FAILED')
+            + (SELECT COUNT(*) FROM file_version WHERE "scanStatus" = 'FAILED') AS "count!""#
+    )
+    .fetch_one(&ctx.db)
+    .await?;
     let user = |name: Option<String>, email: Option<String>| {
         Some(QuarantineUser {
             name: name?,
@@ -198,6 +216,8 @@ pub async fn list(ctx: &Ctx, q: Option<&str>, cursor: Option<&str>, limit: i64) 
         .into_iter()
         .map(|r| QuarantinedFile {
             id: r.id,
+            file_id: r.file_id,
+            version: r.version,
             display_name: r.display_name,
             mime_type: r.mime_type,
             size: r.size.to_string(),

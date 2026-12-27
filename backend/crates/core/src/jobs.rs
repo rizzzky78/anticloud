@@ -115,6 +115,9 @@ impl JobPayload for CompressionPayload {
 pub struct BulkArchivePayload {
     /// Requested files, in request order.
     pub file_ids: Vec<String>,
+    /// Those of `file_ids` whose password the requester had not entered: named in the manifest only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locked_ids: Vec<String>,
     /// Requester (access is re-checked at run time).
     pub user_id: String,
 }
@@ -402,7 +405,7 @@ impl JobQueue {
     }
 
     /// Recover jobs abandoned by a dead worker (`recoverAbandonedJobs`): ids left in the
-    /// processing lists go back to their queue (RUNNING rows reset to PENDING), and RUNNING rows
+    /// processing lists go back to their queue (RUNNING rows reset to PENDING, one attempt used), and RUNNING rows
     /// older than 30 minutes are failed. Call once at worker boot.
     // ponytail: assumes one worker process, as TS does; booting a second worker while another
     // runs re-queues the other's in-flight ids. Per-consumer processing lists if that changes.
@@ -417,8 +420,14 @@ impl JobQueue {
                     .await
                     .map_err(AppError::internal)?;
                 let Some(id) = id else { break };
+                /* The interrupted run counts as an attempt, so a job that kills its worker every
+                 * time ends in the dead-letter list instead of restarting for ever. */
                 sqlx::query!(
-                    r#"UPDATE job SET status = 'PENDING' WHERE id = $1 AND status = 'RUNNING'"#,
+                    r#"UPDATE job SET attempts = attempts + 1,
+                        error = 'The worker stopped while this job was running',
+                        status = CASE WHEN attempts + 1 >= "maxAttempts"
+                            THEN 'DEAD_LETTER'::"JobStatus" ELSE 'PENDING'::"JobStatus" END
+                    WHERE id = $1 AND status = 'RUNNING'"#,
                     id
                 )
                 .execute(&self.db)
@@ -577,6 +586,7 @@ mod tests {
     fn payloads_use_the_typescript_json_shapes() {
         let archive = BulkArchivePayload {
             file_ids: vec!["a".into()],
+            locked_ids: Vec::new(),
             user_id: "u".into(),
         };
         assert_eq!(
@@ -778,10 +788,8 @@ mod tests {
         let keys = queue.keys(Lane::Default);
         assert_eq!(list(&queue, &keys.queue).await, [crashed.id.as_str()]);
         assert_eq!(list(&queue, &keys.processing).await, NONE);
-        assert_eq!(
-            Job::find(&db, &crashed.id).await.unwrap().unwrap().status,
-            JobStatus::Pending
-        );
+        let row = Job::find(&db, &crashed.id).await.unwrap().unwrap();
+        assert_eq!((row.status, row.attempts), (JobStatus::Pending, 1));
         let row = Job::find(&db, &stale.id).await.unwrap().unwrap();
         assert_eq!((row.status, row.attempts), (JobStatus::Failed, 1));
         assert!(score(&queue, Lane::Default, &stale.id).await.is_some());

@@ -68,7 +68,7 @@ pub fn exposition(s: &MetricsSnapshot) -> String {
         &mut out,
         "anticloud_http_errors_total",
         "counter",
-        "Total number of HTTP errors (status >= 400)",
+        "Total number of HTTP errors (status >= 500)",
         s.http_errors,
     );
     block(
@@ -219,7 +219,7 @@ mod tests {
     const TS_ROUTE: &str = "\
 # HELP anticloud_http_requests_total Total number of HTTP requests processed
 # TYPE anticloud_http_requests_total counter
-# HELP anticloud_http_errors_total Total number of HTTP errors (status >= 400)
+# HELP anticloud_http_errors_total Total number of HTTP errors (status >= 500)
 # TYPE anticloud_http_errors_total counter
 # HELP anticloud_cache_hits_total Total number of cache hits
 # TYPE anticloud_cache_hits_total counter

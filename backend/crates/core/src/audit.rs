@@ -66,6 +66,7 @@ audit_actions! {
     DriveUnlink => "drive.unlink",
     FileBulkDownload => "file.bulk_download",
     FileCompress => "file.compress",
+    FileView => "file.view",
     FileDownload => "file.download",
     FileGenerateToken => "file.generate_token",
     FileHardDelete => "file.hard_delete",
@@ -498,7 +499,7 @@ mod tests {
                 "{name}"
             );
         }
-        assert_eq!(AuditAction::ALL.len(), 77);
+        assert_eq!(AuditAction::ALL.len(), 78);
     }
 
     #[test]

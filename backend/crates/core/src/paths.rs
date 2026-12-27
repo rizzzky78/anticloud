@@ -14,7 +14,7 @@ use crate::error::AppError;
 /// Longest folder path segment, in UTF-16 code units.
 const MAX_SEGMENT: usize = 128;
 /// Deepest folder path, in segments.
-const MAX_DEPTH: usize = 32;
+pub(crate) const MAX_DEPTH: usize = 32;
 
 /// Entries per upload name-conflict check; the dialog sends larger batches in chunks.
 pub const UPLOAD_CONFLICT_BATCH: usize = 500;

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE file f SET visibility = 'PRIVATE' FROM folder i\n        WHERE i.isolated AND (i.path = $1 OR starts_with(i.path, $2))\n            AND (f.\"folderPath\" = i.path OR starts_with(f.\"folderPath\", i.path || '/'))\n            AND f.visibility = 'PUBLIC'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "69db6fe1bf21cd7e0754c074ec198d3fd0e38030b6ffb6654fbe0eb8c8fc9b3f"
+}

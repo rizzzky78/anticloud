@@ -33,6 +33,7 @@ const FOLDER_PATHS_TTL_SECONDS: u64 = 120;
 /// Audit actions that count as working on a file for the Recent view.
 const RECENT_ACTIONS: &[&str] = &[
     "file.upload",
+    "file.view",
     "file.download",
     "file.replace",
     "file.rename",

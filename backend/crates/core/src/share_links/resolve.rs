@@ -108,13 +108,25 @@ pub fn is_gated(link: &ShareLink) -> bool {
     link.password_hash.is_some() || link.require_otp || link.max_views.is_some()
 }
 
-/// The browser's grant cookie matches this link's token and password (`hasGrant`).
+/// The browser's grant cookie matches this link's token and password and has not run out.
 #[must_use]
 pub fn has_grant(link: &ShareLink, cookie_header: &str, secret: &SecretString) -> bool {
     let Some(value) = cookie_value(cookie_header, &grant_cookie_name(&link.id)) else {
         return false;
     };
-    let expected = grant_cookie_value(&link.id, &link.token, link.password_hash.as_deref(), secret);
+    let Some(expires_at) = value.split('.').next().and_then(|v| v.parse::<i64>().ok()) else {
+        return false;
+    };
+    if expires_at <= chrono::Utc::now().timestamp() {
+        return false;
+    }
+    let expected = grant_cookie_value(
+        &link.id,
+        &link.token,
+        link.password_hash.as_deref(),
+        expires_at,
+        secret,
+    );
     constant_time_eq(value.as_bytes(), expected.as_bytes())
 }
 
@@ -365,9 +377,20 @@ mod tests {
         assert!(!is_gated(&l));
         l.max_views = Some(1);
         assert!(is_gated(&l));
-        let value = grant_cookie_value(&l.id, &l.token, None, &secret);
+        let later = chrono::Utc::now().timestamp() + 60;
+        let value = grant_cookie_value(&l.id, &l.token, None, later, &secret);
         assert!(has_grant(&l, &format!("x=1; ac_share_l1={value}"), &secret));
         assert!(!has_grant(&l, "ac_share_l1=forged", &secret));
+        let past = grant_cookie_value(&l.id, &l.token, None, later - 120, &secret);
+        assert!(
+            !has_grant(&l, &format!("ac_share_l1={past}"), &secret),
+            "runs out"
+        );
+        let signature = past.split_once('.').unwrap().1;
+        assert!(
+            !has_grant(&l, &format!("ac_share_l1={later}.{signature}"), &secret),
+            "the end is signed"
+        );
         l.password_hash = Some("scrypt:a:b".into());
         assert!(
             !has_grant(&l, &format!("ac_share_l1={value}"), &secret),

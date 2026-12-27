@@ -8,6 +8,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
+use crate::access::{AccessUser, filter_accessible};
 use crate::error::{AppError, AppResult};
 use crate::search::iso;
 
@@ -68,7 +69,14 @@ pub struct ListNotifications {
 /// it in the ordering. An unknown cursor yields an empty page (Prisma does the same). Unlike
 /// Prisma, a cursor row that no longer matches the filter (read meanwhile, with
 /// `unreadOnly`) does not make the next page skip one extra row.
-pub async fn list(db: &PgPool, user_id: &str, params: &ListNotifications) -> AppResult<NotificationPage> {
+///
+/// A file the caller can no longer open is left out of its row: its current name is not theirs
+/// to see any more, and the link would lead nowhere.
+pub async fn list(
+    db: &PgPool,
+    user: AccessUser<'_>,
+    params: &ListNotifications,
+) -> AppResult<NotificationPage> {
     let limit = usize::from(params.limit);
     let rows = sqlx::query!(
         r#"SELECT n.id, n.type AS kind, n.message, n."readAt" AS read_at, n."createdAt" AS created_at,
@@ -81,7 +89,7 @@ pub async fn list(db: &PgPool, user_id: &str, params: &ListNotifications) -> App
                    SELECT c."createdAt", c.id FROM notification c WHERE c.id = $3))
            ORDER BY n."createdAt" DESC, n.id DESC
            LIMIT $4"#,
-        user_id,
+        user.id,
         params.unread_only,
         params.cursor,
         i64::from(params.limit) + 1,
@@ -90,6 +98,8 @@ pub async fn list(db: &PgPool, user_id: &str, params: &ListNotifications) -> App
     .await?;
 
     let has_more = rows.len() > limit;
+    let file_ids: Vec<String> = rows.iter().filter_map(|row| row.file_id.clone()).collect();
+    let readable = filter_accessible(db, Some(user), &file_ids).await?;
     let notifications: Vec<NotificationItem> = rows
         .into_iter()
         .take(limit)
@@ -101,6 +111,7 @@ pub async fn list(db: &PgPool, user_id: &str, params: &ListNotifications) -> App
             created_at: iso(row.created_at),
             file: row
                 .file_id
+                .filter(|id| readable.contains(id))
                 .zip(row.file_display_name)
                 .map(|(id, display_name)| NotificationFile { id, display_name }),
         })

@@ -58,6 +58,9 @@ pub async fn set_ttl(
         Some(_) => return Err(invalid_datetime()),
         None => None,
     };
+    if parsed.is_some_and(|at| at <= now_utc()) {
+        return Err(AppError::bad_request("Expiration must be a future date"));
+    }
     assert_write_access(&ctx.db, &ctx.redis, actor.access(), file_id, false).await?;
     sqlx::query!(
         r#"UPDATE file SET "expiresAt" = $2 WHERE id = $1"#,
@@ -98,6 +101,7 @@ async fn trash_one(ctx: &Ctx, actor: &Actor<'_>, file_id: &str) -> AppResult<()>
     .execute(&ctx.db)
     .await?;
     bust_file_meta(&ctx.redis, file_id).await;
+    bust_storage_usage(&ctx.redis, [file.owner_id.as_deref()]).await;
     invalidate(&ctx.redis, None, Some(file_id)).await?;
     drive::queue_sync_files(ctx, &[file_id]).await;
     audit_as(
@@ -194,6 +198,7 @@ async fn untrash(ctx: &Ctx, file: &File) -> AppResult<bool> {
     .execute(&ctx.db)
     .await?;
     bust_file_meta(&ctx.redis, &file.id).await;
+    bust_storage_usage(&ctx.redis, [file.owner_id.as_deref()]).await;
     bump_search_epoch(&ctx.redis).await;
     Ok(true)
 }

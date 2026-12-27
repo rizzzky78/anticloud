@@ -8,6 +8,7 @@
 //! Memory per request is bounded: uploads hold at most [`MAX_PARTS_IN_FLIGHT`] parts of
 //! [`PART_SIZE`] bytes, downloads hand the SDK's chunked [`ByteStream`] to the caller.
 
+use std::io;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -579,7 +580,12 @@ async fn read_part<R: AsyncRead + Unpin>(
     (&mut *reader)
         .take(PART_SIZE as u64)
         .read_to_end(&mut part)
-        .await?;
+        .await
+        .map_err(|err| match err.kind() {
+            /* The sender stopped or stalled. */
+            io::ErrorKind::ConnectionAborted | io::ErrorKind::TimedOut => length_mismatch(),
+            _ => err.into(),
+        })?;
     if expected_len.is_some_and(|len| reader.bytes() > len) {
         return Err(length_mismatch());
     }

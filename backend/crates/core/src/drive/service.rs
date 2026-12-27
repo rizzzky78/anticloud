@@ -210,8 +210,9 @@ pub async fn retry_failed(ctx: &Ctx, user_id: &str) -> AppResult<Queued> {
     .fetch_all(&ctx.db)
     .await?;
     let ids: Vec<&str> = failed.iter().map(String::as_str).collect();
-    queue_sync_files(ctx, &ids).await;
-    Ok(Queued { queued: ids.len() })
+    Ok(Queued {
+        queued: queue_sync_files(ctx, &ids).await,
+    })
 }
 
 /// Disconnect Google Drive (`disconnectGoogleDrive`): optionally delete the Drive copies, revoke
@@ -254,6 +255,17 @@ pub async fn disconnect(ctx: &Ctx, user_id: &str, remove_copies: bool, ip: &str)
 
 /// Delete every Drive copy of the caller, a few at a time; returns `(removed, failed)`. Without a
 /// usable grant every copy counts as failed: it stays in the user's Drive.
+/// Before an account is deleted: remove its Drive copies and revoke the grant, best-effort.
+/// Returns how many copies were removed and how many stayed; `(0, 0)` without the integration.
+pub async fn remove_account_copies(ctx: &Ctx, user_id: &str) -> AppResult<(usize, usize)> {
+    if !ctx.config.google_drive_enabled() || google::connection(ctx, user_id).await?.is_none() {
+        return Ok((0, 0));
+    }
+    let counts = delete_copies(ctx, user_id).await?;
+    google::revoke_grant(ctx, user_id).await;
+    Ok(counts)
+}
+
 async fn delete_copies(ctx: &Ctx, user_id: &str) -> AppResult<(usize, usize)> {
     let ids = sqlx::query_scalar!(
         r#"SELECT "driveFileId" AS "id!" FROM drive_link WHERE "userId" = $1 AND "driveFileId" IS NOT NULL"#,

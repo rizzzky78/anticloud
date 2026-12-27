@@ -444,7 +444,13 @@ pub async fn open_share_link(
     }
     let grant = GrantCookie {
         name: grant_cookie_name(&link.id),
-        value: grant_cookie_value(&link.id, &link.token, link.password_hash.as_deref(), secret),
+        value: grant_cookie_value(
+            &link.id,
+            &link.token,
+            link.password_hash.as_deref(),
+            chrono::Utc::now().timestamp() + GRANT_COOKIE_MAX_AGE.cast_signed(),
+            secret,
+        ),
         max_age: GRANT_COOKIE_MAX_AGE,
         secure: origin.starts_with("https://"),
     };
@@ -831,7 +837,7 @@ async fn granted_access(ctx: &Ctx, token: &str, cookies: &str) -> AppResult<Resu
 /// The file behind a FILE link, or `?file=<id>` inside a FOLDER link (`GET /api/s/[token]`).
 ///
 /// The antivirus gate runs before a download is counted, so a blocked attempt never uses up
-/// `maxDownloads`; previews are not counted at all. `range` is the raw `Range` header; only
+/// `maxDownloads`; previews are not counted at all, only logged. `range` is the raw `Range` header; only
 /// previews honour it, so a counted download is always the whole file.
 pub async fn shared_file_bytes(
     ctx: &Ctx,
@@ -899,6 +905,18 @@ pub async fn shared_file_bytes(
         end: Some(end),
     });
     let body = ctx.storage.get_stream(&file.object_key, part).await?;
+    /* A folder's visitor reads files without leaving the listing: log the start of each preview
+     * (repeats within minutes count once). A FILE link's visit is logged by its page. */
+    if preview && link.kind == ShareLinkKind::Folder && range.is_none_or(|(start, _)| start == 0) {
+        let opened = AccessRecord {
+            event: ShareAccessEvent::View,
+            detail: Some(&file.display_name),
+            count_view: false,
+            ip: visitor.ip,
+            user_agent: visitor.user_agent,
+        };
+        record_share_access(&ctx.db, &ctx.redis, &resolved, opened).await;
+    }
     Ok(Ok(SharedBytes {
         file,
         preview,
