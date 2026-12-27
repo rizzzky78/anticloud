@@ -30,7 +30,7 @@ interface FileShareTabsProps {
   onOpenVisibility?: () => void;
   onOpenConfig?: () => void;
   onSuccess?: () => void;
-  /** Set while the antivirus gate blocks the file (copying share links is disabled). */
+  /** Set while the antivirus gate blocks the file (sharing by link or email is disabled). */
   copyBlockedReason?: string | null;
 }
 
@@ -81,6 +81,7 @@ export function FileShareTabs({ copyBlockedReason = null, ...props }: FileShareT
           target={{ kind: "FILE", fileId }}
           initialEmail={inviteEmail}
           onSent={() => setTab("links")}
+          blockedReason={copyBlockedReason}
         />
       </TabsContent>
     </Tabs>

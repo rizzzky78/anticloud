@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FolderIcon, Link2, LogOut, Search, Users, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableEmpty } from "@/components/table-empty";
+import { useChanged } from "@/hooks/use-changed";
 import { MimeIcon } from "@/components/file-list-types";
 import { formatBytes, formatDate, formatRelativeDate } from "@/lib/format";
 import { leaveShare } from "@/actions/roles";
@@ -91,16 +94,6 @@ function FileCell({
   );
 }
 
-function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
-  return (
-    <TableRow>
-      <TableCell colSpan={colSpan} className="h-28 text-center text-sm text-muted-foreground">
-        {text}
-      </TableCell>
-    </TableRow>
-  );
-}
-
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -109,6 +102,8 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
   const [query, setQuery] = useState("");
   const [incoming, setIncoming] = useState(withMe);
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
+  if (useChanged(withMe)) setIncoming(withMe);
 
   const q = query.trim().toLowerCase();
   const filteredIncoming = incoming.filter((f) => f.displayName.toLowerCase().includes(q));
@@ -127,6 +122,8 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
       try {
         unwrap(await leaveShare({ fileId: entry.fileId }));
         setIncoming((prev) => prev.filter((f) => f.fileId !== entry.fileId));
+        /** A group may still share the file: the fresh list then shows it again, "via" that group. */
+        router.refresh();
         toast.success(`Removed "${entry.displayName}" from your shared files`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to remove share");
@@ -140,10 +137,10 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <TabsList className="w-full sm:w-auto">
           <TabsTrigger value="with-me">
-            With me <span className="text-muted-foreground tabular-nums">{incoming.length}</span>
+            With me <span className="tabular-nums opacity-75">{incoming.length}</span>
           </TabsTrigger>
           <TabsTrigger value="by-me">
-            By me <span className="text-muted-foreground tabular-nums">{byMe.length}</span>
+            By me <span className="tabular-nums opacity-75">{byMe.length}</span>
           </TabsTrigger>
         </TabsList>
         <div className="relative w-full sm:max-w-xs">
@@ -197,17 +194,14 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                   <TableHead className="hidden w-44 sm:table-cell">Access</TableHead>
                   <TableHead className="hidden w-40 md:table-cell">Shared by</TableHead>
                   <TableHead className="hidden w-24 @3xl/main:table-cell">Size</TableHead>
-                  <TableHead className="hidden w-28 sm:table-cell">Shared</TableHead>
+                  <TableHead className="hidden w-40 sm:table-cell">Shared</TableHead>
                   <TableHead className="w-12 text-right sm:w-14">
                     <span className="sr-only">Actions</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredIncoming.length === 0 ? (
-                  <EmptyRow colSpan={6} text="Nothing has been shared with you yet." />
-                ) : (
-                  filteredIncoming.slice(0, incomingWindow.limit).map((f) => (
+                {filteredIncoming.slice(0, incomingWindow.limit).map((f) => (
                     <TableRow key={f.fileId}>
                       <TableCell>
                         <FileCell
@@ -266,10 +260,18 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                         )}
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
+                ))}
               </TableBody>
             </Table>
+            {filteredIncoming.length === 0 && (
+              <TableEmpty>
+                {q
+                  ? "No shared files match this name."
+                  : folders.length > 0
+                    ? "No single files have been shared with you. Open a shared folder above."
+                    : "Nothing has been shared with you yet."}
+              </TableEmpty>
+            )}
             {incomingWindow.hasMore && (
               <LoadMore
                 hasMore
@@ -293,14 +295,11 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                   <TableHead>File</TableHead>
                   <TableHead className="hidden w-64 sm:table-cell">Shared with</TableHead>
                   <TableHead className="hidden w-24 @3xl/main:table-cell">Size</TableHead>
-                  <TableHead className="hidden w-28 md:table-cell">Updated</TableHead>
+                  <TableHead className="hidden w-40 md:table-cell">Updated</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredOutgoing.length === 0 ? (
-                  <EmptyRow colSpan={4} text="You are not sharing any files." />
-                ) : (
-                  filteredOutgoing.slice(0, outgoingWindow.limit).map((f) => (
+                {filteredOutgoing.slice(0, outgoingWindow.limit).map((f) => (
                     <TableRow key={f.fileId}>
                       <TableCell>
                         <FileCell
@@ -343,10 +342,14 @@ export function SharedClient({ withMe, byMe, folders }: SharedClientProps) {
                         {formatRelativeDate(f.updatedAt)}
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
+                ))}
               </TableBody>
             </Table>
+            {filteredOutgoing.length === 0 && (
+              <TableEmpty>
+                {q ? "No shared files match this name." : "You are not sharing any files."}
+              </TableEmpty>
+            )}
             {outgoingWindow.hasMore && (
               <LoadMore
                 hasMore

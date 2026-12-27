@@ -65,7 +65,7 @@ test.describe("organize: mentions", () => {
 
     await page.goto(`/files/${id}`);
     await page.getByRole("button", { name: "Add mention" }).click();
-    await page.getByPlaceholder("Search user by name/email...").fill(accounts.bob.username);
+    await page.getByPlaceholder("Name, username or email").fill(accounts.bob.username);
     await page.getByRole("option", { name: new RegExp(accounts.bob.name) }).click();
     await expectToast(page, `Mentioned ${accounts.bob.name}`);
     await expect(page.getByRole("button", { name: `Remove mention for ${accounts.bob.name}` })).toBeVisible();
@@ -89,7 +89,7 @@ test.describe("organize: mentions", () => {
     const { id } = await apiUpload(page.request, test.info(), { name: "lonely.txt", folderPath: `/mentions-${uid()}` });
     await page.goto(`/files/${id}`);
     await page.getByRole("button", { name: "Add mention" }).click();
-    await page.getByPlaceholder("Search user by name/email...").fill(`nobody${uid()}`);
+    await page.getByPlaceholder("Name, username or email").fill(`nobody${uid()}`);
     await expect(page.getByText("No users found")).toBeVisible();
   });
 });

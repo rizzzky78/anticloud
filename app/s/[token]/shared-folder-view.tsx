@@ -63,7 +63,7 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
         <SharedFileView
           file={file}
           contentUrl={`/api/s/${token}?file=${encodeURIComponent(file.id)}`}
-          allowDownload={content.allowDownload && downloadsLeft !== 0}
+          allowDownload={content.allowDownload}
           sharedBy={sharedBy}
           expiresAt={expiresAt}
           downloadsLeft={downloadsLeft}
@@ -88,6 +88,7 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
             </div>
             <div className="min-w-0 space-y-1">
               <CardTitle className="break-words text-base leading-snug">{rootName}</CardTitle>
+              {crumbs.length > 0 && (
               <nav aria-label="Folder path" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                 <Link href={hrefFor(token, {})} className="hover:text-foreground hover:underline">
                   {rootName}
@@ -104,6 +105,7 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
                   </span>
                 ))}
               </nav>
+              )}
             </div>
           </div>
           {canDownload && (listing.files.length > 0 || listing.folders.length > 0) && (
@@ -157,6 +159,7 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
             <SharedFolderFiles
               token={token}
               canDownload={canDownload}
+              usedUp={content.allowDownload && downloadsLeft === 0}
               files={listing.files.map((file) => ({
                 id: file.id,
                 displayName: file.displayName,
@@ -172,7 +175,10 @@ export function SharedFolderView({ token, content }: SharedFolderViewProps) {
         )}
         {listing.truncated && (
           <p className="mt-3 text-xs text-muted-foreground">
-            Showing the first {listing.files.length} files. Download the folder to get everything.
+            Showing the first {listing.files.length} files.{" "}
+            {canDownload
+              ? "Download the folder to get everything."
+              : "Ask the person who shared it for the others."}
           </p>
         )}
       </CardContent>

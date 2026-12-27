@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { signIn } from "@/lib/auth-client";
-import SignInPage from "@/app/(auth)/sign-in/page";
+import { SignInForm } from "@/app/(auth)/sign-in/sign-in-form";
 import { deferred, setup } from "../../../../helpers/components-render";
 import { routerMock } from "../../../../helpers/next-runtime";
 
@@ -16,7 +16,7 @@ const success = (data: unknown = { user: { id: "u1" } }): AuthResult => ({ data,
 const failure = (status: number, message?: string): AuthResult => ({ data: null, error: { status, message } });
 
 async function submit(credential: string, password: string) {
-  const utils = setup(<SignInPage />);
+  const utils = setup(<SignInForm allowSignUp />);
   if (credential) await utils.user.type(screen.getByLabelText("Email or Username"), credential);
   if (password) await utils.user.type(screen.getByLabelText("Password"), password);
   await utils.user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -25,7 +25,7 @@ async function submit(credential: string, password: string) {
 
 describe("Sign-in page", () => {
   it("renders the form with links to guest browsing and sign-up", () => {
-    setup(<SignInPage />);
+    setup(<SignInForm allowSignUp />);
     expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
     expect(screen.getByLabelText("Email or Username")).toHaveAttribute("autocomplete", "username");
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");

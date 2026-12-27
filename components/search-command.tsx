@@ -17,6 +17,7 @@ import { MimeIcon } from "@/components/file-list-types";
 import type { SearchResult } from "@/lib/api/types";
 import { Search, Loader2, ArrowRight } from "lucide-react";
 import { formatBytes } from "@/lib/format";
+import { SEARCH_MAX_LENGTH } from "@/lib/list-query";
 
 interface SearchCommandProps {
   open: boolean;
@@ -28,6 +29,7 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   // ⌘K or Ctrl+K keyboard shortcut listener
   useEffect(() => {
@@ -47,19 +49,27 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
   useEffect(() => {
     if (!query.trim()) return;
 
+    let cancelled = false;
     const delayDebounce = setTimeout(async () => {
       setLoading(true);
       try {
         const res = unwrap(await search({ query: query.trim() }));
+        if (cancelled) return;
         setResults(res.results || []);
+        setFailed(false);
       } catch (err) {
         console.error("Quick search failed:", err);
-      } finally {
-        setLoading(false);
+        if (cancelled) return;
+        setResults([]);
+        setFailed(true);
       }
+      setLoading(false);
     }, 200);
 
-    return () => clearTimeout(delayDebounce);
+    return () => {
+      cancelled = true;
+      clearTimeout(delayDebounce);
+    };
   }, [query]);
 
   const handleSelectFile = (fileId: string) => {
@@ -79,6 +89,7 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
       <CommandInput
         placeholder="Type to search files, tags, or mentions..."
         value={query}
+        maxLength={SEARCH_MAX_LENGTH}
         onValueChange={setQuery}
       />
       <CommandList className="max-h-[300px]">
@@ -101,7 +112,7 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
                     <MimeIcon mimeType={file.mimeType} className="size-4 shrink-0" />
                   </div>
                   <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-xs font-semibold truncate leading-none mb-0.5">
+                    <span className="text-xs font-semibold truncate leading-tight mb-0.5">
                       {file.displayName}
                     </span>
                     <span className="truncate text-xs text-muted-foreground">
@@ -131,7 +142,9 @@ export function SearchCommand({ open, onOpenChange }: SearchCommandProps) {
 
         {!loading && query.trim() && results.length === 0 && (
           <CommandEmpty className="py-6 text-center text-xs text-muted-foreground">
-            No files found matching &ldquo;{query}&rdquo;
+            {failed
+              ? "The search did not work. Try again in a moment."
+              : <>No files found matching &ldquo;{query}&rdquo;</>}
           </CommandEmpty>
         )}
 

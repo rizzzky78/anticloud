@@ -16,6 +16,7 @@ import {
   MediaPlaybackRateButton,
 } from "media-chrome/react";
 import {
+  AlertCircle,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -53,6 +54,9 @@ const mediaTheme = {
   "--media-font-family": "var(--font-sans)",
   "--media-font-size": "12px",
 } as React.CSSProperties;
+
+/** The player's own background is black, which only suits video. */
+const audioTheme = { ...mediaTheme, "--media-background-color": "transparent" } as React.CSSProperties;
 
 /** Themed floating control surface shared by the video and audio players. */
 const controlBarClass =
@@ -228,9 +232,25 @@ export function ImageViewer({ src, alt, fill }: MediaSrcProps) {
   );
 }
 
+/** Shown in place of a player whose file the browser cannot load or decode. */
+function MediaError({ kind }: { kind: "video" | "audio" }) {
+  return (
+    <div
+      role="alert"
+      className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border bg-muted/20 px-4 py-10 text-center text-muted-foreground"
+    >
+      <AlertCircle className="mb-1 size-8" />
+      <p className="text-sm font-medium">This {kind} cannot be played here</p>
+      <p className="text-xs">The browser may not support its format. Download the file to play it.</p>
+    </div>
+  );
+}
+
 /** Full-featured video player (seek, volume, playback rate, fullscreen). */
 export function VideoPlayer(props: PlayerProps) {
   const { src, alt, fill } = props;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (failedSrc === src) return <MediaError kind="video" />;
   return (
     <MediaController
       style={mediaTheme}
@@ -243,6 +263,7 @@ export function VideoPlayer(props: PlayerProps) {
         playsInline
         aria-label={alt}
         className="h-full w-full"
+        onError={() => setFailedSrc(src)}
         {...playerAttrs(props)}
       />
       <MediaControlBar className={cn("m-2 w-[calc(100%-1rem)]", controlBarClass)}>
@@ -263,6 +284,8 @@ export function VideoPlayer(props: PlayerProps) {
 /** Compact audio player with artwork-less header and full transport controls. */
 export function AudioPlayer(props: PlayerProps) {
   const { src, alt } = props;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (failedSrc === src) return <MediaError kind="audio" />;
   return (
     <div className="w-full rounded-lg border bg-card overflow-hidden p-5 shadow-xs">
       <div className="mb-4 flex items-center gap-3">
@@ -276,8 +299,8 @@ export function AudioPlayer(props: PlayerProps) {
           <p className="text-xs text-muted-foreground">Audio file</p>
         </div>
       </div>
-      <MediaController audio style={mediaTheme} className={cn("w-full")}>
-        <audio slot="media" src={src} preload="metadata" aria-label={alt} {...playerAttrs(props)} />
+      <MediaController audio style={audioTheme} className="w-full">
+        <audio slot="media" src={src} preload="metadata" aria-label={alt} onError={() => setFailedSrc(src)} {...playerAttrs(props)} />
         <MediaControlBar className={cn("w-full", controlBarClass, "bg-muted/60 shadow-none backdrop-blur-none")}>
           <MediaPlayButton />
           <MediaSeekBackwardButton seekOffset={10} />

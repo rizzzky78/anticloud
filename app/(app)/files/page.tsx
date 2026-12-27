@@ -9,7 +9,7 @@ import { FolderToolbar } from "@/components/folder-toolbar";
 import { FolderDropZone } from "@/components/folder-drop-zone";
 import { SortSelect } from "@/components/sort-select";
 import { PageHeader } from "@/components/page-header";
-import { normalizeFolderPath } from "@/lib/paths";
+import { folderHref, normalizeFolderPath } from "@/lib/paths";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -44,6 +44,9 @@ export default async function FilesPage({ searchParams }: PageProps) {
       : sort === "name"
         ? "asc"
         : "desc";
+
+  /** Only a sort the person chose goes into the breadcrumb links. */
+  const sortParams = new URLSearchParams(params.sort ? { sort, dir } : {});
 
   const limit = Math.min(200, Math.max(1, parseInt(pageSize, 10) || 50));
 
@@ -101,7 +104,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
                     <BreadcrumbItem className="min-w-0">
                       <BreadcrumbLink asChild>
                         <Link
-                          href={`/files?folderPath=${encodeURIComponent(bc.path)}`}
+                          href={folderHref(bc.path, sortParams)}
                           className="block max-w-[10rem] truncate sm:max-w-[16rem]"
                         >
                           {bc.label}
@@ -122,6 +125,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
               currentFolderPath={folderPath}
               folderPaths={folderPaths}
               canUpload={folderAccess.canUpload}
+              canCreateFolder={user.role !== "GUEST"}
               canManage={folderAccess.canManage}
               ownerName={folderAccess.ownerName ?? null}
               isOwner={folderAccess.ownerId === user.id}
@@ -144,6 +148,7 @@ export default async function FilesPage({ searchParams }: PageProps) {
           userId={session.user.id}
           userRole={session.user.role as string}
           currentFolderPath={folderPath}
+          canUpload={folderAccess.canUpload}
         />
       </div>
     </FolderDropZone>

@@ -201,7 +201,8 @@ export function RequestUploadForm({ token, maxBytes, allowedExtensions, uploadsL
 
       {items.some((it) => it.status === "done") && !busy && (
         <p className="text-sm text-muted-foreground">
-          Thanks! Uploaded files go straight to the owner. You can add more or close this page.
+          Thanks! Your files were delivered.{" "}
+          {closed ? "You can close this page." : "You can add more or close this page."}
         </p>
       )}
       {busy && (

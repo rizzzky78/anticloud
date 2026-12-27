@@ -25,7 +25,6 @@ const TWO_FACTOR_VERIFY_PATHS = new Set([
 const AUDITED_PATHS: Record<string, string> = {
   "/sign-up/email": "auth.sign_up",
   "/change-password": "auth.password_change",
-  "/two-factor/enable": "auth.2fa_enable",
   "/two-factor/disable": "auth.2fa_disable",
   "/revoke-sessions": "auth.revoke_sessions",
   "/revoke-other-sessions": "auth.revoke_sessions",
@@ -54,11 +53,19 @@ function credentialThrottle(ctx: AuthHookContext) {
   return null;
 }
 
-function auditAction(path: string, failed: boolean, signedIn: boolean): string | null {
+/** `enrolling`: a signed-in person without 2FA enters their first code, which is what turns it on. */
+function auditAction(
+  path: string,
+  failed: boolean,
+  signedIn: boolean,
+  enrolling: boolean,
+): string | null {
   if (SIGN_IN_PATHS.has(path)) {
     return failed ? "auth.sign_in_failed" : signedIn ? "auth.sign_in" : "auth.sign_in_2fa_pending";
   }
-  if (TWO_FACTOR_VERIFY_PATHS.has(path)) return failed ? "auth.2fa_failed" : "auth.2fa_verified";
+  if (TWO_FACTOR_VERIFY_PATHS.has(path)) {
+    return failed ? "auth.2fa_failed" : enrolling ? "auth.2fa_enable" : "auth.2fa_verified";
+  }
   return failed ? null : (AUDITED_PATHS[path] ?? null);
 }
 
@@ -94,7 +101,9 @@ const auditPlugin = {
           if (throttle && failed) await recordFailure(throttle.key, throttle.window);
 
           const newSession = ctx.context.newSession;
-          const action = auditAction(ctx.path, failed, !!newSession);
+          const sessionUser = ctx.context.session?.user as { twoFactorEnabled?: boolean | null } | undefined;
+          const enrolling = !!sessionUser && !sessionUser.twoFactorEnabled;
+          const action = auditAction(ctx.path, failed, !!newSession, enrolling);
           if (!action) return;
           const body = (ctx.body ?? {}) as { username?: unknown; email?: unknown };
           const actorId =

@@ -77,6 +77,7 @@ interface FileRowProps {
   /** This item holds the list's roving tab stop. */
   isTabStop?: boolean;
   onItemFocus?: () => void;
+  onStarChange?: (starred: boolean) => void;
 }
 
 export function FileRow({
@@ -92,6 +93,7 @@ export function FileRow({
   onItemDoubleClick,
   isTabStop = false,
   onItemFocus,
+  onStarChange,
 }: FileRowProps) {
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
@@ -395,6 +397,7 @@ export function FileRow({
             <StarButton
               fileId={file.id}
               initialStarred={file.starred}
+              onChange={onStarChange}
               className={cn(
                 "size-10 shrink-0 md:size-8",
                 !file.starred &&
@@ -449,7 +452,7 @@ export function FileRow({
           )}
         </div>
       </TableCell>
-      <TableCell className="hidden py-2 text-muted-foreground @3xl/main:table-cell">
+      <TableCell className="hidden truncate py-2 text-muted-foreground @3xl/main:table-cell">
         <RelativeDate iso={file.createdAt} />
       </TableCell>
       <TableCell
@@ -520,6 +523,7 @@ export function FileRow({
             currentUserRole={userRole}
             currentUserId={userId}
             canManageSharing={file.canManage}
+            copyBlockedReason={downloadBlockedReason}
             onOpenVisibility={() => {
               setIsShareOpen(false);
               setIsVisibilityOpen(true);
@@ -545,7 +549,7 @@ export function FileRow({
                   Cancel
                 </AlertDialogCancel>
                 <AlertDialogAction
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  variant="destructive"
                   onClick={(e) => {
                     e.preventDefault();
                     handleDelete();

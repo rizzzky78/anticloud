@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableEmpty } from "@/components/table-empty";
 import {
   Sheet,
   SheetContent,
@@ -191,87 +192,81 @@ function JobsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {filteredJobs.length === 0 ? (
-          <TableRow>
-            <TableCell
-              colSpan={7}
-              className="h-32 pt-8 text-center text-muted-foreground"
-            >
-              <div className="flex flex-col items-center justify-center space-y-1">
-                <Briefcase className="size-8 text-muted-foreground/30 stroke-[1.5]" />
-                <span className="text-sm font-medium">
-                  No background jobs found
-                </span>
-                <span className="text-xs text-muted-foreground/80">
-                  No jobs match the current filter.
-                </span>
-              </div>
+        {filteredJobs.map((job) => (
+          <TableRow key={job.id}>
+            <TableCell className="hidden truncate font-mono text-xs font-semibold text-muted-foreground md:table-cell">
+              {job.id.slice(0, 12)}…
             </TableCell>
-          </TableRow>
-        ) : (
-          filteredJobs.map((job) => (
-            <TableRow key={job.id}>
-              <TableCell className="hidden truncate font-mono text-xs font-semibold text-muted-foreground md:table-cell">
-                {job.id.slice(0, 12)}…
-              </TableCell>
-              <TableCell className="text-sm font-semibold">
-                <span className="block truncate">{job.type}</span>
-                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground sm:hidden">
-                  {getStatusBadge(job.status)}
-                  {formatRelativeDate(job.createdAt)}
-                </span>
-              </TableCell>
-              <TableCell className="hidden sm:table-cell">{getStatusBadge(job.status)}</TableCell>
-              <TableCell className="hidden text-sm @3xl/main:table-cell">
-                <span
-                  className={
-                    job.attempts >= job.maxAttempts
-                      ? "text-foreground font-bold"
-                      : "text-muted-foreground"
-                  }
-                >
-                  {job.attempts}
-                </span>{" "}
-                / {job.maxAttempts}
-              </TableCell>
-              <TableCell className="hidden truncate font-mono text-xs text-muted-foreground @5xl/main:table-cell">
-                {job.error || (
-                  <span className="text-muted-foreground/50 italic font-sans">
-                    —
-                  </span>
-                )}
-              </TableCell>
-              <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
+            <TableCell className="text-sm font-semibold">
+              <span className="block truncate">{job.type}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground sm:hidden">
+                {getStatusBadge(job.status)}
                 {formatRelativeDate(job.createdAt)}
-              </TableCell>
-              <TableCell className="text-right whitespace-nowrap">
-                {(job.status === "DEAD_LETTER" || job.status === "FAILED") && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={retryingId === job.id}
-                    onClick={() => onRetry(job)}
-                    className="size-10 cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground md:size-8"
-                  >
-                    <RotateCcw className="size-4" />
-                    <span className="sr-only">Retry job</span>
-                  </Button>
-                )}
+              </span>
+            </TableCell>
+            <TableCell className="hidden sm:table-cell">{getStatusBadge(job.status)}</TableCell>
+            <TableCell className="hidden text-sm @3xl/main:table-cell">
+              <span
+                className={
+                  job.attempts >= job.maxAttempts
+                    ? "text-foreground font-bold"
+                    : "text-muted-foreground"
+                }
+              >
+                {job.attempts}
+              </span>{" "}
+              / {job.maxAttempts}
+            </TableCell>
+            <TableCell className="hidden truncate font-mono text-xs text-muted-foreground @5xl/main:table-cell">
+              {job.error || (
+                <span className="text-muted-foreground/50 italic font-sans">
+                  —
+                </span>
+              )}
+            </TableCell>
+            <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
+              {formatRelativeDate(job.createdAt)}
+            </TableCell>
+            <TableCell className="text-right whitespace-nowrap">
+              {(job.status === "DEAD_LETTER" || job.status === "FAILED") && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => onInspect(job)}
+                  disabled={retryingId === job.id}
+                  onClick={() => onRetry(job)}
                   className="size-10 cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground md:size-8"
                 >
-                  <Eye className="size-4" />
-                  <span className="sr-only">Inspect job</span>
+                  <RotateCcw className="size-4" />
+                  <span className="sr-only">Retry job</span>
                 </Button>
-              </TableCell>
-            </TableRow>
-          ))
-        )}
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onInspect(job)}
+                className="size-10 cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground md:size-8"
+              >
+                <Eye className="size-4" />
+                <span className="sr-only">Inspect job</span>
+              </Button>
+            </TableCell>
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
+    {filteredJobs.length === 0 && (
+      <TableEmpty>
+        <div className="flex flex-col items-center justify-center space-y-1">
+          <Briefcase className="size-8 text-muted-foreground/30 stroke-[1.5]" />
+          <span className="text-sm font-medium">
+            No background jobs found
+          </span>
+          <span className="text-xs text-muted-foreground/80">
+            No jobs match the current filter.
+          </span>
+        </div>
+      </TableEmpty>
+    )}
     {more.hasMore && (
       <LoadMore
         hasMore
@@ -356,14 +351,14 @@ export function JobsClient({ pages, queueDepth, cacheHitRate }: JobsClientProps)
         <Card className="border border-border/80 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">
-              Active Workers
+              Running Jobs
             </CardTitle>
             <Activity className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold">{running.label} Running</div>
             <p className="text-xs text-muted-foreground mt-1">
-              Active background execution threads
+              Jobs the workers are processing now
             </p>
           </CardContent>
         </Card>

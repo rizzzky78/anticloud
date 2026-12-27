@@ -123,11 +123,20 @@ const EVENT_LABEL: Record<ShareActivityItem["event"], { label: string; Icon: typ
 
 function ActivityList({ linkId }: { linkId: string }) {
   const [items, setItems] = useState<ShareActivityItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     getShareLinkActivity({ linkId }).then(unwrap)
       .then(setItems)
-      .catch(() => setItems([]));
+      .catch(() => setFailed(true));
   }, [linkId]);
+
+  if (failed) {
+    return (
+      <p className="py-2 text-xs text-destructive" role="alert">
+        Activity could not be loaded. Close and open it to try again.
+      </p>
+    );
+  }
 
   if (items === null) {
     return (
@@ -259,7 +268,14 @@ export function ShareLinksPanel({ target, refreshKey = 0, copyBlockedReason = nu
       replace(link);
       setRegenTarget(null);
       const isCopied = await copy(link.id, link.url);
-      toast.success(`New link created${isCopied ? " and copied" : ""}. The old one no longer works.`);
+      const created = `New address created${isCopied ? " and copied" : ""}. The old one no longer works.`;
+      const status = linkStatus(link);
+      if (status.active) toast.success(created);
+      else {
+        toast.warning(created, {
+          description: `The link is still ${status.label.toLowerCase()}: change its limits under "Edit settings" so people can open it.`,
+        });
+      }
     }, "Failed to regenerate link");
 
   const handleRevoke = () =>
@@ -534,7 +550,11 @@ export function ShareLinksPanel({ target, refreshKey = 0, copyBlockedReason = nu
           <AlertDialogHeader>
             <AlertDialogTitle>Regenerate this link?</AlertDialogTitle>
             <AlertDialogDescription>
-              A new address replaces the current one. Anyone using the old link, including
+              A new address replaces the current one of{" "}
+              <span className="font-medium break-all text-foreground">
+                {regenTarget ? linkTitle(regenTarget) : ""}
+              </span>
+              {regenTarget?.createdAt ? `, created ${formatDate(regenTarget.createdAt)}` : ""}. Anyone using the old link, including
               browsers that already opened it, loses access. Settings and activity are kept.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -558,13 +578,18 @@ export function ShareLinksPanel({ target, refreshKey = 0, copyBlockedReason = nu
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke this link?</AlertDialogTitle>
             <AlertDialogDescription>
-              Anyone using this link will lose access immediately. This cannot be undone.
+              Anyone using{" "}
+              <span className="font-medium break-all text-foreground">
+                {revokeTarget ? linkTitle(revokeTarget) : ""}
+              </span>
+              {revokeTarget?.createdAt ? ` (created ${formatDate(revokeTarget.createdAt)})` : ""} will
+              lose access immediately. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
               onClick={(e) => {
                 e.preventDefault();
                 handleRevoke();

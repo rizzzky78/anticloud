@@ -180,7 +180,7 @@ describe("<FileDetailClient>", () => {
         "Rename",
         "Move",
         "Visibility",
-        "Replace Binary",
+        "Upload new version",
         "Delete File",
       ]);
     });
@@ -207,7 +207,7 @@ describe("<FileDetailClient>", () => {
       expect(screen.getByRole("button", { name: "Compress File" })).toBeDisabled();
       await user.click(screen.getByRole("button", { name: "More file actions" }));
       const menu = await screen.findByRole("menu");
-      for (const name of ["Rename", "Move", "Replace Binary", "Delete File"]) {
+      for (const name of ["Rename", "Move", "Upload new version", "Delete File"]) {
         expect(within(menu).getByRole("menuitem", { name })).toHaveAttribute("data-disabled");
       }
     });
@@ -216,7 +216,7 @@ describe("<FileDetailClient>", () => {
       const { user } = renderDetail({ level: "ADMIN", role: "ADMIN", userId: "u-admin", file: { isReadOnly: true } });
       await user.click(screen.getByRole("button", { name: "More file actions" }));
       const menu = await screen.findByRole("menu");
-      for (const name of ["Rename", "Move", "Replace Binary", "Delete File"]) {
+      for (const name of ["Rename", "Move", "Upload new version", "Delete File"]) {
         expect(within(menu).getByRole("menuitem", { name })).toHaveAttribute("data-disabled");
       }
       expect(within(menu).getByRole("menuitem", { name: "Visibility" })).not.toHaveAttribute("data-disabled");
@@ -406,7 +406,7 @@ describe("<FileDetailClient>", () => {
     it("hides compression for gzip files", () => {
       renderDetail({ file: { mimeType: "application/gzip", displayName: "a.gz" } });
       expect(screen.queryByRole("button", { name: "Compress File" })).not.toBeInTheDocument();
-      expect(screen.getByText("This is a compressed gzip file.")).toBeInTheDocument();
+      expect(screen.getByText("This file type is already compressed, so a gzip copy would not be smaller.")).toBeInTheDocument();
     });
 
     it("lists derivatives with savings and promotes one", async () => {
@@ -414,7 +414,7 @@ describe("<FileDetailClient>", () => {
       vi.mocked(toast.loading).mockReturnValue("toast-3");
       const { user } = renderDetail({ derivatives: [derived()] });
       expect(screen.getByRole("link", { name: "report.pdf.gz" })).toHaveAttribute("href", "/files/d1");
-      expect(screen.getByText(/1 KB • application\/gzip •/)).toHaveTextContent("Saved 75%");
+      expect(screen.getByText(/1 KB • application\/gzip •/)).toHaveTextContent("75% smaller");
       await user.click(screen.getByRole("button", { name: "Make Canonical" }));
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith("File promoted to canonical!", { id: "toast-3" }));
       expect(promoteDerivative).toHaveBeenCalledWith({ derivativeId: "d1" });
@@ -450,7 +450,7 @@ describe("<FileDetailClient>", () => {
       expect(screen.getByRole("link", { name: "original.pdf" })).toHaveAttribute("href", "/files/orig-1");
       expect(screen.getByText("8 KB • application/pdf")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Compress File" })).not.toBeInTheDocument();
-      expect(screen.queryByText("This is a compressed gzip file.")).not.toBeInTheDocument();
+      expect(screen.queryByText("This file type is already compressed, so a gzip copy would not be smaller.")).not.toBeInTheDocument();
     });
 
     it("loads integrity and Drive state for the current version", async () => {

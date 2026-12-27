@@ -1,24 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import "@fontsource-variable/roboto";
+import "@fontsource-variable/geist-mono";
 import "./globals.css";
-import { cn } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { paletteInitScript } from "@/lib/theme-palettes";
 import { appOrigins } from "@/lib/env";
-
-const roboto = {
-  variable: "font-sans",
-};
-
-const geistSans = {
-  variable: "font-geist-sans",
-};
-
-const geistMono = {
-  variable: "font-geist-mono",
-};
 
 /**
  * The configured origin (APP_URL or a TRUSTED_ORIGINS entry) the current request arrived on.
@@ -74,13 +63,7 @@ export default async function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn(
-        "h-full antialiased",
-        geistSans.variable,
-        geistMono.variable,
-        roboto.variable,
-        "font-sans"
-      )}
+      className="h-full antialiased font-sans"
     >
       <head>
         {/* Restore saved color palettes before first paint (no flash). */}

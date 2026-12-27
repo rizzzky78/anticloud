@@ -51,12 +51,10 @@
 
 :root {
   --font-sans:
-    "Roboto", "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Roboto Variable", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI",
     Arial, sans-serif;
-  --font-geist-sans:
-    "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial,
-    sans-serif;
-  --font-geist-mono: "Geist Mono", SFMono-Regular, Consolas, Menlo, monospace;
+  --font-geist-mono:
+    "Geist Mono Variable", "Geist Mono", SFMono-Regular, Consolas, Menlo, monospace;
 }
 
 /*

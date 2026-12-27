@@ -69,7 +69,7 @@ export function ImageBatchPanel<R extends BatchResult>({
               ) : (
                 <Button disabled={pending.length === 0} onClick={() => run(pending)}>
                   <PlayIcon className="size-4" />
-                  {pending.length > 0 ? `${verb} ${pending.length} image${pending.length === 1 ? "" : "s"}` : verb}
+                  {pending.length > 0 ? `${verb} ${pending.length} image${pending.length === 1 ? "" : "s"}` : "Nothing left to do"}
                 </Button>
               )}
               <Button

@@ -82,9 +82,8 @@ export const PREVIEW_MAX_BYTES: Record<FilePreviewKind, number> = {
 
 export function fileExtension(name: string): string {
   const base = name.toLowerCase().split(/[\\/]/).pop() ?? "";
-  const dot = base.lastIndexOf(".");
-  // Extension-less names like "Dockerfile" / "Makefile" match on the whole name.
-  return dot > 0 ? base.slice(dot + 1) : base;
+  /** Names without a dot ("Dockerfile", "Makefile") match whole, dotfiles (".env") without the dot. */
+  return base.slice(base.lastIndexOf(".") + 1);
 }
 
 export function previewKindFor(mimeType: string, name: string): FilePreviewKind | null {

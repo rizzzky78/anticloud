@@ -37,15 +37,13 @@ test.describe("sign-up", () => {
       name: "Valid Name",
       username: "bad name!",
       email: `weak_${uid()}@example.test`,
-      password: "alllowercase1",
+      password: "short-pass1",
       confirm: "something-else",
     });
     await expect(page.getByText("Only letters, numbers, dots, and underscores allowed")).toBeVisible();
-    await expect(page.getByText("Must contain at least one uppercase letter")).toBeVisible();
+    await expect(page.getByText("Password must be at least 12 characters")).toBeVisible();
     await expect(page.getByText("Passwords do not match")).toBeVisible();
 
-    await fillSignUp(page, { username: "good_name", password: "NoDigitsHere-Pass", confirm: "NoDigitsHere-Pass" });
-    await expect(page.getByText("Must contain at least one number")).toBeVisible();
     await expect(page).toHaveURL(/\/sign-up/);
     await ctx.close();
   });

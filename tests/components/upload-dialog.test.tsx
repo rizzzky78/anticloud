@@ -105,14 +105,14 @@ describe("<UploadDialog>", () => {
     expect(await screen.findByTitle("dropped.txt")).toBeInTheDocument();
   });
 
-  it("refuses files over the 2 GiB limit", async () => {
+  it("refuses files over the 2 GB limit", async () => {
     renderDialog();
     const huge = txt("huge.iso");
     Object.defineProperty(huge, "size", { value: 2 * 1024 * 1024 * 1024 + 1 });
     const zone = screen.getByText("Drag & drop files or folders here, or click to browse").parentElement!;
     fireEvent.drop(zone, { dataTransfer: { files: [huge, txt("ok.txt")] } });
     expect(await screen.findByTitle("ok.txt")).toBeInTheDocument();
-    expect(toast.error).toHaveBeenCalledWith("File huge.iso exceeds the 2 GiB upload limit.");
+    expect(toast.error).toHaveBeenCalledWith("File huge.iso is larger than the 2 GB upload limit.");
     expect(screen.queryByTitle("huge.iso")).not.toBeInTheDocument();
   });
 

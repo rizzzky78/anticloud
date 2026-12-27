@@ -176,12 +176,17 @@ export function SheetPreview({ src, fill }: OfficePreviewProps) {
             header: 1,
             raw: false,
             defval: "",
-            blankrows: false,
+            /** From the first row and with the empty ones, so the row numbers match the file. */
+            range: 0,
+            blankrows: true,
           });
+          const full = wb.Sheets[name]["!fullref"] ?? wb.Sheets[name]["!ref"];
+          const cut = rows.length > MAX_ROWS || (!!full && XLSX.utils.decode_range(full).e.r >= MAX_ROWS);
+          while (rows.length > 0 && rows[rows.length - 1].every((c) => c === "")) rows.pop();
           return {
             name,
             rows: rows.slice(0, MAX_ROWS).map((r) => r.slice(0, MAX_COLS).map((c) => String(c ?? ""))),
-            truncated: rows.length > MAX_ROWS || rows.some((r) => r.length > MAX_COLS),
+            truncated: cut || rows.some((r) => r.length > MAX_COLS),
           };
         });
         if (!cancelled) {
@@ -276,7 +281,8 @@ export function SlidesPreview({ src, fill }: OfficePreviewProps) {
     import("pptx-preview")
       .then(({ init }) => {
         if (cancelled) return;
-        const previewer = init(el, { width, height: Math.round((width * 9) / 16), mode: "list" });
+        /** No height: a fixed one would cut off slides that are not 16:9. */
+        const previewer = init(el, { width, mode: "list" });
         destroy = () => previewer.destroy();
         return previewer.preview(buffer.data);
       })

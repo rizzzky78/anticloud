@@ -91,10 +91,10 @@ test.describe("sharing: people", () => {
     await bob.goto(`/files/${id}`);
     await expect(bob.getByRole("button", { name: "More file actions" })).toHaveCount(0);
     await bob.getByRole("button", { name: "New version" }).click();
-    const dialog = bob.getByRole("dialog", { name: "Replace File Binary" });
+    const dialog = bob.getByRole("dialog", { name: "Upload a new version" });
     const v2 = `edited by bob ${uid()}`;
     await dialog.locator('input[type="file"]').setInputFiles({ name: "v2.txt", mimeType: "text/plain", buffer: Buffer.from(v2) });
-    await dialog.getByRole("button", { name: "Replace Binary" }).click();
+    await dialog.getByRole("button", { name: "Replace content" }).click();
     await expectToast(bob, "File content replaced successfully");
 
     const res = await appGet(page, `/api/files/${id}`);
@@ -154,7 +154,7 @@ test.describe("sharing: folders", () => {
     await page.getByRole("button", { name: "Share folder" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("This folder is not shared yet.")).toBeVisible();
-    await dialog.getByPlaceholder("Search people by name, email or username...").fill(accounts.bob.username);
+    await dialog.getByPlaceholder("Name, email or username").fill(accounts.bob.username);
     await page.getByRole("option", { name: new RegExp(accounts.bob.name) }).or(
       dialog.getByRole("button", { name: new RegExp(accounts.bob.name) }),
     ).first().click();
@@ -274,7 +274,7 @@ test.describe("sharing: file requests", () => {
       mimeType: "text/plain",
       buffer: Buffer.from("signed contract"),
     });
-    await expect(anon.getByText("Thanks! Uploaded files go straight to the owner.")).toBeVisible();
+    await expect(anon.getByText("Thanks! Your files were delivered.")).toBeVisible();
 
     // An empty file is refused on the page.
     await anon.locator("#request-files").setInputFiles({ name: "empty.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { signUp } from "@/lib/auth-client";
-import SignUpPage from "@/app/(auth)/sign-up/page";
+import { SignUpForm } from "@/app/(auth)/sign-up/sign-up-form";
 import { deferred, setup } from "../../../../helpers/components-render";
 import { routerMock } from "../../../../helpers/next-runtime";
 
@@ -23,7 +23,7 @@ const LABELS = {
 } as const;
 
 async function fillAndSubmit(values: Partial<typeof valid>) {
-  const utils = setup(<SignUpPage />);
+  const utils = setup(<SignUpForm />);
   for (const [key, label] of Object.entries(LABELS)) {
     const v = values[key as keyof typeof valid];
     if (!v) continue;
@@ -43,7 +43,7 @@ const alerts = () => screen.queryAllByRole("alert").map((a) => a.textContent);
 
 describe("Sign-up page", () => {
   it("renders every field and a link back to sign-in", () => {
-    setup(<SignUpPage />);
+    setup(<SignUpForm />);
     expect(screen.getByRole("heading", { level: 1, name: "Create account" })).toBeInTheDocument();
     for (const label of Object.values(LABELS)) expect(screen.getByLabelText(label)).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
@@ -67,8 +67,7 @@ describe("Sign-up page", () => {
     ["username over 30 chars", { username: "a".repeat(31) }, "Username must be at most 30 characters"],
     // "ana@example" passes the browser email check but not zod (no TLD).
     ["malformed email", { email: "ana@example" }, "Invalid email address"],
-    ["password without uppercase", { password: "correct-horse-9", confirm: "correct-horse-9" }, "Must contain at least one uppercase letter"],
-    ["password without a number", { password: "Correct-horse-x", confirm: "Correct-horse-x" }, "Must contain at least one number"],
+    ["password that is too short", { password: "short-pass", confirm: "short-pass" }, "Password must be at least 12 characters"],
     ["password over 128 chars", { password: `A1${"x".repeat(127)}`, confirm: `A1${"x".repeat(127)}` }, "Password must be at most 128 characters"],
     ["mismatched confirmation", { confirm: "Correct-horse-8" }, "Passwords do not match"],
   ])("rejects a %s", async (_label, override, message) => {

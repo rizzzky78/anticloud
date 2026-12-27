@@ -268,7 +268,7 @@ export function FolderDedicationFields({
               <SelectItem value="ADMIN">Manager</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">{ROLE_HINT[value.role]}. Only you can change these settings.</p>
+          <p className="text-xs text-muted-foreground">{ROLE_HINT[value.role]}. Only the folder owner and superadmins can change these settings.</p>
         </div>
       )}
 

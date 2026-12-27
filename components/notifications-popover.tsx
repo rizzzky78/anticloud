@@ -18,6 +18,7 @@ import {
   getUnreadCount,
 } from "@/actions/notifications";
 import { errorMessage, unwrap } from "@/lib/result";
+import { NEW_NOTIFICATION_EVENT } from "@/lib/ui-events";
 
 interface NotificationItem {
   id: string;
@@ -30,6 +31,9 @@ interface NotificationItem {
     displayName: string;
   } | null;
 }
+
+/** Wait before opening the live stream again after the server refused it. */
+const STREAM_RETRY_MS = 60_000;
 
 export function NotificationsPopover() {
   const router = useRouter();
@@ -74,7 +78,8 @@ export function NotificationsPopover() {
     loadUnreadCount();
 
     let source: EventSource | null = null;
-    if (typeof EventSource !== "undefined") {
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
+    const connect = () => {
       source = new EventSource("/api/notifications/stream");
       // (Re)connected: re-sync anything missed while disconnected.
       source.addEventListener("ready", () => {
@@ -84,6 +89,7 @@ export function NotificationsPopover() {
       source.addEventListener("notification", (event) => {
         setUnreadCount((prev) => prev + 1);
         if (isOpenRef.current) loadNotifications();
+        window.dispatchEvent(new Event(NEW_NOTIFICATION_EVENT));
         try {
           const data = JSON.parse((event as MessageEvent).data) as { message?: string };
           if (data.message) toast.info(data.message);
@@ -91,7 +97,14 @@ export function NotificationsPopover() {
           // Ignore malformed payloads; the count is already updated.
         }
       });
-    }
+      /** The browser reconnects by itself, except after an error answer such as 401 or 429. */
+      source.addEventListener("error", (event) => {
+        if ((event.target as EventSource).readyState !== EventSource.CLOSED) return;
+        clearTimeout(reconnect);
+        reconnect = setTimeout(connect, STREAM_RETRY_MS);
+      });
+    };
+    if (typeof EventSource !== "undefined") connect();
 
     const interval = setInterval(() => {
       loadUnreadCount();
@@ -106,6 +119,7 @@ export function NotificationsPopover() {
 
     return () => {
       source?.close();
+      clearTimeout(reconnect);
       clearInterval(interval);
       window.removeEventListener("focus", onFocus);
     };
@@ -125,18 +139,17 @@ export function NotificationsPopover() {
     }
   };
 
-  const handleMarkAsRead = async (id: string, fileId?: string) => {
+  const openNotification = async ({ id, readAt, file }: NotificationItem) => {
+    const fileId = file?.id;
     try {
-      unwrap(await markAsRead({ notificationId: id }));
-      
-      // Update local state
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, readAt: new Date() } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-
-      // Router refresh and navigation
-      router.refresh();
+      if (!readAt) {
+        unwrap(await markAsRead({ notificationId: id }));
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, readAt: new Date() } : n))
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        router.refresh();
+      }
       if (fileId) {
         router.push(`/files/${fileId}`);
       }
@@ -241,7 +254,7 @@ export function NotificationsPopover() {
                   <button
                     type="button"
                     key={item.id}
-                    onClick={() => handleMarkAsRead(item.id, item.file?.id)}
+                    onClick={() => openNotification(item)}
                     className={cn(
                       "group relative flex w-full cursor-pointer flex-col gap-1.5 border-b border-border/40 p-4 pl-5 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
                       isUnread && "bg-primary/5 hover:bg-primary/10"

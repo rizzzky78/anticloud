@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { getJob } from "@/actions/jobs";
 import { present } from "@/lib/api/types";
-import { unwrap } from "@/lib/result";
+import { isAppError, unwrap } from "@/lib/result";
 import { useChanged } from "@/hooks/use-changed";
 import { useSession } from "@/lib/auth-client";
 import { toast } from "sonner";
@@ -78,6 +78,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   const fetchAllJobs = (idsToFetch: string[]) => {
     const fetchedJobs: JobItem[] = [];
     const invalidIds: string[] = [];
+    const failedIds = new Set<string>();
 
     return Promise.all(
       idsToFetch.map(async (id) => {
@@ -85,9 +86,13 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
           const job = unwrap(await getJob({ jobId: id }));
           fetchedJobs.push(present(job));
         } catch (err) {
-          console.error(`Failed to fetch job ${id}`, err);
-          // If not found or access denied, don't break the whole loop, just skip
-          invalidIds.push(id);
+          /** Only a job that is gone leaves the list; a failed request is tried again. */
+          if (isAppError(err) && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) {
+            invalidIds.push(id);
+          } else {
+            console.error(`Failed to fetch job ${id}`, err);
+            failedIds.add(id);
+          }
         }
       })
     ).then(() => {
@@ -98,9 +103,6 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
         saveJobIds(cleanIds);
       }
 
-      // Sort fetched jobs by createdAt descending
-      fetchedJobs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    
       // Check for transitions and trigger toast alerts
       fetchedJobs.forEach((job) => {
         const prevStatus = prevStatusesRef.current[job.id];
@@ -143,7 +145,11 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
         prevStatusesRef.current[job.id] = job.status;
       });
 
-      setJobs(fetchedJobs);
+      setJobs((prev) =>
+        [...fetchedJobs, ...prev.filter((job) => failedIds.has(job.id))].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        ),
+      );
     });
   };
 

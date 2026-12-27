@@ -1020,9 +1020,9 @@ async function main() {
     },
     { name: "Leadership", description: "Founders and department leads", by: "raka", at: 390, members: [["raka", true], ["sinta", false], ["marcus", false]] },
     { name: "Engineering", description: "Platform and integrations engineers", by: "marcus", at: 370, members: [["marcus", true], ["dimas", true], ["alex", false]] },
-    { name: "Marketing", description: "Brand, content and growth", by: "nadia", at: 290, members: [["nadia", true], ["yuki", false]] },
+    { name: "Marketing", description: "Brand, content and growth", by: "sinta", at: 290, members: [["nadia", true], ["yuki", false]] },
     { name: "Finance", description: "Accounting, payroll and budgets", by: "sinta", at: 380, members: [["sinta", true], ["putri", false]] },
-    { name: "Design", description: "Product and brand design", by: "yuki", at: 270, members: [["yuki", true], ["nadia", false]] },
+    { name: "Design", description: "Product and brand design", by: "sinta", at: 270, members: [["yuki", true], ["nadia", false]] },
   ];
   for (const g of GROUPS) {
     const at = ago(g.at);

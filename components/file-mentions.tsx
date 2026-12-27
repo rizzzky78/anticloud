@@ -129,7 +129,7 @@ export function FileMentions({
             <PopoverContent className="w-64 p-0" align="end">
               <Command shouldFilter={false}>
                 <CommandInput
-                  placeholder="Search user by name/email..."
+                  placeholder="Name, username or email"
                   value={query}
                   onValueChange={setQuery}
                 />
@@ -170,15 +170,15 @@ export function FileMentions({
                     </CommandGroup>
                   )}
 
-                  {!loading && query.trim() && searchResults.length === 0 && (
+                  {!loading && query.trim().length >= 2 && searchResults.length === 0 && (
                     <CommandEmpty className="p-3 text-xs text-muted-foreground text-center">
                       No users found
                     </CommandEmpty>
                   )}
 
-                  {!query.trim() && (
+                  {query.trim().length < 2 && (
                     <CommandEmpty className="p-3 text-xs text-muted-foreground text-center">
-                      Type to search a user
+                      Type at least two letters
                     </CommandEmpty>
                   )}
                 </CommandList>
@@ -202,7 +202,7 @@ export function FileMentions({
               </UiAvatarFallback>
             </UiAvatar>
             <div className="flex flex-col min-w-0 flex-1">
-              <span className="text-xs font-medium truncate leading-none">
+              <span className="text-xs font-medium truncate leading-tight">
                 {user.name}
               </span>
               <span className="text-xs text-muted-foreground truncate mt-0.5">
@@ -214,7 +214,7 @@ export function FileMentions({
                 type="button"
                 onClick={() => handleRemoveMention(user.id, user.name)}
                 disabled={isPending}
-                className="opacity-0 group-hover:opacity-100 hover:text-destructive rounded-sm p-0.5 transition-all"
+                className="relative rounded-sm p-0.5 transition-all after:absolute after:-inset-2 after:content-[''] hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0"
                 aria-label={`Remove mention for ${user.name}`}
               >
                 <X className="size-3.5" />
@@ -229,15 +229,15 @@ export function FileMentions({
           </span>
         )}
 
-        {isMentionRestricted && (
-          <p className="text-xs text-muted-foreground leading-normal bg-muted/50 p-2 rounded border border-border mt-1">
-            ℹ️ Access to this file is gated: while it is public, only users
-            mentioned here or with access of their own can view it. A mention
-            does not open a private file.
-          </p>
-        )}
       </div>
       </ScrollArea>
+      {isMentionRestricted && (
+        <p className="rounded border border-border bg-muted/50 p-2 text-xs leading-normal text-muted-foreground">
+          Access to this file is gated: while it is public, only users
+          mentioned here or with access of their own can view it. A mention
+          does not open a private file.
+        </p>
+      )}
     </div>
   );
 }

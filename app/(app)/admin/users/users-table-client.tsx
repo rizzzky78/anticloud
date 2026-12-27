@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableEmpty } from "@/components/table-empty";
 import {
   Select,
   SelectContent,
@@ -314,186 +315,180 @@ export function UsersTableClient({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="h-32 text-center text-muted-foreground"
-                  >
-                    No users found matching your search.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                users.map((user) => {
-                  const isCurrent = user.id === currentUserId;
-                  const editable = canModifyRole(user);
+              {users.map((user) => {
+                const isCurrent = user.id === currentUserId;
+                const editable = canModifyRole(user);
 
-                  return (
-                    <TableRow
-                      key={user.id}
-                      className={isCurrent ? "bg-muted/10" : ""}
-                    >
-                      <TableCell className="font-medium">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <Avatar className="hidden size-9 shrink-0 border border-border sm:flex">
-                            <AvatarImage
-                              src={user.image ?? undefined}
-                              alt={user.name}
-                            />
-                            <AvatarFallback className="font-semibold text-xs">
-                              {user.name.slice(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="flex flex-col min-w-0">
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate">{user.name}</span>
-                              {isCurrent && (
+                return (
+                  <TableRow
+                    key={user.id}
+                    className={isCurrent ? "bg-muted/10" : ""}
+                  >
+                    <TableCell className="font-medium">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar className="hidden size-9 shrink-0 border border-border sm:flex">
+                          <AvatarImage
+                            src={user.image ?? undefined}
+                            alt={user.name}
+                          />
+                          <AvatarFallback className="font-semibold text-xs">
+                            {user.name.slice(0, 2).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex flex-col min-w-0">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate">{user.name}</span>
+                            {isCurrent && (
+                              <Badge
+                                variant="secondary"
+                                className="shrink-0 px-1 py-0 text-[11px] leading-none font-medium"
+                              >
+                                You
+                              </Badge>
+                            )}
+                          </span>
+                          <span className="truncate text-xs font-normal text-muted-foreground">
+                            {user.email}
+                          </span>
+                          <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground md:hidden">
+                            <span className="truncate">
+                              {user.role.charAt(0) + user.role.slice(1).toLowerCase()}
+                              <span className="sm:hidden">
+                                {" · "}
+                                {formatBytes(user.storageUsed)}
+                              </span>
+                            </span>
+                            {user.role !== "SUPERADMIN" && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="-my-2 size-9 shrink-0 sm:hidden"
+                                title="Set storage quota"
+                                aria-label={`Set storage quota for ${user.name}`}
+                                onClick={() => openQuota(user)}
+                              >
+                                <HardDrive className="size-3.5" />
+                              </Button>
+                            )}
+                          </span>
+                          {(user.disabledAt || user.twoFactorEnabled) && (
+                            <span className="flex flex-wrap gap-1 pt-0.5">
+                              {user.disabledAt && (
                                 <Badge
-                                  variant="secondary"
-                                  className="shrink-0 px-1 py-0 text-[11px] leading-none font-medium"
+                                  variant="destructive"
+                                  className="px-1 py-0 text-[11px]"
+                                  title={user.disabledReason ?? undefined}
                                 >
-                                  You
+                                  Disabled
+                                </Badge>
+                              )}
+                              {user.twoFactorEnabled && (
+                                <Badge variant="outline" className="px-1 py-0 text-[11px]">
+                                  2FA
                                 </Badge>
                               )}
                             </span>
-                            <span className="truncate text-xs font-normal text-muted-foreground">
-                              {user.email}
-                            </span>
-                            <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground md:hidden">
-                              <span className="truncate">
-                                {user.role.charAt(0) + user.role.slice(1).toLowerCase()}
-                                <span className="sm:hidden">
-                                  {" · "}
-                                  {formatBytes(user.storageUsed)}
-                                </span>
-                              </span>
-                              {(currentUserRole === "SUPERADMIN" || user.role !== "SUPERADMIN") && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="-my-2 size-9 shrink-0 sm:hidden"
-                                  title="Set storage quota"
-                                  aria-label={`Set storage quota for ${user.name}`}
-                                  onClick={() => openQuota(user)}
-                                >
-                                  <HardDrive className="size-3.5" />
-                                </Button>
-                              )}
-                            </span>
-                            {(user.disabledAt || user.twoFactorEnabled) && (
-                              <span className="flex flex-wrap gap-1 pt-0.5">
-                                {user.disabledAt && (
-                                  <Badge
-                                    variant="destructive"
-                                    className="px-1 py-0 text-[11px]"
-                                    title={user.disabledReason ?? undefined}
-                                  >
-                                    Disabled
-                                  </Badge>
-                                )}
-                                {user.twoFactorEnabled && (
-                                  <Badge variant="outline" className="px-1 py-0 text-[11px]">
-                                    2FA
-                                  </Badge>
-                                )}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden truncate font-mono text-sm text-muted-foreground @5xl/main:table-cell">
-                        {user.username ? `@${user.username}` : "—"}
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">{getRoleBadge(user.role)}</TableCell>
-                      <TableCell className="hidden text-sm sm:table-cell">
-                        <div className="flex items-center gap-1.5">
-                          <span className="whitespace-nowrap">
-                            {formatBytes(user.storageUsed)}
-                            <span className="text-muted-foreground">
-                              {" / "}
-                              {user.storageQuotaEffective === null
-                                ? "∞"
-                                : formatBytes(user.storageQuotaEffective)}
-                            </span>
-                          </span>
-                          {(currentUserRole === "SUPERADMIN" || user.role !== "SUPERADMIN") && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-9 md:size-7"
-                              title="Set storage quota"
-                              aria-label={`Set storage quota for ${user.name}`}
-                              onClick={() => openQuota(user)}
-                            >
-                              <HardDrive className="size-3.5" />
-                            </Button>
                           )}
                         </div>
-                      </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
-                        {formatDate(user.createdAt.toString())}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                        {editable ? (
-                          <Select
-                            value={user.role}
-                            onValueChange={(val) =>
-                              handleRoleSelect(user.id, val as Role)
-                            }
-                            disabled={isPending}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden truncate font-mono text-sm text-muted-foreground @5xl/main:table-cell">
+                      {user.username ? `@${user.username}` : "—"}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">{getRoleBadge(user.role)}</TableCell>
+                    <TableCell className="hidden text-sm sm:table-cell">
+                      <div className="flex items-center gap-1.5">
+                        <span className="whitespace-nowrap">
+                          {formatBytes(user.storageUsed)}
+                          <span className="text-muted-foreground">
+                            {" / "}
+                            {user.storageQuotaEffective === null
+                              ? "∞"
+                              : formatBytes(user.storageQuotaEffective)}
+                          </span>
+                        </span>
+                        {user.role !== "SUPERADMIN" && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-9 md:size-7"
+                            title="Set storage quota"
+                            aria-label={`Set storage quota for ${user.name}`}
+                            onClick={() => openQuota(user)}
                           >
-                            <SelectTrigger
-                              className="w-24 cursor-pointer text-xs sm:w-36"
-                              aria-label={`Role for ${user.name}`}
+                            <HardDrive className="size-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
+                      {formatDate(user.createdAt.toString())}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                      {editable ? (
+                        <Select
+                          value={user.role}
+                          onValueChange={(val) =>
+                            handleRoleSelect(user.id, val as Role)
+                          }
+                          disabled={isPending}
+                        >
+                          <SelectTrigger
+                            className="w-24 cursor-pointer text-xs sm:w-36"
+                            aria-label={`Role for ${user.name}`}
+                          >
+                            <SelectValue placeholder="Select role" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem
+                              value="SUPERADMIN"
+                              disabled={isOptionDisabled("SUPERADMIN")}
                             >
-                              <SelectValue placeholder="Select role" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem
-                                value="SUPERADMIN"
-                                disabled={isOptionDisabled("SUPERADMIN")}
-                              >
-                                Superadmin
-                              </SelectItem>
-                              <SelectItem
-                                value="ADMIN"
-                                disabled={isOptionDisabled("ADMIN")}
-                              >
-                                Admin
-                              </SelectItem>
-                              <SelectItem
-                                value="VIEWER"
-                                disabled={isOptionDisabled("VIEWER")}
-                              >
-                                Viewer
-                              </SelectItem>
-                              <SelectItem
-                                value="GUEST"
-                                disabled={isOptionDisabled("GUEST")}
-                              >
-                                Guest
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <span className="pr-2 text-xs text-muted-foreground">
-                            {isCurrent ? "You" : "Locked"}
-                          </span>
-                        )}
-                        {editable && (
-                          <span className="inline-flex shrink-0">
-                            <AdminUserActions user={user} />
-                          </span>
-                        )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
+                              Superadmin
+                            </SelectItem>
+                            <SelectItem
+                              value="ADMIN"
+                              disabled={isOptionDisabled("ADMIN")}
+                            >
+                              Admin
+                            </SelectItem>
+                            <SelectItem
+                              value="VIEWER"
+                              disabled={isOptionDisabled("VIEWER")}
+                            >
+                              Viewer
+                            </SelectItem>
+                            <SelectItem
+                              value="GUEST"
+                              disabled={isOptionDisabled("GUEST")}
+                            >
+                              Guest
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="pr-2 text-xs text-muted-foreground">
+                          {isCurrent ? "You" : "Locked"}
+                        </span>
+                      )}
+                      {editable && (
+                        <span className="inline-flex shrink-0">
+                          <AdminUserActions user={user} />
+                        </span>
+                      )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
+          {users.length === 0 && (
+            <TableEmpty>
+              No users found matching your search.
+            </TableEmpty>
+          )}
           {(more.hasMore || more.items.length > 0) && (
             <LoadMore
               hasMore={more.hasMore}

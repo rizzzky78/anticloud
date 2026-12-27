@@ -27,6 +27,8 @@ export default async function AdminQuarantinePage({
 
   const serialized: QuarantinedFile[] = page.files.map((f) => ({
     id: f.id,
+    fileId: f.fileId,
+    version: f.version ?? null,
     displayName: f.displayName,
     mimeType: f.mimeType,
     size: f.size,
@@ -44,7 +46,7 @@ export default async function AdminQuarantinePage({
       <PageHeader
         icon={<ShieldAlertIcon />}
         title="Quarantine"
-        description="Files the antivirus scanner flagged or could not scan. Rescan, release false positives, or delete them."
+        description="Files and older versions the antivirus scanner flagged or could not scan. Rescan, release false positives, or delete them."
       />
 
       <QuarantineClient

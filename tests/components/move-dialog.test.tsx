@@ -85,7 +85,7 @@ describe("<MoveDialog>", () => {
     expect(screen.getByRole("button", { name: "Move" })).toBeDisabled();
     await user.type(screen.getByLabelText("Custom Folder Path"), "{Enter}");
     expect(moveFile).not.toHaveBeenCalled();
-    expect(screen.getByText("Must start with / (e.g. /documents)")).toBeInTheDocument();
+    expect(screen.getByText("A new folder appears once the file is in it.")).toBeInTheDocument();
   });
 
   it("can switch back from a custom path to the folder picker", async () => {

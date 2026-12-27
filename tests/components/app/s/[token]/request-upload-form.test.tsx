@@ -58,7 +58,7 @@ describe("<RequestUploadForm>", () => {
     expect(indicator.style.transform).toBe("translateX(-75%)");
 
     xhr.respond(201, { id: "f1" });
-    await waitFor(() => expect(screen.getByText(/Thanks! Uploaded files go straight to the owner/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Thanks! Your files were delivered/)).toBeInTheDocument());
     expect(items()[0]).toHaveTextContent("Q3 report.pdf");
     expect(items()[0]).toHaveTextContent("2 KB");
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();

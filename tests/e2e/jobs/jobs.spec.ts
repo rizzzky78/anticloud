@@ -23,7 +23,7 @@ test.describe("jobs: compression", () => {
     await view.click();
 
     await expect(page).not.toHaveURL(new RegExp(`/files/${id}$`));
-    await expect(page.getByText("This is a compressed gzip file.").or(page.getByRole("heading", { level: 1 }))).toBeVisible();
+    await expect(page.getByText("This file type is already compressed, so a gzip copy would not be smaller.").or(page.getByRole("heading", { level: 1 }))).toBeVisible();
     const derivedId = page.url().split("/files/")[1];
     const gz = await appGet(page, `/api/files/${derivedId}?download=1`);
     expect(gz.status).toBe(200);
@@ -60,7 +60,7 @@ test.describe("jobs: bulk download", () => {
     expect(file.suggestedFilename()).toBe("archive.zip");
     const bytes = readFileSync((await file.path())!);
     expect(bytes.subarray(0, 2).toString()).toBe("PK");
-    await expectToast(page, "Download started!");
+    await expectToast(page, "Download ready");
   });
 
   test("queues a large selection as a worker job and offers the ZIP in the tasks console", async ({ page }) => {

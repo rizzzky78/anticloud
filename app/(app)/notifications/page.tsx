@@ -35,6 +35,7 @@ import {
   getUnreadCount,
 } from "@/actions/notifications";
 import { errorMessage, unwrap } from "@/lib/result";
+import { NEW_NOTIFICATION_EVENT } from "@/lib/ui-events";
 import { useChanged } from "@/hooks/use-changed";
 import { uniqueById, type LoadStatus } from "@/hooks/use-infinite-list";
 import { LoadMore } from "@/components/load-more";
@@ -127,22 +128,36 @@ export default function NotificationsPage() {
     void fetchNotifications(activeTab);
   }, [activeTab, loadUnreadCount, fetchNotifications]);
 
-  const handleMarkAsRead = async (id: string, fileId?: string) => {
-    try {
-      unwrap(await markAsRead({ notificationId: id }));
-
-      // Update local state
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, readAt: new Date() } : n)),
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-
-      // If viewing unread tab, remove from view
-      if (activeTab === "unread") {
-        setNotifications((prev) => prev.filter((n) => n.id !== id));
+  /** New ones go on top; the pages already loaded stay. */
+  useEffect(() => {
+    const onNew = async () => {
+      const run = loadRun.current;
+      void loadUnreadCount();
+      try {
+        const data = unwrap(await getNotifications({ unreadOnly: activeTab === "unread", limit: 20 }));
+        if (run !== loadRun.current) return;
+        setNotifications((prev) => uniqueById([...data.notifications, ...prev]));
+      } catch (err) {
+        console.error("Failed to load new notifications", err);
       }
+    };
+    window.addEventListener(NEW_NOTIFICATION_EVENT, onNew);
+    return () => window.removeEventListener(NEW_NOTIFICATION_EVENT, onNew);
+  }, [activeTab, loadUnreadCount]);
 
-      router.refresh();
+  const openNotification = async ({ id, readAt, file }: NotificationItem) => {
+    const fileId = file?.id;
+    try {
+      if (!readAt) {
+        unwrap(await markAsRead({ notificationId: id }));
+        setNotifications((prev) =>
+          activeTab === "unread"
+            ? prev.filter((n) => n.id !== id)
+            : prev.map((n) => (n.id === id ? { ...n, readAt: new Date() } : n)),
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        router.refresh();
+      }
       if (fileId) {
         router.push(`/files/${fileId}`);
       }
@@ -279,7 +294,7 @@ export default function NotificationsPage() {
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                   {activeTab === "unread"
                     ? "You have no unread notifications right now."
-                    : "Shares, mentions and comments on your files will appear here."}
+                    : "Shares, mentions, new versions and finished jobs will appear here."}
                 </p>
               </div>
             ) : (
@@ -291,7 +306,7 @@ export default function NotificationsPage() {
                     <li key={item.id}>
                       <button
                         type="button"
-                        onClick={() => handleMarkAsRead(item.id, item.file?.id)}
+                        onClick={() => openNotification(item)}
                         className={cn(
                           "group relative flex w-full cursor-pointer items-start gap-4 py-4 pr-4 pl-6 text-left transition-colors outline-none hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:py-5 sm:pr-5 sm:pl-7",
                           isUnread && "bg-primary/5 hover:bg-primary/10",

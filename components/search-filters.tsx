@@ -54,6 +54,12 @@ const COMMON_MIME_TYPES = [
   { value: "application/zip", label: "ZIP Archive (.zip)" },
 ];
 
+/** The date filter of the address; a value that is not a date counts as absent. */
+function rangeOf(start: string, end: string): DateRange | undefined {
+  const [from, to] = [start, end].map((iso) => (Date.parse(iso) ? new Date(iso) : undefined));
+  return from || to ? { from, to } : undefined;
+}
+
 export function SearchFilters({ className }: SearchFiltersProps) {
   const isMobile = useIsMobile();
   const router = useRouter();
@@ -75,15 +81,17 @@ export function SearchFilters({ className }: SearchFiltersProps) {
   const [uploaderName, setUploaderName] = useState<string>("");
   
   // Date range state
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => {
-    if (startParam || endParam) {
-      return {
-        from: startParam ? new Date(startParam) : undefined,
-        to: endParam ? new Date(endParam) : undefined,
-      };
-    }
-    return undefined;
-  });
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(() =>
+    rangeOf(startParam, endParam),
+  );
+
+  /** A filter removed by its chip, or the browser's Back button, changes the URL: follow it. */
+  if (useChanged(searchParams.toString())) {
+    setSelectedTags(tagsParam);
+    setSelectedMime(mimeParam);
+    setUploaderId(uploaderParam);
+    setDateRange(rangeOf(startParam, endParam));
+  }
 
   // Autocomplete tags state
   const [tagInput, setTagInput] = useState("");

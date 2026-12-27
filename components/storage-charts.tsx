@@ -303,7 +303,7 @@ export function UploadActivityChart({ days }: { days: ActivityDay[] }) {
         <span className="font-semibold text-foreground tabular-nums">{fmt(totalBytes)}</span>
       </p>
       <ChartContainer config={activityConfig} role="img" aria-label={summary} className="aspect-auto h-52 w-full">
-        <BarChart data={data} margin={{ left: 0, right: 0, top: 4, bottom: 0 }} accessibilityLayer={false}>
+        <BarChart data={data} margin={{ left: 0, right: 0, top: 12, bottom: 0 }} accessibilityLayer={false}>
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="day"

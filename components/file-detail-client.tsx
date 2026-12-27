@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatBytes, formatRelativeDate, isPast } from "@/lib/format";
-import { isAdminOrAbove } from "@/lib/ui-access";
+import { isAlreadyCompressed } from "@/lib/compression";
 import { MimeIcon } from "@/components/file-list-types";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -168,16 +168,20 @@ export function FileDetailClient({
   // moderating admin). Settings stay open to every manager, so the owner of a
   // read-only file can lift the lock; the lock only blocks content actions.
   const isManager = permissionLevel === "ADMIN" || permissionLevel === "SUPERADMIN";
-  const userCanManage = isManager && (!file.isReadOnly || isAdminOrAbove(user.role));
+  const userCanManage = isManager && !isMutateDisabled;
   // Editors may upload new versions / restore history but not manage the file.
   const userCanEdit =
-    (isManager || permissionLevel === "EDITOR") &&
-    (!file.isReadOnly || isAdminOrAbove(user.role));
+    (isManager || permissionLevel === "EDITOR") && !isMutateDisabled;
   const isSoftDeleted = !!file.deletedAt;
-  /** Content of a file in the recycle bin is not served, whoever asks. */
-  const downloadBlockedReason = isSoftDeleted ? "Restore this file to download it" : blockedReason;
-  /** Same rule as the server: editors, managers and mentioned people may write the note. */
-  const canWriteNote =
+  const isExpired = !!file.expiresAt && isPast(file.expiresAt);
+  /** Content of a deleted or expired file is not served, whoever asks. */
+  const downloadBlockedReason = isSoftDeleted
+    ? "Restore this file to download it"
+    : isExpired
+      ? "This file has expired"
+      : blockedReason;
+  /** Same rule as the server: editors, managers and mentioned people may write the note and tag. */
+  const canContribute =
     isManager ||
     permissionLevel === "EDITOR" ||
     initialMentions.some((mention) => mention.id === user.id);
@@ -537,7 +541,7 @@ export function FileDetailClient({
                     onClick={() => setIsReplaceOpen(true)}
                     disabled={isMutateDisabled}
                   >
-                    <RefreshCw className="size-4 mr-2" /> Replace Binary
+                    <RefreshCw className="size-4 mr-2" /> Upload new version
                   </DropdownMenuItem>,
                   isMutateDisabled,
                   "File is read-only",
@@ -581,8 +585,8 @@ export function FileDetailClient({
                     File Preview
                   </CardTitle>
                   {!isSoftDeleted && canPreview(file.mimeType, file.displayName, file.size) && (
-                    blockedReason ? (
-                      <ScanBlockedAction reason={blockedReason}>
+                    downloadBlockedReason ? (
+                      <ScanBlockedAction reason={downloadBlockedReason}>
                         <Button variant="ghost" size="icon-sm" disabled aria-label="Open preview">
                           <ExternalLink />
                         </Button>
@@ -607,11 +611,11 @@ export function FileDetailClient({
                         This file is currently in the recycle bin.
                       </p>
                     </div>
-                  ) : blockedReason ? (
+                  ) : downloadBlockedReason ? (
                     <div className="flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
                       <ShieldAlert className="size-10 text-muted-foreground mb-2" />
                       <p className="text-sm font-medium">Preview Unavailable</p>
-                      <p className="text-xs mt-1">{blockedReason}.</p>
+                      <p className="text-xs mt-1">{downloadBlockedReason}.</p>
                     </div>
                   ) : (
                     <FilePreview
@@ -786,13 +790,13 @@ export function FileDetailClient({
                           const compressedSize = BigInt(d.size);
                           const ratio =
                             originalSize > 0
-                              ? (
+                              ? Math.round(
                                   (1 -
                                     Number(compressedSize) /
                                       Number(originalSize)) *
-                                  100
-                                ).toFixed(0)
-                              : "0";
+                                    100,
+                                )
+                              : 0;
                           return (
                             <div
                               key={d.id}
@@ -809,7 +813,11 @@ export function FileDetailClient({
                                   {formatBytes(compressedSize.toString())} •{" "}
                                   {d.mimeType} •{" "}
                                   <span className="font-semibold text-foreground">
-                                    Saved {ratio}%
+                                    {ratio > 0
+                                      ? `${ratio}% smaller`
+                                      : ratio < 0
+                                        ? `${-ratio}% larger`
+                                        : "Same size"}
                                   </span>
                                 </p>
                               </div>
@@ -836,15 +844,15 @@ export function FileDetailClient({
                     </div>
                   )}
 
-                  {!parentFile && file.mimeType !== "application/gzip" && (
+                  {!parentFile && isManager && !isAlreadyCompressed(file.mimeType) && (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
                       <div className="space-y-0.5">
                         <p className="text-xs font-semibold text-muted-foreground uppercase">
                           Non-Destructive Gzip Compression
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Compress this file server-side to save storage space.
-                          The original file remains intact.
+                          Creates a smaller gzip copy next to this file. The
+                          original stays, so both count toward storage.
                         </p>
                       </div>
                       <ScanBlockedAction reason={blockedReason} className="self-start sm:self-center">
@@ -870,9 +878,9 @@ export function FileDetailClient({
                       </ScanBlockedAction>
                     </div>
                   )}
-                  {file.mimeType === "application/gzip" && !parentFile && (
+                  {!parentFile && isManager && isAlreadyCompressed(file.mimeType) && (
                     <p className="text-xs text-muted-foreground italic bg-muted/20 p-3 rounded-lg">
-                      This is a compressed gzip file.
+                      This file type is already compressed, so a gzip copy would not be smaller.
                     </p>
                   )}
                 </CardContent>
@@ -904,7 +912,7 @@ export function FileDetailClient({
                 fileId={file.id}
                 canViewHistory={false} // Using our dedicated dialog instead of nested tab
                 isReadOnly={file.isReadOnly || isSoftDeleted}
-                canEdit={canWriteNote}
+                canEdit={canContribute}
                 className="w-full"
               />
             </TabsContent>
@@ -970,7 +978,7 @@ export function FileDetailClient({
                 fileId={file.id}
                 initialTags={initialTags}
                 isReadOnly={file.isReadOnly || isSoftDeleted}
-                canEdit={userCanEdit}
+                canEdit={canContribute}
               />
               <FileMentions
                 fileId={file.id}
@@ -1030,7 +1038,7 @@ export function FileDetailClient({
                   Cancel
                 </AlertDialogCancel>
                 <AlertDialogAction
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  variant="destructive"
                   onClick={(e) => {
                     e.preventDefault();
                     handleDelete();

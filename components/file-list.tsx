@@ -35,7 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { UploadDialog } from "@/components/upload-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useJobs } from "@/components/jobs-context";
@@ -50,6 +50,9 @@ import { AppFileViewer, usePreviewParam } from "@/components/file-viewer";
 import { RenameDialog } from "@/components/rename-dialog";
 import { FileListShortcutsDialog } from "@/components/file-list-shortcuts";
 import { useFileSelection } from "@/hooks/use-file-selection";
+import { useMounted } from "@/hooks/use-client-value";
+import { localDateGroup } from "@/lib/date-groups";
+import { folderHref } from "@/lib/paths";
 
 interface FileListProps {
   buckets?: FileBucket[];
@@ -58,6 +61,8 @@ interface FileListProps {
   userId?: string;
   userRole?: string;
   currentFolderPath?: string;
+  /** Whether this person may add files to the open folder. */
+  canUpload?: boolean;
   files?: FileListEntry[];
   /** Header label override (e.g. "Starred"); defaults to the folder name. */
   title?: string;
@@ -65,6 +70,8 @@ interface FileListProps {
   nextCursor?: string | null;
   /** `GET /api/files?...` URL (without `cursor`) that serves further pages. */
   pageUrl?: string;
+  /** Unstarred files leave the list (the Starred page). */
+  starredOnly?: boolean;
 }
 
 /** A loaded row plus the section it is shown under. */
@@ -108,12 +115,16 @@ export function FileList({
   userId = "",
   userRole = "",
   currentFolderPath = "",
+  canUpload = true,
   files,
   title,
   nextCursor = null,
   pageUrl,
+  starredOnly = false,
 }: FileListProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const mounted = useMounted();
   const more = useInfiniteList<ListedFile>({
     url: pageUrl ?? null,
     initialCursor: nextCursor,
@@ -201,7 +212,7 @@ export function FileList({
         a.click();
         a.remove();
         window.URL.revokeObjectURL(url);
-        toast.success("Download started!", { id: toastId });
+        toast.success("Download ready", { id: toastId });
         clearSelection();
       }
     } catch (err) {
@@ -280,15 +291,17 @@ export function FileList({
     }
     const groups = new Map<string, FileBucket>();
     for (const f of loaded) {
-      let group = groups.get(f.groupKey);
+      const server = { key: f.groupKey, label: f.groupLabel };
+      const { key, label } = mounted ? localDateGroup(f.createdAt, server) : server;
+      let group = groups.get(key);
       if (!group) {
-        group = { key: f.groupKey, label: f.groupLabel, files: [] };
-        groups.set(f.groupKey, group);
+        group = { key, label, files: [] };
+        groups.set(key, group);
       }
       group.files.push(f);
     }
     return { loaded, buckets: Array.from(groups.values()) };
-  }, [files, propBuckets, more.items]);
+  }, [files, propBuckets, more.items, mounted]);
 
   // Merged: one section instead of one per date, for folders whose few files
   // would otherwise be spread over many near-empty sections.
@@ -329,7 +342,9 @@ export function FileList({
       }
       setRenameTarget(file);
     },
-    onUpload: () => setIsUploadOpen(true),
+    onUpload: () => {
+      if (canUpload) setIsUploadOpen(true);
+    },
     onHelp: () => setIsShortcutsOpen(true),
   });
   const tabStopId =
@@ -356,6 +371,7 @@ export function FileList({
   const handleSuccess = () => {
     router.refresh();
   };
+  const onStarChange = starredOnly ? handleSuccess : undefined;
 
   if (!hasContent) {
     return (
@@ -367,11 +383,17 @@ export function FileList({
               ? "No files yet"
               : `No files in ${getFolderName(currentFolderPath)}`
           }
-          description="Upload a file or create a folder to get started."
+          description={
+            canUpload
+              ? "Upload a file or create a folder to get started."
+              : "You can view this folder, but not add files to it."
+          }
         >
-          <Button onClick={() => setIsUploadOpen(true)} className="mt-4 gap-2">
-            <UploadCloud className="size-4" /> Upload File
-          </Button>
+          {canUpload && (
+            <Button onClick={() => setIsUploadOpen(true)} className="mt-4 gap-2">
+              <UploadCloud className="size-4" /> Upload File
+            </Button>
+          )}
         </EmptyState>
 
         <UploadDialog
@@ -479,7 +501,7 @@ export function FileList({
               return (
                 <Link
                   key={path}
-                  href={`/files?folderPath=${encodeURIComponent(path)}`}
+                  href={folderHref(path, searchParams)}
                   className="flex min-h-12 min-w-0 items-center gap-3 rounded-xl border bg-card p-2.5 shadow-xs transition-colors outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 active:bg-muted/60 sm:p-3"
                 >
                   <div className="shrink-0 rounded border border-border/50 bg-muted p-2 text-muted-foreground">
@@ -542,7 +564,7 @@ export function FileList({
                       <TableHead className="hidden w-48 py-3 md:table-cell">
                         Access
                       </TableHead>
-                      <TableHead className="hidden w-32 py-3 @3xl/main:table-cell">
+                      <TableHead className="hidden w-40 py-3 @3xl/main:table-cell">
                         Created
                       </TableHead>
                       <TableHead className="w-12 sm:w-14">
@@ -566,6 +588,7 @@ export function FileList({
                         onItemDoubleClick={() => onItemDoubleClick(file.id)}
                         isTabStop={file.id === tabStopId}
                         onItemFocus={() => setFocusedId(file.id)}
+                        onStarChange={onStarChange}
                       />
                     ))}
                   </TableBody>
@@ -588,6 +611,7 @@ export function FileList({
                     onItemDoubleClick={() => onItemDoubleClick(file.id)}
                     isTabStop={file.id === tabStopId}
                     onItemFocus={() => setFocusedId(file.id)}
+                    onStarChange={onStarChange}
                   />
                 ))}
               </div>
@@ -736,15 +760,16 @@ export function FileList({
               The selected{" "}
               {manageableSelectedIds.length === 1 ? "file" : "files"} will be
               moved to the Recycle Bin. You can restore{" "}
-              {manageableSelectedIds.length === 1 ? "it" : "them"} within 30 days
-              before permanent deletion. Read-only files and files you
-              don&apos;t own will be skipped.
+              {manageableSelectedIds.length === 1 ? "it" : "them"}{" "}
+              within 30 days before permanent deletion.
+              {manageableSelectedIds.length < selectedIds.size &&
+                " Read-only files and files you do not manage are skipped."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
               onClick={(e) => {
                 e.preventDefault();
                 handleBulkDelete();

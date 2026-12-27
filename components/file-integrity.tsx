@@ -50,6 +50,7 @@ export function FileIntegrity({
 }) {
   const [sha256, setSha256] = useState<string | null | undefined>(undefined);
   const [duplicates, setDuplicates] = useState<DuplicateFile[]>([]);
+  const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -57,10 +58,15 @@ export function FileIntegrity({
     getFileIntegrity({ fileId }).then(unwrap)
       .then((res) => {
         if (cancelled) return;
+        setFailed(false);
         setSha256(res.sha256);
         setDuplicates(res.duplicates);
       })
-      .catch(() => !cancelled && setSha256(null));
+      .catch(() => {
+        if (cancelled) return;
+        setFailed(true);
+        setSha256(null);
+      });
     return () => {
       cancelled = true;
     };
@@ -95,7 +101,11 @@ export function FileIntegrity({
             </Button>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">Not computed yet for this file.</p>
+          <p className="text-xs text-muted-foreground">
+            {failed
+              ? "The checksum could not be loaded. Reload the page to try again."
+              : "Not computed yet for this file."}
+          </p>
         )}
       </div>
 

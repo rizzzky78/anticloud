@@ -35,7 +35,7 @@ describe("<AvatarUploader>", () => {
 
   it("accepts only image types", () => {
     const { container } = setup(<AvatarUploader image={null} name="Alice" initials="AL" />);
-    expect(fileInput(container)).toHaveAttribute("accept", "image/png,image/jpeg,image/webp,image/gif,image/avif");
+    expect(fileInput(container)).toHaveAttribute("accept", "image/png,image/jpeg,image/webp,image/gif");
   });
 
   it("change button opens the file picker", async () => {

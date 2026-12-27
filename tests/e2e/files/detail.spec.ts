@@ -150,8 +150,8 @@ test.describe("files: versions", () => {
     await expect(page.getByText("No previous versions")).toBeVisible();
 
     await page.getByRole("button", { name: "More file actions" }).click();
-    await page.getByRole("menuitem", { name: "Replace Binary" }).click();
-    const dialog = page.getByRole("dialog", { name: "Replace File Binary" });
+    await page.getByRole("menuitem", { name: "Upload new version" }).click();
+    const dialog = page.getByRole("dialog", { name: "Upload a new version" });
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "new.txt",
       mimeType: "text/plain",
@@ -160,7 +160,7 @@ test.describe("files: versions", () => {
     await expect(dialog.getByText("new.txt")).toBeVisible();
     // Replaces have their own rate-limit bucket: the many uploads earlier in
     // the suite (same account) must not get this rejected as "Too many uploads".
-    await dialog.getByRole("button", { name: "Replace Binary" }).click();
+    await dialog.getByRole("button", { name: "Replace content" }).click();
     await expectToast(page, "File content replaced successfully");
     await expect(dialog).toBeHidden();
 

@@ -44,6 +44,12 @@ const UNAVAILABLE: Record<ShareLinkFailure, { title: string; body: string }> = {
   },
 };
 
+/** Too many requests from the visitor's network address (often a shared office line). */
+const THROTTLED = {
+  title: "Too many requests",
+  body: "Too many shared links were opened from your network just now. Wait a minute, then reload this page.",
+};
+
 function MessageCard({ title, body }: { title: string; body: string }) {
   return (
     <Card className="w-full max-w-md">
@@ -101,8 +107,8 @@ function SharedContent({ token, content }: { token: string; content: ShareConten
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Files you upload are delivered privately to {sharedBy ?? "the owner"}. You cannot see
-            other people&apos;s uploads.
+            Files you upload go to {sharedBy ?? "the owner"} and are visible to people with access to
+            that folder. You cannot see other people&apos;s uploads.
           </p>
         </CardHeader>
         <CardContent>
@@ -127,6 +133,7 @@ export default async function SharedLinkPage({ params, searchParams }: PageProps
    * view (and an opened folder file by name), and answers with exactly one of `unavailable`,
    * `gate` or `content`. A token it refuses outright (malformed) is "not found" here too.
    */
+  let throttled = false;
   const view: PublicShareView = await call(
     api.GET("/api/v1/public/share/{token}", {
       params: { path: { token }, query: { dir: queryValue(query.dir), file: queryValue(query.file) } },
@@ -135,11 +142,17 @@ export default async function SharedLinkPage({ params, searchParams }: PageProps
     if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
       return { unavailable: "not_found" } satisfies PublicShareView;
     }
+    if (error instanceof AppError && error.code === "RATE_LIMITED") {
+      throttled = true;
+      return {} satisfies PublicShareView;
+    }
     throw error;
   });
 
   let body: React.ReactNode;
-  if (view.unavailable) {
+  if (throttled) {
+    body = <MessageCard {...THROTTLED} />;
+  } else if (view.unavailable) {
     body = <MessageCard {...UNAVAILABLE[view.unavailable]} />;
   } else if (view.gate) {
     const { gate } = view;

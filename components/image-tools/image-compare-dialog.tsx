@@ -77,7 +77,7 @@ export function ImageCompareDialog<R extends BatchResult>({
     <Dialog open={!!item?.result} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle className="truncate pr-8">{item?.result?.name}</DialogTitle>
+          <DialogTitle className="truncate pr-8 leading-normal">{item?.result?.name}</DialogTitle>
         </DialogHeader>
         {item?.result && (
           <Compare before={item.result.before ?? item.file} after={item.result.blob} alt={item.file.name} />

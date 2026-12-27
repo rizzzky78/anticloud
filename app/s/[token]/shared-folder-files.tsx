@@ -29,13 +29,15 @@ interface SharedFolderFilesProps {
   files: SharedFolderFile[];
   /** Downloads allowed and not exhausted. */
   canDownload: boolean;
+  /** Downloads are allowed, but the link's limit is spent. */
+  usedUp: boolean;
 }
 
 /**
  * File rows of a FOLDER share link plus the slide viewer over them. Previews
  * use the uncounted `?preview=1` share endpoint; downloads stay counted.
  */
-export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFilesProps) {
+export function SharedFolderFiles({ token, files, canDownload, usedUp }: SharedFolderFilesProps) {
   const viewer = usePreviewParam();
   const contentUrl = (id: string) => `/api/s/${token}?file=${encodeURIComponent(id)}`;
   const detailHref = (id: string) => `/s/${token}?file=${encodeURIComponent(id)}`;
@@ -140,7 +142,7 @@ export function SharedFolderFiles({ token, files, canDownload }: SharedFolderFil
                   hint={
                     canDownload
                       ? "This file type can't be shown in the browser. Download it to open it."
-                      : "This file type can't be shown in the browser, and downloads are turned off."
+                      : `This file type can't be shown in the browser, and downloads are ${usedUp ? "used up" : "turned off"}.`
                   }
                 >
                   {canDownload && (

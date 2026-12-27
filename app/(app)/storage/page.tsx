@@ -77,7 +77,7 @@ export default async function StoragePage() {
         <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="text-base">Upload activity</CardTitle>
-            <CardDescription>Files you uploaded in the last 30 days</CardDescription>
+            <CardDescription>Files you uploaded in the last 30 days (UTC)</CardDescription>
           </CardHeader>
           <CardContent>
             <UploadActivityChart

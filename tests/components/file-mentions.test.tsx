@@ -25,7 +25,7 @@ beforeEach(() => {
 
 async function search(user: ReturnType<typeof setup>["user"], q: string) {
   await user.click(screen.getByRole("button", { name: "Add mention" }));
-  await user.type(await screen.findByPlaceholderText("Search user by name/email..."), q);
+  await user.type(await screen.findByPlaceholderText("Name, username or email"), q);
 }
 
 describe("<FileMentions>", () => {
@@ -53,8 +53,8 @@ describe("<FileMentions>", () => {
     vi.mocked(addMention).mockResolvedValue(ok({ success: true }) as never);
     const { user } = setup(<FileMentions fileId="f1" initialMentions={[u("u1", "Bob Builder")]} />);
     await user.click(screen.getByRole("button", { name: "Add mention" }));
-    expect(await screen.findByText("Type to search a user")).toBeInTheDocument();
-    await user.type(screen.getByPlaceholderText("Search user by name/email..."), " da ");
+    expect(await screen.findByText("Type at least two letters")).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText("Name, username or email"), " da ");
     const options = await screen.findAllByRole("option");
     expect(options).toHaveLength(1);
     expect(searchUsers).toHaveBeenLastCalledWith("da");

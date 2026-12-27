@@ -315,8 +315,9 @@ export function FileConfigPanel({
                 Read-Only Mode
               </label>
               <p className="text-xs text-muted-foreground leading-normal mt-1">
-                Prevents file renaming, moving, and binary replacements by
-                non-superadmins.
+                Locks the content, name and folder, versions, notes, tags and
+                deletion. Superadmins can still change the file, but not its
+                notes and tags.
               </p>
             </div>
             <Switch

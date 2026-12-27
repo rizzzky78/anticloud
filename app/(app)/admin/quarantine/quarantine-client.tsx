@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -22,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableEmpty } from "@/components/table-empty";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -49,9 +51,13 @@ interface QuarantineUser {
   email: string;
 }
 
-/** One flagged file as the quarantine page serializes it. */
+/** One flagged file, or one flagged older version of it, as the quarantine page serializes it. */
 export interface QuarantinedFile {
+  /** The file's id, or the version's for an older version. */
   id: string;
+  fileId: string;
+  /** Number of the flagged older version; null for the current content. */
+  version: number | null;
   displayName: string;
   mimeType: string;
   size: string;
@@ -75,7 +81,7 @@ interface QuarantineClientProps {
   initialCursor?: string | null;
   /** Search the first page was rendered with. */
   query?: string;
-  /** Every file whose scan failed, loaded here or not. */
+  /** Every file and version whose scan failed, loaded here or not. */
   failedCount: number;
   /** False when CLAMAV_HOST is unset: rescans are disabled, release and delete still work. */
   scannerEnabled: boolean;
@@ -239,122 +245,126 @@ export function QuarantineClient({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {files.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="h-32 pt-8 text-center text-muted-foreground">
-                      <div className="flex flex-col items-center justify-center space-y-1">
-                        <ShieldCheck className="size-8 text-muted-foreground/30 stroke-[1.5]" />
-                        <span className="text-sm font-medium">
-                          {query ? "No matches" : "Quarantine is empty"}
+                {files.map((file) => (
+                  <TableRow key={file.id}>
+                    <TableCell className="font-medium">
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate" title={file.displayName}>
+                          {file.displayName}
                         </span>
-                        <span className="text-xs text-muted-foreground/80">
-                          {query
-                            ? "No quarantined file matches the search."
-                            : "No file is flagged or awaiting a failed scan."}
+                        <span className="truncate font-mono text-xs font-normal text-muted-foreground">
+                          {file.version !== null && `Version ${file.version} · `}
+                          {file.mimeType} · {formatBytes(file.size)}
+                          {file.inRecycleBin && " · in recycle bin"}
+                        </span>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground md:hidden">
+                          <StatusBadge status={file.scanStatus} />
+                          {file.scanSignature && (
+                            <span className="truncate font-mono">{file.scanSignature}</span>
+                          )}
                         </span>
                       </div>
                     </TableCell>
-                  </TableRow>
-                ) : (
-                  files.map((file) => (
-                    <TableRow key={file.id}>
-                      <TableCell className="font-medium">
-                        <div className="flex min-w-0 flex-col">
-                          <span className="truncate" title={file.displayName}>
-                            {file.displayName}
-                          </span>
-                          <span className="truncate font-mono text-xs font-normal text-muted-foreground">
-                            {file.mimeType} · {formatBytes(file.size)}
-                            {file.inRecycleBin && " · in recycle bin"}
-                          </span>
-                          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground md:hidden">
-                            <StatusBadge status={file.scanStatus} />
-                            {file.scanSignature && (
-                              <span className="truncate font-mono">{file.scanSignature}</span>
-                            )}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <div className="flex min-w-0 flex-col items-start gap-1">
-                          <StatusBadge status={file.scanStatus} />
-                          {file.scanSignature && (
-                            <span
-                              className="max-w-full truncate font-mono text-xs text-muted-foreground"
-                              title={file.scanSignature}
-                            >
-                              {file.scanSignature}
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground @3xl/main:table-cell">
-                        <UserCell user={file.owner} fallback="Unowned" />
-                      </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
-                        <UserCell user={file.uploader} fallback="Unknown" />
-                      </TableCell>
-                      <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
-                        {file.scannedAt ? (
-                          <div className="flex min-w-0 flex-col">
-                            <span title={formatDate(file.scannedAt)}>
-                              {formatRelativeDate(file.scannedAt)}
-                            </span>
-                            {file.scanEngine && (
-                              <span className="truncate font-mono" title={file.scanEngine}>
-                                {file.scanEngine}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="italic">Not completed</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => handleRescan(file)}
-                            disabled={!scannerEnabled || busyId === file.id}
-                            aria-label={`Rescan ${file.displayName}`}
-                            className="h-10 min-w-10 cursor-pointer gap-1.5 px-2.5 sm:h-8"
+                    <TableCell className="hidden md:table-cell">
+                      <div className="flex min-w-0 flex-col items-start gap-1">
+                        <StatusBadge status={file.scanStatus} />
+                        {file.scanSignature && (
+                          <span
+                            className="max-w-full truncate font-mono text-xs text-muted-foreground"
+                            title={file.scanSignature}
                           >
-                            {busyId === file.id ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <RotateCcw className="size-3.5" />
-                            )}
-                            <span className="hidden sm:inline">Rescan</span>
-                          </Button>
-                          {file.scanStatus === "INFECTED" && (
-                            <Button
-                              variant="outline"
-                              size="xs"
-                              onClick={() => setReleaseTarget(file)}
-                              aria-label={`Release ${file.displayName}`}
-                              className="h-10 min-w-10 cursor-pointer gap-1.5 border-primary/20 px-2.5 text-primary hover:bg-primary/5 hover:text-primary sm:h-8"
-                            >
-                              <ShieldCheck className="size-3.5" />
-                              <span className="hidden sm:inline">Release</span>
-                            </Button>
+                            {file.scanSignature}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground @3xl/main:table-cell">
+                      <UserCell user={file.owner} fallback="Unowned" />
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
+                      <UserCell user={file.uploader} fallback="Unknown" />
+                    </TableCell>
+                    <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
+                      {file.scannedAt ? (
+                        <div className="flex min-w-0 flex-col">
+                          <span title={formatDate(file.scannedAt)}>
+                            {formatRelativeDate(file.scannedAt)}
+                          </span>
+                          {file.scanEngine && (
+                            <span className="truncate font-mono" title={file.scanEngine}>
+                              {file.scanEngine}
+                            </span>
                           )}
-                          <PermanentDeleteButton
-                            fileId={file.id}
-                            displayName={file.displayName}
-                            deleteAction={deleteQuarantinedFile}
-                            onDeleted={() => {
-                              hide([file]);
-                              router.refresh();
-                            }}
-                          />
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
+                      ) : (
+                        <span className="italic">Not completed</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      {file.version !== null ? (
+                        <Button variant="ghost" size="xs" asChild className="h-10 px-2.5 sm:h-8">
+                          <Link href={`/files/${file.fileId}`}>Open file</Link>
+                        </Button>
+                      ) : (
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => handleRescan(file)}
+                          disabled={!scannerEnabled || busyId === file.id}
+                          aria-label={`Rescan ${file.displayName}`}
+                          className="h-10 min-w-10 cursor-pointer gap-1.5 px-2.5 sm:h-8"
+                        >
+                          {busyId === file.id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="size-3.5" />
+                          )}
+                          <span className="hidden sm:inline">Rescan</span>
+                        </Button>
+                        {file.scanStatus === "INFECTED" && (
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setReleaseTarget(file)}
+                            aria-label={`Release ${file.displayName}`}
+                            className="h-10 min-w-10 cursor-pointer gap-1.5 border-primary/20 px-2.5 text-primary hover:bg-primary/5 hover:text-primary sm:h-8"
+                          >
+                            <ShieldCheck className="size-3.5" />
+                            <span className="hidden sm:inline">Release</span>
+                          </Button>
+                        )}
+                        <PermanentDeleteButton
+                          fileId={file.id}
+                          displayName={file.displayName}
+                          deleteAction={deleteQuarantinedFile}
+                          onDeleted={() => {
+                            hide([file]);
+                            router.refresh();
+                          }}
+                        />
+                      </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
+            {files.length === 0 && (
+              <TableEmpty>
+                <div className="flex flex-col items-center justify-center space-y-1">
+                  <ShieldCheck className="size-8 text-muted-foreground/30 stroke-[1.5]" />
+                  <span className="text-sm font-medium">
+                    {query ? "No matches" : "Quarantine is empty"}
+                  </span>
+                  <span className="text-xs text-muted-foreground/80">
+                    {query
+                      ? "No quarantined file matches the search."
+                      : "No file is flagged or awaiting a failed scan."}
+                  </span>
+                </div>
+              </TableEmpty>
+            )}
             {(more.hasMore || more.items.length > 0) && (
               <LoadMore
                 hasMore={more.hasMore}

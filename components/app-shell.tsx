@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { env } from "@/lib/env";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -40,7 +41,7 @@ export async function AppShell({
       }
     >
       <JobsProvider>
-        <AppSidebar user={user} />
+        <AppSidebar user={user} allowSignUp={env.ALLOW_SIGNUP} />
         <SidebarInset className="bg-sidebar flex min-h-dvh min-w-0 flex-col">
           <SiteHeader guest={!user} />
           <div

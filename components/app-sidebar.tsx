@@ -70,10 +70,13 @@ const superadminNavItems = [
 
 export function AppSidebar({
   user,
+  allowSignUp = true,
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   /** null = guest (public pages): same layout, sign-in-only parts disabled or hidden. */
   user: AppSidebarUser | null;
+  /** Whether visitors may register themselves. */
+  allowSignUp?: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -184,14 +187,16 @@ export function AppSidebar({
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Create account" className="h-11 md:h-9">
-                  <Link href="/sign-up">
-                    <UserPlusIcon />
-                    <span>Create account</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              {allowSignUp && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild tooltip="Create account" className="h-11 md:h-9">
+                    <Link href="/sign-up">
+                      <UserPlusIcon />
+                      <span>Create account</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           )}
         </SidebarFooter>

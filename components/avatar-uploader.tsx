@@ -106,7 +106,7 @@ export function AvatarUploader({ image, name, initials }: AvatarUploaderProps) {
       <input
         ref={inputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+        accept="image/png,image/jpeg,image/webp,image/gif"
         className="hidden"
         aria-label="Profile picture file"
         aria-describedby="avatar-hint"

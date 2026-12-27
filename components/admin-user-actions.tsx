@@ -253,7 +253,7 @@ export function AdminUserActions({ user }: AdminUserActionsProps) {
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialog(null)} disabled={isPending}>Cancel</Button>
                 <Button
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  variant="destructive"
                   onClick={() =>
                     run(
                       () => setUserDisabled({ userId: user.id, disabled: true, reason: reason || undefined }).then(unwrap),
@@ -274,14 +274,16 @@ export function AdminUserActions({ user }: AdminUserActionsProps) {
                 <DialogTitle>Delete {user.name}?</DialogTitle>
                 <DialogDescription>
                   The account, its sessions, shares and memberships are removed permanently.
-                  Choose who receives their files and folders, or leave them unowned.
+                  Choose who receives their files and folders, or leave them unowned. Public links
+                  they created keep working until someone who manages the file or folder revokes them.
+                  Copies of their files in their Google Drive are deleted.
                 </DialogDescription>
               </DialogHeader>
               <TransferPicker excludeId={user.id} value={transferTo} onChange={setTransferTo} />
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialog(null)} disabled={isPending}>Cancel</Button>
                 <Button
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  variant="destructive"
                   onClick={() =>
                     run(
                       () =>

@@ -116,7 +116,7 @@ export function FileVersionsPanel({
           <History className="size-8 text-muted-foreground/30" />
           <span className="text-sm font-medium">No previous versions</span>
           <span className="text-xs">
-            Replacing the file keeps the old content here.
+            Replacing the file moves the old content here. Only the most recent versions are kept.
           </span>
         </div>
       ) : (
@@ -203,11 +203,7 @@ export function FileVersionsPanel({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className={
-                pending?.kind === "delete"
-                  ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  : undefined
-              }
+              variant={pending?.kind === "delete" ? "destructive" : "default"}
               onClick={(e) => {
                 e.preventDefault();
                 confirm();

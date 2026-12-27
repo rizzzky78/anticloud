@@ -207,7 +207,7 @@ describe("<FileList>", () => {
       body: JSON.stringify({ fileIds: ["a", "c"] }),
     });
     expect(toast.loading).toHaveBeenCalledWith("Preparing bulk download for 2 files...");
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Download started!", { id: "d" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Download ready", { id: "d" }));
     expect(click).toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:zip");
   });

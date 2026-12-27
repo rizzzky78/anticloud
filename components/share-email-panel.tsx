@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { getShareEmailEnabled, shareByEmail } from "@/actions/share-links";
 import { unwrap } from "@/lib/result";
+import { ScanBlockedAction } from "@/components/scan-status-badge";
 import { useChanged } from "@/hooks/use-changed";
 import {
   LinkControlsFields,
@@ -33,6 +34,10 @@ const MAX_RECIPIENTS = 20;
 
 export type ShareEmailTarget = { kind: "FILE"; fileId: string } | { kind: "FOLDER"; folderPath: string };
 
+function tooMany(extra: number) {
+  return `Send to at most ${MAX_RECIPIENTS} people at a time: ${extra} too many`;
+}
+
 const OPEN_PRESETS = [
   { value: "1", label: "Once (single use)" },
   { value: "3", label: "3 times" },
@@ -44,7 +49,10 @@ interface ShareEmailPanelProps {
   target: ShareEmailTarget;
   /** Pre-fill a recipient (e.g. typed into the people search). */
   initialEmail?: string | null;
-  onSent?: () => void;
+  /** Called with what was sent once every address got its mail. */
+  onSent?: (kind: LinkKind) => void;
+  /** Set while the antivirus gate blocks the file: sending is disabled. */
+  blockedReason?: string | null;
 }
 
 /** The pre-filled recipient as an address, or null when it is not one. */
@@ -58,7 +66,12 @@ function validEmail(raw: string | null | undefined): string | null {
  * link per recipient, optionally guarded by a one-time code sent to the
  * same address. Folders can also be sent as upload requests.
  */
-export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPanelProps) {
+export function ShareEmailPanel({
+  target,
+  initialEmail,
+  onSent,
+  blockedReason = null,
+}: ShareEmailPanelProps) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [mode, setMode] = useState<LinkKind>(target.kind);
   const prefilled = validEmail(initialEmail);
@@ -84,9 +97,13 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
     const parts = raw.split(/[\s,;]+/).map((p) => p.trim().toLowerCase()).filter(Boolean);
     const bad = parts.filter((p) => !EMAIL_RE.test(p) || p.length > 254);
     const good = parts.filter((p) => !bad.includes(p));
-    setRecipients((prev) => Array.from(new Set([...prev, ...good])).slice(0, MAX_RECIPIENTS));
-    setDraft(bad.join(", "));
-    if (bad.length) toast.error(`Not a valid email: ${bad.join(", ")}`);
+    const all = Array.from(new Set([...recipients, ...good]));
+    const extra = all.slice(MAX_RECIPIENTS);
+    setRecipients(all.slice(0, MAX_RECIPIENTS));
+    setDraft([...bad, ...extra].join(", "));
+    /** One toast per problem: leaving the field after Enter updates it instead of adding another. */
+    if (bad.length) toast.error(`Not a valid email: ${bad.join(", ")}`, { id: "share-email-invalid" });
+    if (extra.length) toast.error(tooMany(extra.length), { id: "share-email-limit" });
   };
 
   const switchMode = (next: LinkKind) => {
@@ -97,7 +114,7 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
   const send = () => {
     const pending = draft.trim();
     const list = pending
-      ? Array.from(new Set([...recipients, ...pending.split(/[\s,;]+/).map((p) => p.toLowerCase())]))
+      ? Array.from(new Set([...recipients, ...pending.toLowerCase().split(/[\s,;]+/).filter(Boolean)]))
       : recipients;
     if (list.length === 0) {
       toast.error("Add at least one email address");
@@ -105,6 +122,10 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
     }
     if (list.some((e) => !EMAIL_RE.test(e))) {
       addDraft(pending);
+      return;
+    }
+    if (list.length > MAX_RECIPIENTS) {
+      toast.error(tooMany(list.length - MAX_RECIPIENTS), { id: "share-email-limit" });
       return;
     }
     startTransition(async () => {
@@ -119,20 +140,24 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
             : { ...payload, kind: mode, folderPath: target.folderPath };
         const res = unwrap(await shareByEmail({
           link,
-          emails: list.slice(0, MAX_RECIPIENTS),
+          emails: list,
           message: message.trim() || undefined,
           requireOtp,
         }));
         if (res.sent.length) {
           toast.success(`Sent to ${res.sent.length} recipient${res.sent.length === 1 ? "" : "s"}`);
         }
-        if (res.failed.length) toast.error(`Could not send to ${res.failed.join(", ")}`);
+        if (res.failed.length) {
+          toast.error(`Could not send to ${res.failed.join(", ")}`, {
+            description: res.failedReason ?? undefined,
+          });
+        }
         setRecipients(res.failed);
         setDraft("");
         /** With failed addresses the form stays open, so they can be corrected and resent. */
         if (res.sent.length && !res.failed.length) {
           setMessage("");
-          onSent?.();
+          onSent?.(mode);
         }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to send");
@@ -168,7 +193,7 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
         </h4>
         <p className="text-xs text-muted-foreground">
           Each person gets their own private link, no account needed. You can track, edit and
-          revoke each one under Links.
+          revoke each one under {mode === "REQUEST" ? "Requests" : "Links"}.
         </p>
       </div>
 
@@ -233,7 +258,7 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
             }
           }}
           placeholder="name@example.com — press Enter to add more"
-          disabled={isPending || recipients.length >= MAX_RECIPIENTS}
+          disabled={isPending || (recipients.length >= MAX_RECIPIENTS && !draft)}
         />
       </div>
 
@@ -292,10 +317,12 @@ export function ShareEmailPanel({ target, initialEmail, onSent }: ShareEmailPane
         </span>
       </label>
 
-      <Button onClick={send} disabled={isPending} className="w-full sm:w-auto">
-        {isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Send className="mr-2 size-4" />}
-        Send {recipients.length > 1 ? `${recipients.length} links` : "link"}
-      </Button>
+      <ScanBlockedAction reason={blockedReason}>
+        <Button onClick={send} disabled={isPending || !!blockedReason} className="w-full sm:w-auto">
+          {isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Send className="mr-2 size-4" />}
+          Send {recipients.length > 1 ? `${recipients.length} links` : "link"}
+        </Button>
+      </ScanBlockedAction>
     </div>
   );
 }

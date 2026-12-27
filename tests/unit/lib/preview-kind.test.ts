@@ -14,7 +14,7 @@ describe("lib/preview-kind", () => {
       ["Dockerfile", "dockerfile"],
       ["Makefile", "makefile"],
       // A leading dot is a hidden file, not an extension.
-      [".gitignore", ".gitignore"],
+      [".gitignore", "gitignore"],
       ["", ""],
     ])("fileExtension(%j) → %j", (name, expected) => {
       expect(fileExtension(name)).toBe(expected);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronDown,
   FolderInput,
@@ -75,12 +75,15 @@ import {
   type FolderInfo,
 } from "@/actions/folders";
 import { unwrap } from "@/lib/result";
+import { folderHref } from "@/lib/paths";
 import { useChanged } from "@/hooks/use-changed";
 
 interface FolderToolbarProps {
   currentFolderPath: string;
   folderPaths: string[];
   canUpload: boolean;
+  /** Guests may upload but not own folders. */
+  canCreateFolder: boolean;
   canManage: boolean;
   ownerName: string | null;
   isOwner: boolean;
@@ -102,11 +105,13 @@ export function FolderToolbar({
   currentFolderPath,
   folderPaths,
   canUpload,
+  canCreateFolder,
   canManage,
   ownerName,
   isOwner,
 }: FolderToolbarProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<
     "create" | "rename" | "move" | "delete" | "share" | "configure" | null
@@ -172,7 +177,7 @@ export function FolderToolbar({
     // No router.refresh() here: issued right after push it re-renders the
     // current URL and cancels the navigation. The pushed page is dynamic, so
     // it is fetched fresh anyway.
-    router.push(`/files?folderPath=${encodeURIComponent(path)}`);
+    router.push(folderHref(path, searchParams));
   };
 
   const submitCreate = () =>
@@ -254,7 +259,7 @@ export function FolderToolbar({
         </Badge>
       )}
 
-      {canUpload && (
+      {canUpload && canCreateFolder && (
         <Button
           variant="outline"
           size="sm"
@@ -451,12 +456,14 @@ export function FolderToolbar({
             <AlertDialogDescription>
               Every file in &quot;{lastSegment(currentFolderPath)}&quot; and its subfolders moves to
               the Recycle Bin, and the folder&apos;s shares are removed.
+              {info?.isolated &&
+                " The isolation goes with the folder, so its public files become private."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
               onClick={(e) => {
                 e.preventDefault();
                 submitDelete();

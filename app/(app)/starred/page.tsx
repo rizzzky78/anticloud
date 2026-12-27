@@ -46,6 +46,7 @@ export default async function StarredPage() {
           userRole={user.role}
           currentFolderPath="/"
           title="Starred"
+          starredOnly
         />
       )}
     </div>

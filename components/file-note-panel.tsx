@@ -114,6 +114,9 @@ export function FileNotePanel({
   const [tab, setTab] = React.useState<Tab>("editor");
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
+  const [loadError, setLoadError] = React.useState(false);
+  /** Bumped by "Try again". */
+  const [loadRun, setLoadRun] = React.useState(0);
   const [historyLoading, setHistoryLoading] = React.useState(false);
 
   const [currentNote, setCurrentNote] = React.useState<NoteSnapshot | null>(
@@ -129,8 +132,9 @@ export function FileNotePanel({
   const isDirty = draftBody !== (currentNote?.body ?? "");
 
   // ── Load current note on mount ─────────────────────────────────────────────
-  if (useChanged(fileId)) {
+  if (useChanged(fileId, loadRun)) {
     setLoading(true);
+    setLoadError(false);
     setNewerNote(null);
   }
   React.useEffect(() => {
@@ -141,14 +145,17 @@ export function FileNotePanel({
         setCurrentNote(note);
         setDraftBody(note?.body ?? "");
       })
-      .catch((err) => toast.error(err.message || "Failed to load note"))
+      .catch((err) => {
+        console.error("Failed to load note", err);
+        if (!cancelled) setLoadError(true);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [fileId]);
+  }, [fileId, loadRun]);
 
   // ── Load history when tab switches ────────────────────────────────────────
   const needsHistory = tab === "history" && !historyLoaded;
@@ -271,6 +278,15 @@ export function FileNotePanel({
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-1/2" />
             <Skeleton className="h-4 w-2/3" />
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="flex flex-col items-start gap-2 text-sm">
+            <p className="text-muted-foreground">
+              The note could not be loaded. Its text is safe on the server.
+            </p>
+            <Button size="sm" variant="outline" onClick={() => setLoadRun((run) => run + 1)}>
+              Try again
+            </Button>
           </div>
         ) : tab === "editor" ? (
           <>

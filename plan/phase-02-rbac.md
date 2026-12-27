@@ -5,7 +5,7 @@
 **Depends on:** Phase 1. **Unlocks:** all file features (3+).
 
 ## Roles
-`superadmin` · `admin` · `viewer` · `guest` (guest = unauthenticated).
+`superadmin` · `admin` · `viewer` · `guest` (guest = an account that can only view what others share; visitors who are not signed in have the same level).
 
 ## Permission resolution order (canonical — implement exactly)
 1. `superadmin` → allow (bypass everything).

@@ -97,7 +97,8 @@ interface SharePermission {
   userId: string;
   role: string;
   expiresAt: Date | string | null;
-  user: ShareGrantUser;
+  /** `role` is the system role: a guest account stays a viewer whatever it is granted. */
+  user: ShareGrantUser & { role: string };
   grantedBy: {
     id: string;
     name: string;
@@ -225,9 +226,7 @@ export function FileSharingPanel({
                   Date.now() + Number(selectedExpiry) * 24 * 60 * 60 * 1000,
                 ).toISOString(),
         }));
-        toast.success(
-          `Shared with ${selectedUser.name} as ${roleLabel(selectedRole)}`,
-        );
+        toast.success(`Shared with ${selectedUser.name}`);
         setSelectedUser(null);
         setUserQuery("");
         setIsSearchOpen(false);
@@ -249,7 +248,11 @@ export function FileSharingPanel({
           role,
           expiresAt: grant.expiresAt ? new Date(grant.expiresAt).toISOString() : null,
         }));
-        toast.success(`${grant.user.name} is now ${roleLabel(role)}`);
+        toast.success(
+          grant.user.role === "GUEST"
+            ? `Saved. ${grant.user.name} has a guest account and can still only view.`
+            : `${grant.user.name} is now ${roleLabel(role)}`,
+        );
         fetchPermissions();
         if (onSuccess) onSuccess();
       } catch (err) {
@@ -304,8 +307,10 @@ export function FileSharingPanel({
           </h4>
           <p className="text-xs text-muted-foreground leading-normal">
             {file.visibility === "PUBLIC"
-              ? "Anyone with the link can view this file, including visitors who are not signed in."
-              : "Only the owner and people with explicit permission grants can access this file."}
+              ? file.isMentionRestricted
+                ? "Only signed-in people who are mentioned on this file can view it, plus everyone it is shared with."
+                : "Anyone with the link can view this file, including visitors who are not signed in. An isolated folder limits it to people with access to that folder."
+              : "Only the owner, superadmins and people it is shared with can access this file: directly, through a group or through its folder."}
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <Badge variant="outline" className="text-xs">
@@ -410,7 +415,7 @@ export function FileSharingPanel({
                                 </AvatarFallback>
                               </Avatar>
                               <div className="flex flex-col min-w-0">
-                                <span className="text-xs font-semibold truncate leading-none mb-0.5">
+                                <span className="text-xs font-semibold truncate leading-tight mb-0.5">
                                   {user.name}
                                 </span>
                                 <span className="text-[0.65rem] text-muted-foreground truncate">
@@ -540,7 +545,7 @@ export function FileSharingPanel({
               No explicit user access grants exist for this file.
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground/80">
-              Only the owner has default full access.
+              Groups and folder shares can still give access.
             </p>
           </div>
         ) : (
@@ -590,6 +595,11 @@ export function FileSharingPanel({
                             ? `@${grantUser.username}`
                             : grantUser.email}
                         </span>
+                        {grantUser.role === "GUEST" && grant.role !== "VIEWER" && (
+                          <span className="text-[11px] text-muted-foreground">
+                            Guest account: can only view
+                          </span>
+                        )}
                         {grant.grantedBy && (
                           <span className="mt-0.5 text-[11px] text-muted-foreground/80">
                             Granted by {grant.grantedBy.name}
@@ -660,7 +670,7 @@ export function FileSharingPanel({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
               onClick={handleRevokeRole}
               disabled={isPending}
             >

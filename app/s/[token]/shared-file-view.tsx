@@ -40,6 +40,9 @@ export function SharedFileView({
   const blocked = file.blocked;
   const kind = blocked ? null : (file.previewKind ?? null);
   const src = withParam(contentUrl, "preview=1");
+  /** The owner allows downloads, but the link's limit is spent. */
+  const usedUp = allowDownload && downloadsLeft !== null && downloadsLeft <= 0;
+  const canDownload = allowDownload && !usedUp;
 
   return (
     <Card className="w-full max-w-3xl">
@@ -86,7 +89,7 @@ export function SharedFileView({
             {kind === "audio" && <AudioPlayer src={src} alt={file.displayName} />}
             {(kind === "pdf" || kind === "text") && (
               <iframe
-                src={kind === "pdf" && !allowDownload ? `${src}#toolbar=0` : src}
+                src={kind === "pdf" && !canDownload ? `${src}#toolbar=0` : src}
                 className="h-[70dvh] min-h-80 w-full rounded-lg border bg-background"
                 title={file.displayName}
                 sandbox={kind === "text" ? "" : undefined}
@@ -99,12 +102,15 @@ export function SharedFileView({
             <ShieldAlert className="size-4 shrink-0" /> This file is not available for download right now.
           </p>
         )}
-        {!blocked && !kind && !allowDownload && (
+        {!blocked && !canDownload && (usedUp || !kind) && (
           <p className="rounded-lg border bg-muted/40 p-4 text-center text-sm text-muted-foreground">
-            This file type cannot be previewed, and the owner has turned off downloads.
+            {!kind && "This file type cannot be previewed. "}
+            {usedUp
+              ? "The downloads of this link have been used up."
+              : "The owner has turned off downloads."}
           </p>
         )}
-        {!blocked && allowDownload && (
+        {!blocked && canDownload && (
           <Button asChild className="w-full">
             <a href={contentUrl} rel="nofollow">
               <Download className="mr-2 size-4" /> Download

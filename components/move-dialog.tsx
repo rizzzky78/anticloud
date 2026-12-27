@@ -141,7 +141,7 @@ export function MoveDialog({
                     autoFocus
                   />
                   <FieldDescription>
-                    Must start with / (e.g. /documents)
+                    A new folder appears once the file is in it.
                   </FieldDescription>
                 </div>
                 <Button

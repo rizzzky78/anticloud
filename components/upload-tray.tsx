@@ -50,7 +50,8 @@ export function UploadTray({ userId }: { userId: string }) {
   }, [userId]);
 
   const active = tasks.filter((t) => t.status === "queued" || t.status === "uploading").length;
-  const done = tasks.filter((t) => t.status === "success").length;
+  const blocked = tasks.filter((t) => t.status === "success" && t.scanStatus === "INFECTED").length;
+  const done = tasks.filter((t) => t.status === "success").length - blocked;
   const failed = tasks.filter((t) => t.status === "error").length;
   const interrupted = tasks.filter((t) => t.status === "interrupted").length;
 
@@ -71,7 +72,12 @@ export function UploadTray({ userId }: { userId: string }) {
         ? `${interrupted} upload${interrupted === 1 ? "" : "s"} interrupted`
         : failed > 0
           ? `${failed} upload${failed === 1 ? "" : "s"} failed`
-          : `${done} upload${done === 1 ? "" : "s"} complete`;
+          : [
+              done > 0 && `${done} upload${done === 1 ? "" : "s"} complete`,
+              blocked > 0 && `${blocked} file${blocked === 1 ? "" : "s"} blocked`,
+            ]
+              .filter(Boolean)
+              .join(", ");
 
   const close = () => {
     if (active > 0) {
@@ -155,27 +161,22 @@ export function UploadTray({ userId }: { userId: string }) {
 }
 
 const SCAN_PHASE_TEXT: Record<ScanPhase, string> = {
-  queued: "Uploaded · waiting for virus scan",
-  scanning: "Uploaded · scanning for viruses",
-  retrying: "Uploaded · scanner unavailable, retrying the scan",
+  queued: "waiting for virus scan",
+  scanning: "scanning for viruses",
+  retrying: "scanner unavailable, retrying the scan",
 };
 
 /** Outcome line of a finished upload, following its antivirus scan live. */
 function UploadedStatus({ task }: { task: UploadTask }) {
   const line = "flex items-center gap-1 text-xs text-muted-foreground";
-  if (task.replaceFileId) {
-    return (
-      <p className={line}>
-        <CheckCircle2 className="size-3.5 shrink-0" /> Saved as a new version in {task.folderPath}
-      </p>
-    );
-  }
+  const saved = task.replaceFileId ? "Saved as a new version" : "Uploaded";
+  const savedTo = task.replaceFileId ? `${saved} in ${task.folderPath}` : `${saved} to ${task.folderPath}`;
   switch (task.scanStatus) {
     case "PENDING":
       return (
         <p className={line} role="status">
           <Loader2 className="size-3.5 shrink-0 animate-spin" />{" "}
-          {SCAN_PHASE_TEXT[task.scanPhase ?? "queued"]}
+          {saved} · {SCAN_PHASE_TEXT[task.scanPhase ?? "queued"]}
         </p>
       );
     case "INFECTED":
@@ -187,28 +188,26 @@ function UploadedStatus({ task }: { task: UploadTask }) {
     case "FAILED":
       return (
         <p className={line} role="status">
-          <AlertCircle className="size-3.5 shrink-0" /> Uploaded · virus scan failed, an admin can
+          <AlertCircle className="size-3.5 shrink-0" /> {saved} · virus scan failed, an admin can
           rescan it
         </p>
       );
     case "CLEAN":
       return (
         <p className={line} role="status">
-          <ShieldCheck className="size-3.5 shrink-0" /> Uploaded to {task.folderPath} · no threats
-          found
+          <ShieldCheck className="size-3.5 shrink-0" /> {savedTo} · no threats found
         </p>
       );
     case "SKIPPED":
       return (
         <p className={line} role="status">
-          <CheckCircle2 className="size-3.5 shrink-0" /> Uploaded to {task.folderPath} · too large
-          to scan
+          <CheckCircle2 className="size-3.5 shrink-0" /> {savedTo} · too large to scan
         </p>
       );
     default:
       return (
         <p className={line}>
-          <CheckCircle2 className="size-3.5 shrink-0" /> Uploaded to {task.folderPath}
+          <CheckCircle2 className="size-3.5 shrink-0" /> {savedTo}
         </p>
       );
   }

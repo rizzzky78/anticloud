@@ -26,10 +26,10 @@ const newFile = () => new File([new Uint8Array(1024 * 1024)], "v2.pdf", { type: 
 describe("<ReplaceFileDialog>", () => {
   it("warns about the replacement and requires a file", () => {
     renderDialog();
-    expect(screen.getByRole("dialog", { name: "Replace File Binary" })).toHaveTextContent(
+    expect(screen.getByRole("dialog", { name: "Upload a new version" })).toHaveTextContent(
       "You are about to upload new content for report.pdf",
     );
-    expect(screen.getByRole("button", { name: "Replace Binary" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Replace content" })).toBeDisabled();
   });
 
   it("uploads the new content with PUT, shows progress and succeeds on 200", async () => {
@@ -38,7 +38,7 @@ describe("<ReplaceFileDialog>", () => {
     await user.upload(input, f);
     expect(screen.getByText("v2.pdf")).toBeInTheDocument();
     expect(screen.getByText("1.00 MB")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Replace Binary" }));
+    await user.click(screen.getByRole("button", { name: "Replace content" }));
     const xhr = FakeXhr.last;
     expect(xhr.method).toBe("PUT");
     expect(xhr.url).toBe("/api/files/f1/replace");
@@ -57,20 +57,20 @@ describe("<ReplaceFileDialog>", () => {
   it("shows the server error message", async () => {
     const { user, input, onSuccess } = renderDialog();
     await user.upload(input, newFile());
-    await user.click(screen.getByRole("button", { name: "Replace Binary" }));
+    await user.click(screen.getByRole("button", { name: "Replace content" }));
     FakeXhr.last.respond(423, { code: "READ_ONLY", message: "File is read-only" });
     expect(toast.error).toHaveBeenCalledWith("File is read-only");
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Replace Binary" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Replace content" })).toBeEnabled();
   });
 
   it("falls back to a generic message and reports network errors", async () => {
     const { user, input } = renderDialog();
     await user.upload(input, newFile());
-    await user.click(screen.getByRole("button", { name: "Replace Binary" }));
+    await user.click(screen.getByRole("button", { name: "Replace content" }));
     FakeXhr.last.respond(500, "oops");
     expect(toast.error).toHaveBeenCalledWith("Failed to replace file content");
-    await user.click(screen.getByRole("button", { name: "Replace Binary" }));
+    await user.click(screen.getByRole("button", { name: "Replace content" }));
     FakeXhr.last.fail();
     expect(toast.error).toHaveBeenCalledWith("Network error during upload");
   });

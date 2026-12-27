@@ -168,7 +168,8 @@ function FolderPeoplePanel({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search people by name, email or username..."
+              placeholder="Name, email or username"
+              aria-label="Search people"
               disabled={isPending}
             />
             {hits.length === 0 && queryIsEmail && (
@@ -276,7 +277,7 @@ function FolderPeoplePanel({
                     {s.kind === "group" ? <UsersRound className="size-3.5" /> : <User className="size-3.5" />}
                     <span className="truncate">{s.name}</span>
                   </p>
-                  <p className="truncate text-xs text-muted-foreground">
+                  <p className="text-xs break-words text-muted-foreground">
                     {s.detail}
                     {s.expiresAt ? ` · until ${new Date(s.expiresAt).toLocaleDateString()}` : ""}
                   </p>
@@ -372,7 +373,7 @@ export function FolderShareDialog({ path, open, onOpenChange }: FolderShareDialo
             <ShareEmailPanel
               target={{ kind: "FOLDER", folderPath: path }}
               initialEmail={inviteEmail}
-              onSent={() => setTab("links")}
+              onSent={(kind) => setTab(kind === "REQUEST" ? "requests" : "links")}
             />
           </TabsContent>
         </Tabs>

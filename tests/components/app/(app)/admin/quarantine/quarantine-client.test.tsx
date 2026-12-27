@@ -20,6 +20,8 @@ afterEach(() => vi.unstubAllGlobals());
 function file(id: string, over: Partial<QuarantinedFile> = {}): QuarantinedFile {
   return {
     id,
+    fileId: id,
+    version: null,
     displayName: `${id}.bin`,
     mimeType: "application/octet-stream",
     size: "68",

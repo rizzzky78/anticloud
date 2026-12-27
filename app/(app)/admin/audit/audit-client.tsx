@@ -21,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableEmpty } from "@/components/table-empty";
 import {
   Select,
   SelectContent,
@@ -210,7 +211,7 @@ export function AuditClient({
               <label htmlFor="audit-target" className="text-xs font-medium text-muted-foreground">Target ID</label>
               <Input
                 id="audit-target"
-                placeholder="UUID or object key…"
+                placeholder="ID of a file, user or link…"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
                 className="h-9 text-sm"
@@ -306,27 +307,7 @@ export function AuditClient({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isPending ? (
-                  Array.from({ length: 5 }).map((_, idx) => (
-                    <TableRow key={idx} className="animate-pulse">
-                      <TableCell colSpan={6} className="h-12 text-center">
-                        <div className="h-4 bg-muted/60 rounded w-5/6 mx-auto" />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : logs.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="h-32 text-center">
-                      <div className="flex flex-col items-center justify-center space-y-1 text-muted-foreground">
-                        <FileText className="size-8 text-muted-foreground/30 stroke-[1.5] mb-1" />
-                        <span className="text-sm font-semibold">No audit logs found</span>
-                        <span className="text-xs text-muted-foreground/80">
-                          Try adjusting your filters or date ranges.
-                        </span>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : (
+                {!isPending &&
                   logs.map((log) => (
                     <TableRow key={log.id}>
                       <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
@@ -382,10 +363,25 @@ export function AuditClient({
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
+                  ))}
               </TableBody>
             </Table>
+            {isPending && (
+              <TableEmpty className="animate-pulse gap-8">
+                {Array.from({ length: 5 }, (_, idx) => (
+                  <div key={idx} className="h-4 w-5/6 rounded bg-muted/60" />
+                ))}
+              </TableEmpty>
+            )}
+            {!isPending && logs.length === 0 && (
+              <TableEmpty>
+                <FileText className="mb-1 size-8 stroke-[1.5] text-muted-foreground/30" />
+                <span className="text-sm font-semibold">No audit logs found</span>
+                <span className="text-xs text-muted-foreground/80">
+                  Try adjusting your filters or date ranges.
+                </span>
+              </TableEmpty>
+            )}
             {!isPending && page < totalPages && (
               <LoadMore
                 hasMore

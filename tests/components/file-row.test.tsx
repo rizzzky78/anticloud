@@ -163,7 +163,7 @@ describe("<FileRow> list view", () => {
     for (const [item, title] of [
       ["Move", "Move File"],
       ["Visibility", "File Access & Visibility"],
-      ["Replace", "Replace File Binary"],
+      ["Replace", "Upload a new version"],
       ["Share", "Share: report.pdf"],
     ]) {
       await user.click(within(await openMenu(user)).getByRole("menuitem", { name: item }));

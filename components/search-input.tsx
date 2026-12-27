@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, X } from "lucide-react";
 import { useChanged } from "@/hooks/use-changed";
+import { SEARCH_MAX_LENGTH } from "@/lib/list-query";
 
 interface SearchInputProps {
   placeholder?: string;
@@ -46,6 +47,7 @@ export function SearchInput({ placeholder = "Search files...", className }: Sear
           type="text"
           placeholder={placeholder}
           value={value}
+          maxLength={SEARCH_MAX_LENGTH}
           onChange={(e) => setValue(e.target.value)}
           aria-label="Search files"
           enterKeyHint="search"

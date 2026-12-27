@@ -50,6 +50,7 @@ import { errorMessage, unwrap } from "@/lib/result";
 import { useChanged } from "@/hooks/use-changed";
 import { enqueueUploads, newClientId, type UploadEntry } from "@/lib/upload-queue";
 import { nextFreeName, UPLOAD_CONFLICT_BATCH } from "@/lib/paths";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/upload-limits";
 import { FILE_PASSWORD_MAX, FILE_PASSWORD_MIN } from "@/lib/password-policy";
 
 type TtlPreset = "never" | "1h" | "24h" | "7d" | "30d" | "custom";
@@ -198,8 +199,6 @@ export async function readDroppedFiles(dataTransfer: DataTransfer): Promise<Pick
   return picked;
 }
 
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
-
 /** Queue entries for the picked files within the per-file upload limit. */
 function toPending(picked: PickedFile[]): PendingFile[] {
   return picked
@@ -210,7 +209,7 @@ function toPending(picked: PickedFile[]): PendingFile[] {
 /** Tell the user which picked files `toPending` drops. */
 function reportOversize(picked: PickedFile[]) {
   for (const { file } of picked) {
-    if (file.size > MAX_UPLOAD_BYTES) toast.error(`File ${file.name} exceeds the 2 GiB upload limit.`);
+    if (file.size > MAX_UPLOAD_BYTES) toast.error(`File ${file.name} is larger than the ${MAX_UPLOAD_LABEL} upload limit.`);
   }
 }
 
@@ -540,12 +539,15 @@ export function UploadDialog({
               Drag & drop files or folders here, or click to browse
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              Supports any file type. Up to 2 GiB per file. Folders keep their subfolders.
+              Supports any file type. Up to {MAX_UPLOAD_LABEL} per file. Folders keep their subfolders.
             </p>
             <input
               type="file"
               ref={fileInputRef}
-              onChange={handleFileSelect}
+              onChange={(e) => {
+                handleFileSelect(e);
+                e.target.value = "";
+              }}
               multiple
               className="hidden"
             />

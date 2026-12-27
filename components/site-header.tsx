@@ -8,11 +8,13 @@ import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { SearchCommand } from "@/components/search-command";
 import { NotificationsPopover } from "@/components/notifications-popover";
+import { useClientValue } from "@/hooks/use-client-value";
 
 /** `guest`: public pages without a session; search, notifications and tasks need sign-in. */
 export function SiteHeader({ guest = false }: { guest?: boolean }) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { setDrawerOpen, jobs } = useJobs();
+  const isMac = useClientValue(() => /Mac|iPhone|iPad/.test(navigator.userAgent), false);
   const runningCount = jobs.filter(
     (j) => j.status === "PENDING" || j.status === "RUNNING",
   ).length;
@@ -41,7 +43,7 @@ export function SiteHeader({ guest = false }: { guest?: boolean }) {
               </span>
             </span>
             <kbd className="hidden h-6 items-center gap-0.5 rounded-full border bg-background px-2 font-mono text-xs font-medium text-muted-foreground select-none sm:inline-flex">
-              <Command className="size-3" />K
+              {isMac ? <Command className="size-3" /> : "Ctrl "}K
             </kbd>
           </Button>
         </div>

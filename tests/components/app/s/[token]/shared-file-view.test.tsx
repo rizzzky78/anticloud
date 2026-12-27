@@ -105,7 +105,16 @@ describe("<SharedFileView>", () => {
 
   it("explains when a file can be neither previewed nor downloaded", () => {
     renderView({ mimeType: "application/zip", displayName: "a.zip", previewKind: null, allowDownload: false });
-    expect(screen.getByText("This file type cannot be previewed, and the owner has turned off downloads.")).toBeInTheDocument();
+    expect(screen.getByText("This file type cannot be previewed. The owner has turned off downloads.")).toBeInTheDocument();
+  });
+
+  it("says when the downloads of the link are used up instead of calling it view only", () => {
+    renderView({ mimeType: "application/zip", displayName: "a.zip", previewKind: null, downloadsLeft: 0 });
+    expect(
+      screen.getByText("This file type cannot be previewed. The downloads of this link have been used up."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("View only")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download" })).not.toBeInTheDocument();
   });
 
   it("withholds a file the antivirus gate blocks: no preview, no download, no reason", () => {

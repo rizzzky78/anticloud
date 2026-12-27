@@ -310,7 +310,7 @@ describe("<ShareLinksPanel>", () => {
     await user.click(within(dialog).getByRole("button", { name: "Regenerate" }));
     expect(regenerateShareLink).toHaveBeenCalledWith({ linkId: "l1" });
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith("New link created and copied. The old one no longer works."),
+      expect(toast.success).toHaveBeenCalledWith("New address created and copied. The old one no longer works."),
     );
     expect(writeText).toHaveBeenCalledWith("http://localhost:3105/s/fresh");
     expect(screen.getByText("http://localhost:3105/s/fresh")).toBeInTheDocument();

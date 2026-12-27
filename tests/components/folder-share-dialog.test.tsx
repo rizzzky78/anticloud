@@ -74,7 +74,7 @@ describe("<FolderShareDialog>", () => {
     vi.mocked(shareFolder).mockReturnValue(pending.promise);
     const { user } = renderDialog();
     await screen.findByText("This folder is not shared yet.");
-    const search = screen.getByPlaceholderText("Search people by name, email or username...");
+    const search = screen.getByPlaceholderText("Name, email or username");
     await user.type(search, "c");
     await new Promise((r) => setTimeout(r, 300));
     expect(searchUsers).not.toHaveBeenCalled();
@@ -98,7 +98,7 @@ describe("<FolderShareDialog>", () => {
     pending.resolve(ok({ success: true }) as never);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Shared with Carol Chen"));
     expect(await screen.findByText("Carol Chen")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Search people by name, email or username...")).toHaveValue("");
+    expect(screen.getByPlaceholderText("Name, email or username")).toHaveValue("");
   });
 
   it("shares with a group picked from the list", async () => {
@@ -123,14 +123,14 @@ describe("<FolderShareDialog>", () => {
     await user.click(comboboxShowing("…or choose a group"));
     await user.click(await screen.findByRole("option", { name: "Finance (4)" }));
     await user.click(screen.getByRole("button", { name: "Change" }));
-    expect(screen.getByPlaceholderText("Search people by name, email or username...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Name, email or username")).toBeInTheDocument();
     expect(shareButton()).toBeDisabled();
   });
 
   it("offers an email invite for an unknown address, switching to the Email tab with it filled in", async () => {
     const { user } = renderDialog();
     await screen.findByText("This folder is not shared yet.");
-    await user.type(screen.getByPlaceholderText("Search people by name, email or username..."), "guest@else.org");
+    await user.type(screen.getByPlaceholderText("Name, email or username"), "guest@else.org");
     await user.click(await screen.findByRole("button", { name: /send guest@else.org a link by email/ }));
     expect(screen.getByRole("tab", { name: "Email" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("button", { name: "Remove guest@else.org" })).toBeInTheDocument();

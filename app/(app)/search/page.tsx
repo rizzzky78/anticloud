@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { LocalDate } from "@/components/relative-date";
+import { SEARCH_MAX_LENGTH } from "@/lib/list-query";
 
 interface PageProps {
   searchParams: Promise<{
@@ -44,14 +45,16 @@ export default async function SearchPage({ searchParams }: PageProps) {
     redirect("/sign-in");
   }
 
-  const {
-    q = "",
-    tags = "",
-    uploaderId = "",
-    mimeType = "",
-    start = "",
-    end = "",
-  } = await searchParams;
+  /** A hand-written or cut-off address narrows the search instead of failing it. */
+  const raw = await searchParams;
+  const text = (value: string | undefined, max: number) => (value ?? "").slice(0, max);
+  const date = (value: string | undefined) => (value && Date.parse(value) ? value : "");
+  const q = text(raw.q, SEARCH_MAX_LENGTH);
+  const tags = text(raw.tags, 2048);
+  const uploaderId = text(raw.uploaderId, 256);
+  const mimeType = text(raw.mimeType, 256);
+  const start = date(raw.start);
+  const end = date(raw.end);
 
   // Fetch search results, folder paths and uploader name (if uploaderId set). Rust parses
   // the raw URL filters the way parseSearchFilters did (empty and invalid values are ignored).

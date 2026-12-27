@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { AlertCircle, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
+import { formatBytes } from "@/lib/format";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/upload-limits";
 
 interface ReplaceFileDialogProps {
   isOpen: boolean;
@@ -35,8 +37,14 @@ export function ReplaceFileDialog({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      setFile(e.target.files[0]);
+      const picked = e.target.files[0];
+      if (picked.size > MAX_UPLOAD_BYTES) {
+        toast.error(`${picked.name} is larger than the ${MAX_UPLOAD_LABEL} upload limit.`);
+      } else {
+        setFile(picked);
+      }
     }
+    e.target.value = "";
   };
 
   const handleUpload = () => {
@@ -93,19 +101,18 @@ export function ReplaceFileDialog({
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Replace File Binary</DialogTitle>
+          <DialogTitle>Upload a new version</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* Warn about destructive replace */}
-          <div className="flex gap-3 p-4 rounded-lg bg-destructive/10 text-destructive text-sm border border-destructive/20">
+          <div className="flex gap-3 rounded-lg border bg-muted/50 p-4 text-sm">
             <AlertCircle className="size-5 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="font-semibold">Destructive Action</p>
-              <p className="text-destructive/90">
+              <p className="font-semibold">This replaces the current content</p>
+              <p className="text-muted-foreground">
                 You are about to upload new content for <strong>{fileName}</strong>.
-                Links and downloads will serve the new content. The current content is
-                kept in the Versions tab and can be restored at any time.
+                Links and downloads will serve the new content. The current content
+                moves to the Versions tab, which keeps only the most recent versions.
               </p>
             </div>
           </div>
@@ -118,7 +125,7 @@ export function ReplaceFileDialog({
               <UploadCloud className="size-8 text-muted-foreground mb-2" />
               <span className="text-sm font-medium">Click to select new file</span>
               <span className="text-xs text-muted-foreground mt-1">
-                Size cap 2 GiB
+                Up to {MAX_UPLOAD_LABEL}
               </span>
               <input
                 type="file"
@@ -134,7 +141,7 @@ export function ReplaceFileDialog({
                   {file.name}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {(file.size / 1024 / 1024).toFixed(2)} MB
+                  {formatBytes(file.size.toString())}
                 </span>
               </div>
               {isUploading && (
@@ -164,7 +171,7 @@ export function ReplaceFileDialog({
             onClick={handleUpload}
             disabled={!file || isUploading}
           >
-            {isUploading ? "Uploading..." : "Replace Binary"}
+            {isUploading ? "Uploading..." : "Replace content"}
           </Button>
         </DialogFooter>
       </DialogContent>

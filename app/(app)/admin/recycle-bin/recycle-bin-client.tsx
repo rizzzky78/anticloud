@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableEmpty } from "@/components/table-empty";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -97,6 +98,7 @@ export function RecycleBinClient({ initialFiles, initialCursor = null }: Recycle
   );
   const [searchTerm, setSearchTerm] = useState("");
   const [isPending, startTransition] = useTransition();
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   // Filter files by search term
   const filteredFiles = files.filter((f) =>
@@ -104,6 +106,7 @@ export function RecycleBinClient({ initialFiles, initialCursor = null }: Recycle
   );
 
   const handleRestore = (fileId: string, displayName: string) => {
+    setRestoringId(fileId);
     startTransition(async () => {
       try {
         unwrap(await recoverFile({ fileId }));
@@ -147,116 +150,110 @@ export function RecycleBinClient({ initialFiles, initialCursor = null }: Recycle
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredFiles.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="h-32 pt-8 text-center text-muted-foreground"
-                  >
-                    <div className="flex flex-col items-center justify-center space-y-1">
-                      <Trash2 className="size-8 text-muted-foreground/30 stroke-[1.5]" />
-                      <span className="text-sm font-medium">
-                        {searchTerm ? "No matching deleted files" : "Recycle bin is empty"}
-                      </span>
-                      <span className="text-xs text-muted-foreground/80">
-                        {!searchTerm
-                          ? "No soft-deleted files were found."
-                          : more.hasMore
-                            ? "Only the files loaded so far were searched."
-                            : "Try another file name."}
-                      </span>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredFiles.map((file) => {
-                  const remaining = getRemainingTime(file.deletedAt);
-                  return (
-                    <TableRow key={file.id}>
-                      <TableCell className="font-medium">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="hidden shrink-0 rounded border border-border/40 bg-muted/60 p-2 sm:block">
-                            <FileIcon className="size-4 text-muted-foreground" />
-                          </div>
-                          <div className="flex min-w-0 flex-col">
-                            <span className="truncate" title={file.displayName}>
-                              {file.displayName}
-                            </span>
-                            <span className="truncate font-mono text-xs font-normal text-muted-foreground">
-                              {file.mimeType}
-                            </span>
-                            <span className="truncate text-xs font-normal text-muted-foreground @3xl/main:hidden">
-                              {file.owner ? file.owner.name : "Unowned"}
-                              <span className="md:hidden">
-                                {" "}· {formatBytes(file.size)} · {remaining.text}
-                              </span>
-                            </span>
-                          </div>
+              {filteredFiles.map((file) => {
+                const remaining = getRemainingTime(file.deletedAt);
+                return (
+                  <TableRow key={file.id}>
+                    <TableCell className="font-medium">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="hidden shrink-0 rounded border border-border/40 bg-muted/60 p-2 sm:block">
+                          <FileIcon className="size-4 text-muted-foreground" />
                         </div>
-                      </TableCell>
-                      <TableCell className="hidden text-sm sm:table-cell">
-                        {formatBytes(file.size)}
-                      </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
-                        {formatDate(file.deletedAt)}
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <Badge
-                          variant={remaining.variant}
-                          className="gap-1 py-0.5 text-xs font-medium"
-                        >
-                          <Clock className="size-3" />
-                          {remaining.text}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground @3xl/main:table-cell">
-                        {file.owner ? (
-                          <div className="flex min-w-0 flex-col">
-                            <span className="truncate text-xs font-medium text-foreground">
-                              {file.owner.name}
-                            </span>
-                            <span className="truncate text-xs">
-                              {file.owner.email}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="italic text-xs">
-                            System / Unowned
+                        <div className="flex min-w-0 flex-col">
+                          <span className="truncate" title={file.displayName}>
+                            {file.displayName}
                           </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1">
-                        <PermanentDeleteButton
-                          fileId={file.id}
-                          displayName={file.displayName}
-                          onDeleted={removeFile}
-                        />
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() =>
-                            handleRestore(file.id, file.displayName)
-                          }
-                          disabled={isPending}
-                          aria-label={`Restore ${file.displayName}`}
-                          className="h-10 min-w-10 cursor-pointer gap-1.5 border-primary/20 px-2.5 text-primary hover:bg-primary/5 hover:text-primary sm:h-8"
-                        >
-                          {isPending ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <RotateCcw className="size-3.5" />
-                          )}
-                          <span className="hidden sm:inline">Restore</span>
-                        </Button>
+                          <span className="truncate font-mono text-xs font-normal text-muted-foreground">
+                            {file.mimeType}
+                          </span>
+                          <span className="truncate text-xs font-normal text-muted-foreground @3xl/main:hidden">
+                            {file.owner ? file.owner.name : "Unowned"}
+                            <span className="md:hidden">
+                              {" "}· {formatBytes(file.size)} · {remaining.text}
+                            </span>
+                          </span>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden text-sm sm:table-cell">
+                      {formatBytes(file.size)}
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground @5xl/main:table-cell">
+                      {formatDate(file.deletedAt)}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <Badge
+                        variant={remaining.variant}
+                        className="gap-1 py-0.5 text-xs font-medium"
+                      >
+                        <Clock className="size-3" />
+                        {remaining.text}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground @3xl/main:table-cell">
+                      {file.owner ? (
+                        <div className="flex min-w-0 flex-col">
+                          <span className="truncate text-xs font-medium text-foreground">
+                            {file.owner.name}
+                          </span>
+                          <span className="truncate text-xs">
+                            {file.owner.email}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="italic text-xs">
+                          System / Unowned
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1">
+                      <PermanentDeleteButton
+                        fileId={file.id}
+                        displayName={file.displayName}
+                        onDeleted={removeFile}
+                      />
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() =>
+                          handleRestore(file.id, file.displayName)
+                        }
+                        disabled={isPending}
+                        aria-label={`Restore ${file.displayName}`}
+                        className="h-10 min-w-10 cursor-pointer gap-1.5 border-primary/20 px-2.5 text-primary hover:bg-primary/5 hover:text-primary sm:h-8"
+                      >
+                        {isPending && restoringId === file.id ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="size-3.5" />
+                        )}
+                        <span className="hidden sm:inline">Restore</span>
+                      </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
+          {filteredFiles.length === 0 && (
+            <TableEmpty>
+              <div className="flex flex-col items-center justify-center space-y-1">
+                <Trash2 className="size-8 text-muted-foreground/30 stroke-[1.5]" />
+                <span className="text-sm font-medium">
+                  {searchTerm ? "No matching deleted files" : "Recycle bin is empty"}
+                </span>
+                <span className="text-xs text-muted-foreground/80">
+                  {!searchTerm
+                    ? "No soft-deleted files were found."
+                    : more.hasMore
+                      ? "Only the files loaded so far were searched."
+                      : "Try another file name."}
+                </span>
+              </div>
+            </TableEmpty>
+          )}
           {(more.hasMore || more.items.length > 0) && (
             <LoadMore
               hasMore={more.hasMore}

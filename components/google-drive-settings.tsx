@@ -61,7 +61,10 @@ export function GoogleDriveSettings() {
     getDriveStatus()
       .then(unwrap)
       .then(setStatus)
-      .catch(() => setStatus(null))
+      .catch((err: unknown) => {
+        console.error("Failed to load the Google Drive status", err);
+        setStatus(null);
+      })
       .finally(() => setLoaded(true));
   }, []);
 
@@ -96,7 +99,25 @@ export function GoogleDriveSettings() {
     );
   }
 
-  if (!status?.enabled) {
+  if (!status) {
+    return (
+      <Card size="sm" className={CARD_CLASS} role="alert">
+        <CardHeader>
+          <CardTitle>Google Drive</CardTitle>
+          <CardDescription>
+            The status of the connection could not be loaded. Nothing was changed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" size="sm" onClick={load}>
+            Try again
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!status.enabled) {
     return (
       <Card size="sm" className={`${CARD_CLASS} py-0`}>
         <Empty className="p-8 sm:p-10">
@@ -152,7 +173,8 @@ export function GoogleDriveSettings() {
     setBusy(true);
     try {
       const { queued } = unwrap(await retryFailedDriveSyncs());
-      toast.success(`Retrying ${queued} file${queued === 1 ? "" : "s"}`);
+      if (queued > 0) toast.success(`Retrying ${queued} file${queued === 1 ? "" : "s"}`);
+      else toast.info("Every failed file is already waiting for its next try");
       load();
     } catch (err) {
       toast.error(errorMessage(err, "Failed to retry"));

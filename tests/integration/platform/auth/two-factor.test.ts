@@ -63,7 +63,7 @@ describe("auth: two-factor (TOTP + backup codes)", () => {
     expect(new URL(totpURI).searchParams.get("issuer")).toBe("Anticloud");
     expect(backupCodes).toHaveLength(10);
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).twoFactorEnabled).toBe(false);
-    expect(await db.auditLog.count({ where: { action: "auth.2fa_enable", actorId: user.id } })).toBe(1);
+    expect(await db.auditLog.count({ where: { action: "auth.2fa_enable", actorId: user.id } })).toBe(0);
 
     // The stored secret is encrypted, never the raw value from the URI.
     const row = await db.twoFactor.findFirstOrThrow({ where: { userId: user.id } });
@@ -78,7 +78,7 @@ describe("auth: two-factor (TOTP + backup codes)", () => {
     const ok = await authPostJson("/two-factor/verify-totp", { code: totpCode(secret) });
     expect(ok.status).toBe(200);
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).twoFactorEnabled).toBe(true);
-    expect(await db.auditLog.count({ where: { action: "auth.2fa_verified", actorId: user.id } })).toBe(1);
+    expect(await db.auditLog.count({ where: { action: "auth.2fa_enable", actorId: user.id } })).toBe(1);
     expect(await db.auditLog.count({ where: { action: "auth.2fa_failed" } })).toBeGreaterThanOrEqual(1);
   });
 

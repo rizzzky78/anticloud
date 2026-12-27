@@ -122,7 +122,7 @@ export function FileTags({
         </h3>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 items-center">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
         {tags.map((tag) => (
           <Badge
             key={tag}

@@ -373,15 +373,15 @@ test.describe("member routes", () => {
 
     await page.goto(`/files/${ids.csv}`);
     await page.getByRole("button", { name: "More file actions" }).click();
-    await page.getByRole("menuitem", { name: "Replace Binary" }).click();
-    const replace = page.getByRole("dialog", { name: "Replace File Binary" });
+    await page.getByRole("menuitem", { name: "Upload new version" }).click();
+    const replace = page.getByRole("dialog", { name: "Upload a new version" });
     await expect(replace).toBeVisible();
     await snap(page, info, {
       id: "24-detail-replace-dialog",
       route: "/files/[id]",
       as: "member",
-      section: "Dialog: Replace File Binary",
-      asserts: ["Destructive Action warning naming Budget 2026.csv", "current content kept in the Versions tab", "Click to select new file (size cap 2 GiB)", "Replace Binary disabled until a file is chosen"],
+      section: "Dialog: Upload a new version",
+      asserts: ["warning that the content is replaced, naming Budget 2026.csv", "current content kept in the Versions tab", "Click to select new file (size cap 2 GB)", "Replace content disabled until a file is chosen"],
     }, { fullPage: false });
     await page.keyboard.press("Escape");
 
