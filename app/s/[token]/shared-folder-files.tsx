@@ -4,11 +4,13 @@ import Link from "next/link";
 import { Download, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ArchivePreview } from "@/components/archive-preview";
 import { MimeIcon } from "@/components/file-list-types";
 import { AudioPlayer, ImageViewer, VideoPlayer } from "@/components/file-media-viewer";
 import { FileViewer, ViewerFallback, usePreviewParam, viewerLinkClick } from "@/components/file-viewer";
 import { LocalDate } from "@/components/relative-date";
 import { formatBytes } from "@/lib/format";
+import { canOpenArchive } from "@/lib/preview-kind";
 
 export interface SharedFolderFile {
   id: string;
@@ -35,7 +37,8 @@ interface SharedFolderFilesProps {
 
 /**
  * File rows of a FOLDER share link plus the slide viewer over them. Previews
- * use the uncounted `?preview=1` share endpoint; downloads stay counted.
+ * use the uncounted `?preview=1` share endpoint; downloads stay counted, and so does opening an
+ * archive, which hands over the whole file.
  */
 export function SharedFolderFiles({ token, files, canDownload, usedUp }: SharedFolderFilesProps) {
   const viewer = usePreviewParam();
@@ -135,6 +138,17 @@ export function SharedFolderFiles({ token, files, canDownload, usedUp }: SharedF
                 />
               );
             default:
+              if (canDownload && canOpenArchive(f.mimeType, f.displayName, f.size)) {
+                return (
+                  <ArchivePreview
+                    src={contentUrl(f.id)}
+                    name={f.displayName}
+                    size={f.size}
+                    fill
+                    countsAsDownload
+                  />
+                );
+              }
               return (
                 <ViewerFallback
                   file={f}

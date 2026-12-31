@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SharedFileView } from "@/app/s/[token]/shared-file-view";
 import { formatDate } from "@/lib/format";
 
@@ -44,6 +45,8 @@ function renderView(props: Partial<Omit<Props, "file">> & Partial<SharedFile> = 
 }
 
 describe("<SharedFileView>", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("shows name, size and type with a download link", () => {
     renderView();
     expect(screen.getByText("report.pdf")).toBeInTheDocument();
@@ -125,9 +128,30 @@ describe("<SharedFileView>", () => {
   });
 
   it("offers only the download for non-previewable files when allowed", () => {
-    const { container } = renderView({ mimeType: "application/zip", displayName: "a.zip", previewKind: null });
+    const { container } = renderView({ mimeType: "application/x-msdownload", displayName: "a.exe", previewKind: null });
+    expect(screen.queryByRole("button", { name: "Open archive" })).not.toBeInTheDocument();
     expect(container.querySelector("iframe, img, video, audio")).toBeNull();
     expect(screen.getByRole("link", { name: "Download" })).toBeInTheDocument();
     expect(screen.queryByText(/cannot be previewed/)).not.toBeInTheDocument();
+  });
+
+  it("opens an archive through the counted download, only after the visitor agrees", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 410 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderView({ mimeType: "application/zip", displayName: "a.zip", previewKind: null, downloadsLeft: 1 });
+    expect(screen.getByText(/counts as one download of this link/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Open archive" }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/s/tok123", expect.anything());
+    expect(await screen.findByText("This link has ended, or its downloads are used up.")).toBeInTheDocument();
+  });
+
+  it("does not offer to open an archive without downloads or when it is blocked", () => {
+    const zip = { mimeType: "application/zip", displayName: "a.zip", previewKind: null };
+    for (const props of [{ allowDownload: false }, { downloadsLeft: 0 }, { blocked: true }]) {
+      const { unmount } = renderView({ ...zip, ...props });
+      expect(screen.queryByRole("button", { name: "Open archive" })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

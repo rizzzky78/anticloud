@@ -94,6 +94,11 @@ export const PREVIEW_MAX_BYTES: Record<FilePreviewKind, number> = {
   archive: ARCHIVE_MAX_BYTES,
 };
 
+/** True for an archive small enough to open in the browser. */
+export function canOpenArchive(mimeType: string, name: string, size: number | string): boolean {
+  return previewKindFor(mimeType, name) === "archive" && Number(size) <= ARCHIVE_MAX_BYTES;
+}
+
 export function fileExtension(name: string): string {
   const base = name.toLowerCase().split(/[\\/]/).pop() ?? "";
   /** Names without a dot ("Dockerfile", "Makefile") match whole, dotfiles (".env") without the dot. */

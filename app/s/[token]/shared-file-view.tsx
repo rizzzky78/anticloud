@@ -2,10 +2,12 @@ import { Clock, Download, Eye, ShieldAlert, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ArchivePreview } from "@/components/archive-preview";
 import { MimeIcon } from "@/components/file-list-types";
 import { ImageViewer, VideoPlayer, AudioPlayer } from "@/components/file-media-viewer";
 import { LocalDate } from "@/components/relative-date";
 import { formatBytes } from "@/lib/format";
+import { canOpenArchive } from "@/lib/preview-kind";
 import type { components } from "@/lib/api/schema";
 
 interface SharedFileViewProps {
@@ -43,6 +45,9 @@ export function SharedFileView({
   /** The owner allows downloads, but the link's limit is spent. */
   const usedUp = allowDownload && downloadsLeft !== null && downloadsLeft <= 0;
   const canDownload = allowDownload && !usedUp;
+  /** Opening an archive hands over the whole file, so it needs, and counts as, a download. */
+  const isArchive =
+    !blocked && !kind && canDownload && canOpenArchive(file.mimeType, file.displayName, file.size);
 
   return (
     <Card className="w-full max-w-3xl">
@@ -96,6 +101,9 @@ export function SharedFileView({
               />
             )}
           </div>
+        )}
+        {isArchive && (
+          <ArchivePreview src={contentUrl} name={file.displayName} size={file.size} countsAsDownload />
         )}
         {blocked && (
           <p className="flex items-center justify-center gap-2 rounded-lg border bg-muted/40 p-4 text-center text-sm text-muted-foreground">

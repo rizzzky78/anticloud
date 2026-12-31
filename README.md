@@ -108,6 +108,7 @@ A few design rules fall out of this:
   query, not in memory.
 - **Archive viewer** — open a ZIP, TAR or GZIP file in the browser, look through its
   folders and download only the files you need. Nothing is unpacked on the server.
+  On a share link this needs downloads to be allowed and counts as one download.
 - **Bulk download** — select many files and get a single ZIP. Each file's access
   is re-validated individually; excluded files are listed (with the reason) in a
   `manifest.txt` inside the archive. Large selections run as a background job and

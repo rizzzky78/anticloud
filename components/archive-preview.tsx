@@ -32,13 +32,16 @@ interface ArchivePreviewProps {
   size: number | string;
   /** Fill the parent's height instead of using the default capped height. */
   fill?: boolean;
+  /** `src` is a share link's download, which its owner may have limited: say so before loading it. */
+  countsAsDownload?: boolean;
 }
 
 type State =
   | { status: "ask" }
   /** `loaded` is null once every byte is here and the contents are being listed. */
   | { status: "loading"; loaded: number | null }
-  | { status: "error"; message: string }
+  /** `canRetry`: loading it again may help, unlike for a file that is not a readable archive. */
+  | { status: "error"; message: string; canRetry: boolean }
   | { status: "ready"; entries: ArchiveEntry[] };
 
 /** Rows a folder shows at once; the rest follow on request. */
@@ -54,7 +57,7 @@ const totalSize = (entries: Iterable<ArchiveEntry>) => {
  * Opens an archive inside the browser. Nothing is fetched until the visitor agrees; the bytes
  * then stay in this tab, where they are listed and unpacked, and go away with the view.
  */
-export function ArchivePreview({ src, name, size, fill }: ArchivePreviewProps) {
+export function ArchivePreview({ src, name, size, fill, countsAsDownload = false }: ArchivePreviewProps) {
   const [state, setState] = useState<State>({ status: "ask" });
   const abortRef = useRef<AbortController | null>(null);
   if (useChanged(src)) setState({ status: "ask" });
@@ -65,8 +68,10 @@ export function ArchivePreview({ src, name, size, fill }: ArchivePreviewProps) {
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ status: "loading", loaded: 0 });
+    let isLoaded = false;
     try {
       const res = await fetch(src, { signal: controller.signal, credentials: "same-origin" });
+      if (res.status === 410) throw new ArchiveError("This link has ended, or its downloads are used up.");
       if (!res.ok || !res.body) throw new ArchiveError("The archive could not be loaded.");
       let shown = 0;
       const counted = res.body.pipeThrough(
@@ -79,6 +84,7 @@ export function ArchivePreview({ src, name, size, fill }: ArchivePreviewProps) {
       );
       const archive = await new Response(counted).blob();
       if (controller.signal.aborted) return;
+      isLoaded = true;
       setState({ status: "loading", loaded: null });
       const entries = await openArchive(archive, name);
       if (!controller.signal.aborted) setState({ status: "ready", entries });
@@ -88,6 +94,7 @@ export function ArchivePreview({ src, name, size, fill }: ArchivePreviewProps) {
       setState({
         status: "error",
         message: error instanceof ArchiveError ? error.message : "The archive could not be opened.",
+        canRetry: !isLoaded,
       });
     }
   };
@@ -104,9 +111,12 @@ export function ArchivePreview({ src, name, size, fill }: ArchivePreviewProps) {
     return (
       <div className="flex w-full flex-col items-center gap-3">
         <PreviewStatus state="error">{state.message}</PreviewStatus>
-        <Button variant="outline" size="sm" onClick={open}>
-          Try again
-        </Button>
+        {/* Back to the question: on a share link, another try is another download. */}
+        {state.canRetry && (
+          <Button variant="outline" size="sm" onClick={() => setState({ status: "ask" })}>
+            Try again
+          </Button>
+        )}
       </div>
     );
   }
@@ -128,6 +138,7 @@ export function ArchivePreview({ src, name, size, fill }: ArchivePreviewProps) {
             <p className="max-w-sm text-xs text-pretty text-muted-foreground">
               {formatBytes(String(size))} will be loaded into this tab, so you can look inside and download only the
               files you need. It is unpacked on your device, not on the server.
+              {countsAsDownload && " Each time you open it counts as one download of this link."}
             </p>
           </div>
           <Button size="sm" onClick={open}>
