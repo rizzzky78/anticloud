@@ -215,6 +215,32 @@ describe("<FileList>", () => {
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:zip");
   });
 
+  it("is read-only in the public browser and zips a selection without the bulk endpoint", async () => {
+    Object.assign(window.URL, { createObjectURL: vi.fn(() => "blob:zip"), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    fetchMock.mockImplementation(async () => new Response("content"));
+    vi.mocked(toast.loading).mockReturnValue("p" as never);
+    const open = fileEntry({ id: "o", displayName: "open.txt", canManage: false, starred: false });
+    const locked = fileEntry({ id: "l", displayName: "locked.txt", canManage: false, locked: true, hasPassword: true });
+    const { user } = renderList({
+      buckets: [{ key: "today", label: "Today", files: [open, locked] }],
+      subfolders: ["/docs"],
+      canUpload: false,
+      publicView: true,
+    });
+    expect(screen.getByRole("link", { name: "open.txt" })).toHaveAttribute("href", "/public/o");
+    expect(screen.getByRole("link", { name: "docs" })).toHaveAttribute("href", "/public?folderPath=%2Fdocs");
+    expect(screen.queryByRole("button", { name: "Star" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select open.txt" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select locked.txt" }));
+    await user.click(screen.getByRole("button", { name: "Download selected files" }));
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith("Download ready, 1 left out", expect.objectContaining({ id: "p" })),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/files/o?download=1"]);
+    expect(click).toHaveBeenCalled();
+  });
+
   it("enqueues an async archive job for large selections", async () => {
     fetchMock.mockResolvedValue(Response.json({ async: true, jobId: "job-1" }));
     vi.mocked(getJob).mockResolvedValue(

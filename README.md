@@ -106,6 +106,8 @@ A few design rules fall out of this:
 - **Date-grouped browsing** — list views are bucketed server-side into _Today,
   Yesterday, This Week, This Month_, then by calendar month — computed in the
   query, not in memory.
+- **Archive viewer** — open a ZIP, TAR or GZIP file in the browser, look through its
+  folders and download only the files you need. Nothing is unpacked on the server.
 - **Bulk download** — select many files and get a single ZIP. Each file's access
   is re-validated individually; excluded files are listed (with the reason) in a
   `manifest.txt` inside the archive. Large selections run as a background job and

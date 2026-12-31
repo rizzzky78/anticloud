@@ -290,15 +290,20 @@ test.describe("sharing: public files", () => {
   test("public files are listed on /public and viewable without an account", async ({ page, browser }) => {
     const name = `public-${uid()}.txt`;
     const content = `everyone can read ${uid()}`;
-    const { id } = await apiUpload(page.request, test.info(), { name, content, visibility: "PUBLIC", folderPath: `/pub-${uid()}` });
+    const folder = `pub-${uid()}`;
+    const { id } = await apiUpload(page.request, test.info(), { name, content, visibility: "PUBLIC", folderPath: `/${folder}` });
     const priv = await apiUpload(page.request, test.info(), { name: `private-${uid()}.txt`, folderPath: `/pub-${uid()}` });
 
     const ctx = await anonymousContext(browser);
     const anon = await ctx.newPage();
     await anon.goto("/public");
     await expect(anon.getByRole("heading", { name: "Public files" })).toBeVisible();
-    await anon.getByRole("link", { name }).click();
-    await expect(anon).toHaveURL(new RegExp(`/public/${id}`));
+    await anon.getByRole("link", { name: folder }).click();
+    await expect(anon).toHaveURL(new RegExp(`/public\\?folderPath=%2F${folder}`));
+    await expect(anon.getByRole("link", { name })).toHaveAttribute("href", `/public/${id}`);
+    await anon.getByRole("link", { name }).dblclick();
+    await expect(anon.getByRole("dialog", { name })).toBeVisible();
+    await anon.goto(`/public/${id}`);
     await expect(anon.getByText(name).first()).toBeVisible();
     const res = await appGet(anon, `/api/files/${id}?download=1`);
     expect(res.text()).toBe(content);

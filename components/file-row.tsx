@@ -35,6 +35,7 @@ import {
   Download,
   Edit2,
   FolderInput,
+  Info,
   Eye,
   RefreshCw,
   Trash2,
@@ -78,6 +79,8 @@ interface FileRowProps {
   isTabStop?: boolean;
   onItemFocus?: () => void;
   onStarChange?: (starred: boolean) => void;
+  /** Row of the public browser: details on `/public/[id]`, nothing that needs an account. */
+  publicView?: boolean;
 }
 
 export function FileRow({
@@ -94,7 +97,9 @@ export function FileRow({
   isTabStop = false,
   onItemFocus,
   onStarChange,
+  publicView = false,
 }: FileRowProps) {
+  const detailHref = `${publicView ? "/public" : "/files"}/${file.id}`;
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
   const [isVisibilityOpen, setIsVisibilityOpen] = useState(false);
@@ -141,7 +146,10 @@ export function FileRow({
   };
 
   /** Why the antivirus gate withholds this file's bytes from the viewer, if it does. */
-  const downloadBlockedReason = scanBlockReason(file.contentBlocked, file.scanStatus);
+  const scanReason = scanBlockReason(file.contentBlocked, file.scanStatus);
+  /** Visitors of the public browser learn that a file is withheld, not why. */
+  const downloadBlockedReason =
+    publicView && scanReason ? "This file is not available for download right now" : scanReason;
 
   const dropdownMenuItems = (
     <>
@@ -153,7 +161,7 @@ export function FileRow({
           true,
           downloadBlockedReason,
         )
-      ) : (
+      ) : publicView && file.locked ? null : (
         <DropdownMenuItem asChild>
           <a
             href={`/api/files/${file.id}?download=1`}
@@ -165,8 +173,16 @@ export function FileRow({
         </DropdownMenuItem>
       )}
       <DropdownMenuItem asChild>
-        <Link href={`/files/${file.id}`} className="flex items-center w-full">
-          <Settings className="size-4 mr-2 text-muted-foreground" /> Configure
+        <Link href={detailHref} className="flex items-center w-full">
+          {publicView ? (
+            <>
+              <Info className="size-4 mr-2 text-muted-foreground" /> {file.locked ? "Unlock" : "Details"}
+            </>
+          ) : (
+            <>
+              <Settings className="size-4 mr-2 text-muted-foreground" /> Configure
+            </>
+          )}
         </Link>
       </DropdownMenuItem>
       {userCanManage && (
@@ -225,7 +241,6 @@ export function FileRow({
     </>
   );
 
-  const detailHref = `/files/${file.id}`;
   /**
    * The name stays a real link (middle-click / "open in new tab"), but a
    * primary click only selects: the row handles it, a double-click opens.
@@ -305,7 +320,7 @@ export function FileRow({
               >
                 {file.displayName}
               </Link>
-              <ScanStatusBadge status={file.scanStatus} />
+              {!publicView && <ScanStatusBadge status={file.scanStatus} />}
             </div>
             <span className="truncate text-xs text-muted-foreground">
               {formatBytes(file.size)}
@@ -386,14 +401,14 @@ export function FileRow({
               >
                 {file.displayName}
               </Link>
-              <ScanStatusBadge status={file.scanStatus} />
+              {!publicView && <ScanStatusBadge status={file.scanStatus} />}
             </div>
             <span className="truncate text-xs font-normal text-muted-foreground sm:hidden">
               {formatBytes(file.size)} · <RelativeDate iso={file.createdAt} />
               {file.visibility === "PUBLIC" && " · Public"}
             </span>
           </div>
-          {file.starred !== undefined && (
+          {!publicView && file.starred !== undefined && (
             <StarButton
               fileId={file.id}
               initialStarred={file.starred}

@@ -235,19 +235,24 @@ export function ViewerFallback({
 
 /**
  * Viewer for signed-in listings: in-app previews from `/api/files/[id]`, a
- * Details link to `/files/[id]` and a Download action.
+ * Details link to `/files/[id]` and a Download action. The public browser uses it too, with
+ * details on `/public/[id]`.
  */
 export function AppFileViewer({
   files,
   viewer,
   onReachEnd,
+  publicView = false,
 }: {
   files: ViewerFile[];
   /** The listing's `usePreviewParam()`, shared so open/close pair up in history. */
   viewer: ReturnType<typeof usePreviewParam>;
   onReachEnd?: () => void;
+  /** Opened from the public browser, which needs no account. */
+  publicView?: boolean;
 }) {
   const { openId, navigate, close } = viewer;
+  const detailHref = (id: string) => `${publicView ? "/public" : "/files"}/${id}`;
 
   return (
     <FileViewer
@@ -270,7 +275,8 @@ export function AppFileViewer({
               <TooltipContent>Download</TooltipContent>
             </Tooltip>
           )}
-          {!f.locked && !f.contentBlocked && canPreview(f.mimeType, f.displayName, f.size) && (
+          {/* The standalone viewer asks for a session. */}
+          {!publicView && !f.locked && !f.contentBlocked && canPreview(f.mimeType, f.displayName, f.size) && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" asChild>
@@ -283,7 +289,7 @@ export function AppFileViewer({
             </Tooltip>
           )}
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/files/${f.id}`}>
+            <Link href={detailHref(f.id)}>
               <Info />
               <span className="hidden sm:inline">Details</span>
             </Link>
@@ -291,7 +297,15 @@ export function AppFileViewer({
         </>
       )}
       renderContent={(f) =>
-        f.contentBlocked ? (
+        f.contentBlocked && publicView ? (
+          /** Visitors learn that a file is withheld, not why. */
+          <ViewerFallback
+            file={f}
+            locked
+            title="Not available"
+            hint="This file is not available for download right now."
+          />
+        ) : f.contentBlocked ? (
           <ViewerFallback
             file={f}
             locked
@@ -307,7 +321,7 @@ export function AppFileViewer({
             }
           >
             <Button asChild size="sm">
-              <Link href={`/files/${f.id}`}>Open details</Link>
+              <Link href={detailHref(f.id)}>Open details</Link>
             </Button>
           </ViewerFallback>
         ) : f.locked ? (
@@ -318,7 +332,7 @@ export function AppFileViewer({
             hint="Unlock it on its details page to preview or download it."
           >
             <Button asChild size="sm">
-              <Link href={`/files/${f.id}`}>Open details</Link>
+              <Link href={detailHref(f.id)}>Open details</Link>
             </Button>
           </ViewerFallback>
         ) : canPreview(f.mimeType, f.displayName, f.size) ? (
@@ -335,7 +349,7 @@ export function AppFileViewer({
               </a>
             </Button>
             <Button asChild size="sm" variant="outline">
-              <Link href={`/files/${f.id}`}>Open details</Link>
+              <Link href={detailHref(f.id)}>Open details</Link>
             </Button>
           </ViewerFallback>
         )

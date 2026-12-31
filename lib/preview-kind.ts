@@ -13,7 +13,8 @@ export type FilePreviewKind =
   | "markdown"
   | "docx"
   | "sheet"
-  | "slides";
+  | "slides"
+  | "archive";
 
 const TEXT_EXTENSIONS = new Set([
   "txt", "rst", "log", "json", "jsonc", "json5", "xml",
@@ -31,6 +32,8 @@ const MARKDOWN_TYPES = new Set(["text/markdown", "text/x-markdown"]);
 const DOCX_EXTENSIONS = new Set(["docx", "docm", "dotx", "dotm"]);
 const SHEET_EXTENSIONS = new Set(["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"]);
 const SLIDES_EXTENSIONS = new Set(["pptx", "ppsx", "pptm"]);
+
+const ARCHIVE_EXTENSIONS = new Set(["zip", "tar", "tgz", "gz"]);
 
 const DOCX_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -61,11 +64,21 @@ const TEXT_TYPES = new Set([
   "application/toml",
   "application/sql",
 ]);
+const ARCHIVE_TYPES = new Set([
+  "application/zip",
+  "application/x-zip-compressed",
+  "application/x-tar",
+  "application/gzip",
+  "application/x-gzip",
+]);
 // Raster images the browser decodes; SVG renders safely through <img>.
 const IMAGE_TYPES = new Set([
   "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
   "image/bmp", "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml",
 ]);
+
+/** Largest archive opened in the browser, and the most it may unpack to: both sit in the tab's memory. */
+export const ARCHIVE_MAX_BYTES = 1024 * 1024 * 1024;
 
 /** Largest file each viewer will load in the browser. */
 export const PREVIEW_MAX_BYTES: Record<FilePreviewKind, number> = {
@@ -78,6 +91,7 @@ export const PREVIEW_MAX_BYTES: Record<FilePreviewKind, number> = {
   docx: 30 * 1024 * 1024,
   sheet: 20 * 1024 * 1024,
   slides: 50 * 1024 * 1024,
+  archive: ARCHIVE_MAX_BYTES,
 };
 
 export function fileExtension(name: string): string {
@@ -96,6 +110,7 @@ export function previewKindFor(mimeType: string, name: string): FilePreviewKind 
   if (SLIDES_TYPES.has(t) || SLIDES_EXTENSIONS.has(ext)) return "slides";
   if (MARKDOWN_TYPES.has(t) || MARKDOWN_EXTENSIONS.has(ext)) return "markdown";
   if (TEXT_EXTENSIONS.has(ext)) return "text";
+  if (ARCHIVE_TYPES.has(t) || ARCHIVE_EXTENSIONS.has(ext)) return "archive";
 
   if (IMAGE_TYPES.has(t)) return "image";
   if (t.startsWith("video/")) return "video";

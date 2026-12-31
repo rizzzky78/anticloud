@@ -41,6 +41,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useJobs } from "@/components/jobs-context";
 import { bulkSoftDeleteFiles } from "@/actions/file-config";
 import { errorMessage, unwrap } from "@/lib/result";
+import { formatBytes } from "@/lib/format";
+import { saveItemsAsZip } from "@/lib/image-tools/save";
 import { toast } from "sonner";
 import { useInfiniteList, type PageResult } from "@/hooks/use-infinite-list";
 import { LoadMore } from "@/components/load-more";
@@ -72,6 +74,8 @@ interface FileListProps {
   pageUrl?: string;
   /** Unstarred files leave the list (the Starred page). */
   starredOnly?: boolean;
+  /** The public browser: read-only, no account needed, links stay under `/public`. */
+  publicView?: boolean;
 }
 
 /** A loaded row plus the section it is shown under. */
@@ -82,6 +86,8 @@ const NO_BUCKETS: FileBucket[] = [];
 /** Server limits: bulkSoftDeleteFiles (per call) and /api/files/bulk-download. */
 const BULK_DELETE_CHUNK = 200;
 const BULK_DOWNLOAD_MAX = 1000;
+/** A public selection is zipped in the tab's memory; same size as the server's direct ZIP. */
+const PUBLIC_DOWNLOAD_MAX_BYTES = 500 * 1024 * 1024;
 
 function flattenBuckets(buckets: FileBucket[]): ListedFile[] {
   return buckets.flatMap((b) =>
@@ -121,6 +127,7 @@ export function FileList({
   nextCursor = null,
   pageUrl,
   starredOnly = false,
+  publicView = false,
 }: FileListProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -160,6 +167,55 @@ export function FileList({
     });
   };
 
+  /**
+   * The bulk endpoint needs an account, so the browser fetches the files and builds the ZIP.
+   * Each one goes through the same access, password and antivirus checks as a single download.
+   */
+  const handlePublicDownload = async () => {
+    const chosen = ordered.filter((f) => selectedIds.has(f.id));
+    if (chosen.reduce((total, f) => total + Number(f.size), 0) > PUBLIC_DOWNLOAD_MAX_BYTES) {
+      toast.error(
+        `Select at most ${formatBytes(String(PUBLIC_DOWNLOAD_MAX_BYTES))} to download at once`,
+      );
+      return;
+    }
+    setIsDownloading(true);
+    const toastId = toast.loading(
+      `Preparing ${chosen.length} ${chosen.length === 1 ? "file" : "files"}...`,
+    );
+    try {
+      const skipped = await saveItemsAsZip(
+        chosen.map((f) => ({
+          relativeDir: "",
+          name: f.displayName,
+          lastModified: new Date(f.createdAt),
+          read: async () => {
+            if (f.locked || f.contentBlocked) return null;
+            const res = await fetch(`/api/files/${f.id}?download=1`);
+            return res.ok ? res : null;
+          },
+        })),
+        "public-files.zip",
+      );
+      const reason = "Password-protected or unavailable files can't be included.";
+      if (skipped === chosen.length) {
+        toast.error("None of the selected files could be downloaded", { id: toastId, description: reason });
+        return;
+      }
+      if (skipped > 0) {
+        toast.warning(`Download ready, ${skipped} left out`, { id: toastId, description: reason });
+      } else {
+        toast.success("Download ready", { id: toastId });
+      }
+      clearSelection();
+    } catch (err) {
+      console.error("[file-list] public download failed:", err);
+      toast.error("Failed to download files", { id: toastId });
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   const handleBulkDownload = async () => {
     if (selectedIds.size === 0) return;
     if (selectedIds.size > BULK_DOWNLOAD_MAX) {
@@ -168,6 +224,7 @@ export function FileList({
       );
       return;
     }
+    if (publicView) return handlePublicDownload();
     setIsDownloading(true);
     const toastId = toast.loading(
       `Preparing bulk download for ${selectedIds.size} files...`,
@@ -386,7 +443,9 @@ export function FileList({
           description={
             canUpload
               ? "Upload a file or create a folder to get started."
-              : "You can view this folder, but not add files to it."
+              : publicView
+                ? "Nothing in this folder is shared publicly."
+                : "You can view this folder, but not add files to it."
           }
         >
           {canUpload && (
@@ -396,12 +455,18 @@ export function FileList({
           )}
         </EmptyState>
 
-        <UploadDialog
-          isOpen={isUploadOpen}
-          onOpenChange={setIsUploadOpen}
-          currentFolderPath={currentFolderPath}
+        {canUpload && (
+          <UploadDialog
+            isOpen={isUploadOpen}
+            onOpenChange={setIsUploadOpen}
+            currentFolderPath={currentFolderPath}
+          />
+        )}
+        <FileListShortcutsDialog
+          open={isShortcutsOpen}
+          onOpenChange={setIsShortcutsOpen}
+          readOnly={publicView}
         />
-        <FileListShortcutsDialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen} />
       </div>
     );
   }
@@ -501,7 +566,7 @@ export function FileList({
               return (
                 <Link
                   key={path}
-                  href={folderHref(path, searchParams)}
+                  href={folderHref(path, searchParams, publicView ? "/public" : "/files")}
                   className="flex min-h-12 min-w-0 items-center gap-3 rounded-xl border bg-card p-2.5 shadow-xs transition-colors outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 active:bg-muted/60 sm:p-3"
                 >
                   <div className="shrink-0 rounded border border-border/50 bg-muted p-2 text-muted-foreground">
@@ -589,6 +654,7 @@ export function FileList({
                         isTabStop={file.id === tabStopId}
                         onItemFocus={() => setFocusedId(file.id)}
                         onStarChange={onStarChange}
+                        publicView={publicView}
                       />
                     ))}
                   </TableBody>
@@ -612,6 +678,7 @@ export function FileList({
                     isTabStop={file.id === tabStopId}
                     onItemFocus={() => setFocusedId(file.id)}
                     onStarChange={onStarChange}
+                    publicView={publicView}
                   />
                 ))}
               </div>
@@ -639,15 +706,22 @@ export function FileList({
         files={ordered}
         viewer={viewer}
         onReachEnd={more.hasMore ? more.loadMore : undefined}
+        publicView={publicView}
       />
 
-      <UploadDialog
-        isOpen={isUploadOpen}
-        onOpenChange={setIsUploadOpen}
-        currentFolderPath={currentFolderPath}
-      />
+      {canUpload && (
+        <UploadDialog
+          isOpen={isUploadOpen}
+          onOpenChange={setIsUploadOpen}
+          currentFolderPath={currentFolderPath}
+        />
+      )}
 
-      <FileListShortcutsDialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen} />
+      <FileListShortcutsDialog
+        open={isShortcutsOpen}
+        onOpenChange={setIsShortcutsOpen}
+        readOnly={publicView}
+      />
 
       {renameTarget && (
         <RenameDialog

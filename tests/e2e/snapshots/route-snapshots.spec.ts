@@ -164,8 +164,8 @@ test.describe("anonymous routes", () => {
     const page = await ctx.newPage();
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.goto("/public");
-    await expect(heading(page, "Public files")).toBeVisible();
+    await page.goto("/public?folderPath=%2FPublic");
+    await expect(heading(page, "Public")).toBeVisible();
     const publicLink = page.getByRole("link", { name: /^Press kit/ }).first();
     await expect(publicLink).toBeVisible();
     await snap(page, info, {
@@ -173,7 +173,7 @@ test.describe("anonymous routes", () => {
       route: "/public",
       as: "anonymous",
       section: "Public file listing for guests",
-      asserts: ["heading Public files", "the member's PUBLIC file is listed", "no sign-in required"],
+      asserts: ["heading is the folder name", "the member's PUBLIC file is listed", "no sign-in required"],
     });
 
     await page.goto(`/public/${ids.public}`);

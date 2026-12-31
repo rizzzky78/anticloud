@@ -45,6 +45,9 @@ const STATUS_CODES: Record<number, AppErrorCode> = {
   429: "RATE_LIMITED",
 };
 
+/** Request headers of a call answered as for an anonymous visitor, whoever is signed in. */
+export const ANONYMOUS = { cookie: "" };
+
 /** Forward the caller's identity and trace headers to Rust. */
 const forwardCaller: Middleware = {
   async onRequest({ request }) {
@@ -58,7 +61,7 @@ const forwardCaller: Middleware = {
     const host = incoming.get("x-forwarded-host") ?? incoming.get("host");
     /** Share-link access logs record the visitor's browser, not this server's fetch. */
     const userAgent = incoming.get("user-agent");
-    if (cookie) request.headers.set("cookie", cookie);
+    if (cookie && !request.headers.has("cookie")) request.headers.set("cookie", cookie);
     if (clientIp) request.headers.set(CLIENT_IP_HEADER, clientIp);
     if (host) request.headers.set("x-forwarded-host", host);
     if (userAgent) request.headers.set("user-agent", userAgent);

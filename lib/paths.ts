@@ -21,14 +21,18 @@ export function normalizeFolderPath(input: string): string | null {
   return "/" + segments.join("/");
 }
 
-/** Link to a folder in the file browser, keeping the sort chosen in the current address. */
-export function folderHref(path: string, current: Pick<URLSearchParams, "get">): string {
+/** Link to a folder in the file browser (or the public one), keeping the sort chosen in the current address. */
+export function folderHref(
+  path: string,
+  current: Pick<URLSearchParams, "get">,
+  base: "/files" | "/public" = "/files",
+): string {
   const params = new URLSearchParams({ folderPath: path });
   for (const key of ["sort", "dir"]) {
     const value = current.get(key);
     if (value) params.set(key, value);
   }
-  return `/files?${params.toString()}`;
+  return `${base}?${params.toString()}`;
 }
 
 /** Zod schema producing a normalized folder path. */

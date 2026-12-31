@@ -53,6 +53,7 @@ those images are processed in the browser and never reach any server.
 | [`upload-queue.ts`](upload-queue.ts) | Background upload engine in the browser. |
 | [`paths.ts`](paths.ts) | Folder path and file name rules for early feedback. Rust applies the same rules again. |
 | [`preview-kind.ts`](preview-kind.ts) | Which in-app viewer opens a file. |
+| [`archive.ts`](archive.ts) | Lists and unpacks ZIP, TAR and GZIP archives in the browser. |
 | [`ui-access.ts`](ui-access.ts) | Whether to show a control. Display only, never an access check. |
 | [`view-preferences.ts`](view-preferences.ts), [`theme-palettes.ts`](theme-palettes.ts) | Layout and colour preferences, stored in the browser. |
 | [`format.ts`](format.ts), [`utils.ts`](utils.ts) | Sizes, dates and `cn()` class merging. |

@@ -57,8 +57,13 @@ describe("lib/preview-kind", () => {
       // MIME parameters and case are ignored.
       ["Text/Plain; charset=utf-8", "notes", "text"],
       ["IMAGE/PNG", "A.PNG", "image"],
+      // Archives are read in the page; Office files are ZIPs too, but keep their own viewer.
+      ["application/zip", "bundle.zip", "archive"],
+      ["application/octet-stream", "backup.tar.gz", "archive"],
+      ["application/gzip", "backup", "archive"],
+      ["application/zip", "letter.docx", "docx"],
       // Nothing can render these.
-      ["application/zip", "bundle.zip", null],
+      ["application/vnd.rar", "bundle.rar", null],
       ["application/x-msdownload", "setup.exe", null],
       ["application/octet-stream", "blob", null],
     ])("previewKindFor(%j, %j) → %j", (mime, name, expected) => {
@@ -84,7 +89,7 @@ describe("lib/preview-kind", () => {
     });
 
     it("defines a limit for every preview kind", () => {
-      const kinds: FilePreviewKind[] = ["image", "video", "audio", "pdf", "text", "markdown", "docx", "sheet", "slides"];
+      const kinds: FilePreviewKind[] = ["image", "video", "audio", "pdf", "text", "markdown", "docx", "sheet", "slides", "archive"];
       for (const kind of kinds) expect(PREVIEW_MAX_BYTES[kind]).toBeGreaterThan(0);
     });
   });

@@ -20,6 +20,7 @@ import {
   takeInlinePlayback,
   type MediaHandoff,
 } from "@/components/file-media-viewer";
+import { ArchivePreview } from "@/components/archive-preview";
 import { TextFilePreview } from "@/components/text-file-preview";
 import { MarkdownPreview } from "@/components/markdown-preview";
 import { DocxPreview, SheetPreview, SlidesPreview } from "@/components/office-preview";
@@ -109,6 +110,7 @@ export function FilePreview({ fileId, version, name, mimeType, size, fill, expan
       {kind === "docx" && <DocxPreview src={src} fill={fill} />}
       {kind === "sheet" && <SheetPreview src={src} fill={fill} />}
       {kind === "slides" && <SlidesPreview src={src} fill={fill} />}
+      {kind === "archive" && <ArchivePreview src={src} name={name} size={size} fill={fill} />}
     </div>
   );
 }

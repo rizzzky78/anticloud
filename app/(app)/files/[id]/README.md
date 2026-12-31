@@ -17,7 +17,7 @@ A dedicated workspace for a single file — preview it, edit its metadata, manag
 
 ## What the user sees
 
-A header with a back button, the file icon, name, and quick actions menu. Depending on file type, an inline preview is shown: image viewer, video or audio player, PDF, Markdown, text and code, spreadsheets, Word documents and presentations. Four tabs follow:
+A header with a back button, the file icon, name, and quick actions menu. Depending on file type, an inline preview is shown: image viewer, video or audio player, PDF, Markdown, text and code, spreadsheets, Word documents and presentations. ZIP, TAR and GZIP archives open after the user agrees to load them into the tab: they are unpacked in the browser, and single files, folders or a selection can be downloaded from them. Four tabs follow:
 
 - **Overview**: file info (owner, size, dates, visibility, integrity check), tags, @mentions, settings, and related files when the file has a compressed copy or is one.
 - **Notes**: the note of the file, with its history.
